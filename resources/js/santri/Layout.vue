@@ -27,11 +27,16 @@ async function keluar() { drawer.value = false; await auth.logout(); router.repl
 <template>
     <div class="min-h-dvh pb-28">
         <!-- Topbar -->
-        <div class="safe-t sticky top-0 z-40 bg-white/90 backdrop-blur border-b border-gray-100 px-3 h-14 flex items-center gap-2">
-            <button @click="drawer = true" class="w-9 h-9 rounded-xl bg-gray-100 grid place-items-center text-gray-600 active:scale-95 transition">
+        <div class="safe-t sticky top-0 z-40 backdrop-blur px-3 h-14 flex items-center gap-2"
+            :style="{ background: 'color-mix(in srgb, var(--s-surface) 90%, transparent)', borderBottom: '1px solid var(--s-border)' }">
+            <!-- 44x44: target sentuh minimum. Sebelumnya w-9 h-9 (36px) — terukur
+                 di peramban sebagai satu-satunya tombol di bawah ambang. -->
+            <button @click="drawer = true" aria-label="Buka menu"
+                class="w-11 h-11 rounded-xl grid place-items-center active:scale-95 transition"
+                :style="{ background: 'var(--s-surface-2)', color: 'var(--s-text-muted)' }">
                 <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg>
             </button>
-            <h1 class="text-base font-extrabold text-[#06346B] flex-1">{{ title }}</h1>
+            <h1 class="s-h2 flex-1 truncate" :style="{ color: 'var(--s-text)' }">{{ title }}</h1>
         </div>
 
         <main class="px-4 py-4 max-w-md mx-auto"><slot /></main>
@@ -45,7 +50,7 @@ async function keluar() { drawer.value = false; await auth.logout(); router.repl
                     <span class="grid place-items-center w-10 h-9 rounded-xl transition-colors" :class="route.name === n ? 'bg-[#0C78FF]/10' : ''">
                         <svg class="w-[22px] h-[22px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" :d="menu.find(m => m.name === n).d" /></svg>
                     </span>
-                    <span class="text-[10px] font-semibold">{{ menu.find(m => m.name === n).label.split(' ')[0] }}</span>
+                    <span class="s-mikro">{{ menu.find(m => m.name === n).label.split(' ')[0] }}</span>
                 </RouterLink>
             </div>
         </nav>
@@ -70,7 +75,7 @@ async function keluar() { drawer.value = false; await auth.logout(); router.repl
                     </div>
                     <!-- Menu -->
                     <div class="flex-1 overflow-y-auto p-3">
-                        <p class="text-[10px] font-bold text-gray-400 px-2 mb-1">MONITORING</p>
+                        <p class="s-label px-2 mb-1" :style="{ color: 'var(--s-text-muted)' }">Monitoring</p>
                         <button v-for="m in menu" :key="m.name" @click="go(m.name)"
                             class="w-full flex items-center gap-3 px-2 py-2.5 rounded-xl active:bg-gray-50 transition" :class="route.name === m.name ? 'bg-blue-50' : ''">
                             <div class="w-9 h-9 rounded-xl grid place-items-center" :class="m.c">
@@ -85,7 +90,7 @@ async function keluar() { drawer.value = false; await auth.logout(); router.repl
                             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
                             Keluar
                         </button>
-                        <p class="text-[10px] text-gray-300 text-center mt-2">An-Nur Smart · Portal Santri</p>
+                        <p class="s-mikro text-center mt-2" :style="{ color: 'var(--s-text-dekor)' }">An-Nur Smart · Portal Santri</p>
                     </div>
                 </aside>
             </div>

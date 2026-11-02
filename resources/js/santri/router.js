@@ -16,9 +16,25 @@ const routes = [
     { path: '/:pathMatch(.*)*', redirect: '/' },
 ]
 
+// Halaman pratinjau desain HANYA ada saat pengembangan. `import.meta.env.DEV`
+// bernilai false pada build produksi, jadi rutenya tidak pernah ikut terkirim
+// ke server — pratinjau tidak boleh bisa dibuka wali santri.
+if (import.meta.env.DEV) {
+    routes.unshift({
+        path: '/pratinjau',
+        name: 'pratinjau',
+        component: () => import('./pages/Pratinjau.vue'),
+        // `bebas` = lewati pemeriksaan auth ke dua arah. Tidak memakai `guest`
+        // karena rute guest justru dialihkan ke beranda bila sudah login,
+        // sehingga pratinjaunya tidak bisa dibuka saat sedang masuk.
+        meta: { title: 'Pratinjau Desain', bebas: true },
+    })
+}
+
 const router = createRouter({ history: createWebHistory('/santri'), routes, scrollBehavior: () => ({ top: 0 }) })
 
 router.beforeEach((to) => {
+    if (to.meta.bebas) return true
     if (!to.meta.guest && !auth.isLoggedIn) return { name: 'login' }
     if (to.meta.guest && auth.isLoggedIn) return { name: 'beranda' }
     return true

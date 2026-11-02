@@ -6,6 +6,8 @@ import ToastHost from './components/ToastHost.vue'
 import { auth } from './store/auth'
 
 const route = useRoute()
+// Pratinjau ikut memakai shell (topbar + bottom nav) supaya komponennya
+// dinilai dalam konteks sesungguhnya, bukan di halaman kosong.
 const useShell = computed(() => !route.meta.guest && !route.meta.bare)
 
 onMounted(() => { if (auth.isLoggedIn && !auth.santri) auth.fetchMe() })
