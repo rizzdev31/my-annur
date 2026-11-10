@@ -46,7 +46,7 @@ onMounted(() => { load(); refreshTimer = setInterval(refreshAktif, 30000) })
 
 async function catat(nipVal, fromCam = false) {
     const n = (nipVal ?? nip.value).trim()
-    if (!n) { msg.value = { ok: false, text: 'Masukkan / scan NIP santri.' }; return }
+    if (!n) { msg.value = { ok: false, text: 'Masukkan / scan NISN santri.' }; return }
     scanning.value = true
     if (!fromCam) msg.value = null
     try {
@@ -72,7 +72,7 @@ const videoEl = ref(null)
 const canvasEl = ref(null)
 const lastScan = ref(null)          // hasil scan terakhir (overlay kamera)
 let stream = null, detector = null, jsQRfn = null, raf = null
-let lastVal = null, lastValTime = 0 // dedupe NIP sama dalam jeda singkat
+let lastVal = null, lastValTime = 0 // dedupe NISN sama dalam jeda singkat
 
 async function bukaKamera() {
     showCam.value = true; msg.value = null; lastScan.value = null
@@ -111,7 +111,7 @@ async function loopDetect() {
     } catch (_) {/* frame belum siap */}
     if (val) {
         const t = Date.now()
-        // Kamera tetap terbuka: scan beruntun, tapi abaikan NIP sama dalam 2.5 detik.
+        // Kamera tetap terbuka: scan beruntun, tapi abaikan NISN sama dalam 2.5 detik.
         if (!(val === lastVal && t - lastValTime < 2500) && !scanning.value) {
             lastVal = val; lastValTime = t
             await catat(val, true)
@@ -144,7 +144,7 @@ onUnmounted(() => { tutupKamera(); if (refreshTimer) clearInterval(refreshTimer)
             <div v-if="!kegiatan.length" class="pt-12 text-center text-sm text-gray-400">Tidak ada kegiatan controlling aktif saat ini.</div>
 
             <template v-else>
-                <p class="text-[11px] text-gray-400 mb-2">{{ info.periode }} · {{ info.tanggal }} — pilih kegiatan lalu scan/masukkan NIP santri.</p>
+                <p class="text-[11px] text-gray-400 mb-2">{{ info.periode }} · {{ info.tanggal }} — pilih kegiatan lalu scan/masukkan NISN santri.</p>
 
                 <!-- Pilih kegiatan -->
                 <div class="flex flex-wrap gap-2 mb-4">
@@ -160,11 +160,11 @@ onUnmounted(() => { tutupKamera(); if (refreshTimer) clearInterval(refreshTimer)
                     ⚠ Masa toleransi — scan sekarang akan tercatat <b>TELAT</b> (tutup {{ kegiatanSel.jam_tutup }}).
                 </div>
 
-                <!-- Input NIP + kamera -->
+                <!-- Input NISN + kamera -->
                 <div class="rounded-2xl bg-white border border-gray-100 p-4 mb-4">
-                    <label class="block text-[11px] font-medium text-gray-600 mb-1">NIP Santri</label>
+                    <label class="block text-[11px] font-medium text-gray-600 mb-1">NISN Santri</label>
                     <div class="flex gap-2">
-                        <input v-model="nip" type="text" inputmode="numeric" placeholder="ketik / scan NIP" @keyup.enter="catat()"
+                        <input v-model="nip" type="text" inputmode="numeric" placeholder="ketik / scan NISN" @keyup.enter="catat()"
                             class="flex-1 px-3 py-3 rounded-xl border border-gray-200 text-sm outline-none focus:border-[#0C78FF]" />
                         <button v-if="bisaKamera" @click="bukaKamera" class="px-3 rounded-xl bg-gray-100 text-gray-600" title="Scan kamera">
                             <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7V5a1 1 0 011-1h2m0 16H5a1 1 0 01-1-1v-2m16 0v2a1 1 0 01-1 1h-2M17 4h2a1 1 0 011 1v2M8 12h8"/></svg>
@@ -217,7 +217,7 @@ onUnmounted(() => { tutupKamera(); if (refreshTimer) clearInterval(refreshTimer)
                             <span v-if="lastScan.ok" class="text-[10px] font-bold px-2 py-0.5 rounded-full capitalize shrink-0" :class="statusColor(lastScan.status)">{{ lastScan.status }}</span>
                         </div>
                     </div>
-                    <p v-else class="absolute bottom-6 inset-x-0 text-center text-white/70 text-xs">Menyorot QR/barcode NIP santri… (scan beruntun)</p>
+                    <p v-else class="absolute bottom-6 inset-x-0 text-center text-white/70 text-xs">Menyorot QR/barcode NISN santri… (scan beruntun)</p>
                 </div>
             </div>
         </Transition>

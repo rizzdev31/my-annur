@@ -723,6 +723,7 @@ Route::prefix('admin')
             Route::put('santri/{santri}',    [SantriController::class, 'update'])->name('santri.update');
             Route::delete('santri/{santri}', [SantriController::class, 'destroy'])->name('santri.destroy');
             Route::patch('santri/{santri}/aktifkan', [SantriController::class, 'aktifkan'])->name('santri.aktifkan');
+            Route::delete('santri/{santri}/foto', [SantriController::class, 'hapusFoto'])->name('santri.hapus-foto');
             Route::patch('santri/{santri}/reset-password-portal', [SantriController::class, 'resetPasswordPortal'])->name('santri.reset-password-portal');
             Route::patch('santri/{santri}/set-password-portal', [SantriController::class, 'setPasswordPortal'])->name('santri.set-password-portal');
 

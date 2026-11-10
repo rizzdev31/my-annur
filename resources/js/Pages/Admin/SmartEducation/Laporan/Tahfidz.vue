@@ -59,10 +59,10 @@
                 <div><label class="block text-xs font-medium text-gray-500 mb-1">Kota</label><input v-model="ttd.kota" :class="fieldCls + ' w-full'" /></div>
                 <div><label class="block text-xs font-medium text-gray-500 mb-1">Jabatan Kiri</label><input v-model="ttd.kiriJab" :class="fieldCls + ' w-full'" /></div>
                 <div><label class="block text-xs font-medium text-gray-500 mb-1">Nama Kiri</label><input v-model="ttd.kiriNama" :class="fieldCls + ' w-full'" placeholder="Nama Kepala Sekolah" /></div>
-                <div><label class="block text-xs font-medium text-gray-500 mb-1">NIP Kiri</label><input v-model="ttd.kiriNip" :class="fieldCls + ' w-full'" /></div>
+                <div><label class="block text-xs font-medium text-gray-500 mb-1">NBM Kiri</label><input v-model="ttd.kiriNip" :class="fieldCls + ' w-full'" /></div>
                 <div class="col-start-1"><label class="block text-xs font-medium text-gray-500 mb-1">Jabatan Kanan</label><input v-model="ttd.kananJab" :class="fieldCls + ' w-full'" /></div>
                 <div><label class="block text-xs font-medium text-gray-500 mb-1">Nama Kanan</label><input v-model="ttd.kananNama" :class="fieldCls + ' w-full'" placeholder="Nama Pengampu / Wali Kelas" /></div>
-                <div><label class="block text-xs font-medium text-gray-500 mb-1">NIP Kanan</label><input v-model="ttd.kananNip" :class="fieldCls + ' w-full'" /></div>
+                <div><label class="block text-xs font-medium text-gray-500 mb-1">NBM Kanan</label><input v-model="ttd.kananNip" :class="fieldCls + ' w-full'" /></div>
             </div>
         </div>
 
@@ -81,7 +81,7 @@
                     Laporan Pencapaian Tahfidz
                 </h2>
                 <p class="mt-2 text-sm text-gray-700">
-                    <template v-if="mode === 'anak'">Santri : <b>{{ detail.santri.nama }}</b> (NIP {{ detail.santri.nip }})</template>
+                    <template v-if="mode === 'anak'">Santri : <b>{{ detail.santri.nama }}</b> (NISN {{ detail.santri.nip }})</template>
                     <template v-else>Kelas : <b>{{ kelas.nama }}</b></template>
                 </p>
                 <p class="text-xs text-gray-500 mt-0.5">Periode: {{ periodeLabel }}</p>
@@ -92,7 +92,7 @@
                 <table class="w-full text-sm border-collapse">
                     <thead><tr class="bg-[#2E3160] text-white">
                         <th class="border border-gray-200 px-2 py-2 w-10">No</th>
-                        <th class="border border-gray-200 px-2 py-2 text-left">Nama &amp; NIP</th>
+                        <th class="border border-gray-200 px-2 py-2 text-left">Nama &amp; NISN</th>
                         <th class="border border-gray-200 px-2 py-2 text-center">Total Ayat</th>
                         <th class="border border-gray-200 px-2 py-2 text-center">Progres</th>
                         <th class="border border-gray-200 px-2 py-2 text-center">Juz Selesai</th>
@@ -191,14 +191,14 @@
                     <p>{{ ttd.kiriJab }}</p>
                     <div class="h-20"></div>
                     <p class="font-semibold underline underline-offset-2">{{ ttd.kiriNama || '(……………………………)' }}</p>
-                    <p class="text-xs">NIP. {{ ttd.kiriNip || '……………………' }}</p>
+                    <p class="text-xs">NBM. {{ ttd.kiriNip || '……………………' }}</p>
                 </div>
                 <div class="text-center w-60">
                     <p>{{ ttd.kota }}, {{ tanggalCetak }}</p>
                     <p>{{ ttd.kananJab }}</p>
                     <div class="h-20"></div>
                     <p class="font-semibold underline underline-offset-2">{{ ttd.kananNama || '(……………………………)' }}</p>
-                    <p class="text-xs">NIP. {{ ttd.kananNip || '……………………' }}</p>
+                    <p class="text-xs">NBM. {{ ttd.kananNip || '……………………' }}</p>
                 </div>
             </div>
 

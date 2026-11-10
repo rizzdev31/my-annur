@@ -25,7 +25,7 @@
                         <div>
                             <p class="font-bold text-gray-900 leading-tight">{{ guru.nama }}</p>
                             <p class="text-xs text-gray-500">{{ guru.jabatan }}</p>
-                            <p v-if="guru.nip" class="text-[11px] text-gray-400">NIP. {{ guru.nip }}</p>
+                            <p v-if="guru.nbm" class="text-[11px] text-gray-400">NBM. {{ guru.nbm }}</p>
                         </div>
                         <img v-if="guru.foto" :src="guru.foto" class="w-12 h-12 rounded-full object-cover ring-1 ring-gray-200" />
                         <div v-else class="w-12 h-12 rounded-full bg-gray-900 grid place-items-center text-white font-bold">{{ guru.nama?.charAt(0) }}</div>

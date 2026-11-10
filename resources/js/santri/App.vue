@@ -2,6 +2,7 @@
 import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import Layout from './Layout.vue'
+import SpriteIkon from './components/SpriteIkon.vue'
 import ToastHost from './components/ToastHost.vue'
 import { auth } from './store/auth'
 
@@ -14,6 +15,8 @@ onMounted(() => { if (auth.isLoggedIn && !auth.santri) auth.fetchMe() })
 </script>
 
 <template>
+    <!-- Sprite ikon dipasang sekali di akar; <Ikon> di mana pun merujuk ke sini. -->
+    <SpriteIkon />
     <Layout v-if="useShell"><router-view /></Layout>
     <router-view v-else />
     <ToastHost />

@@ -5,8 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Santri;
 use App\Models\IzinSantri;
-use App\Services\WaService;
-use App\Services\WaTemplate;
+use App\Services\PerizinanService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 
@@ -85,16 +84,11 @@ class PerizinanApiController extends Controller
             'tanggal_selesai' => 'required|date_format:Y-m-d|after_or_equal:tanggal_mulai',
         ]);
 
-        $izin = IzinSantri::create([
-            'santri_id'       => $d['santri_id'],
-            'jenis'           => $d['jenis'],
-            'alasan'          => $d['alasan'],
-            'tanggal_mulai'   => $d['tanggal_mulai'],
-            'tanggal_selesai' => $d['tanggal_selesai'],
-            'status'          => 'diajukan',
-            'pengaju_tipe'    => 'guru',
-            'diajukan_oleh'   => $tp->id,
-        ]);
+        try {
+            $izin = app(PerizinanService::class)->ajukan($d, 'guru', $tp->id);
+        } catch (\DomainException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
 
         return response()->json([
             'success' => true,
@@ -108,24 +102,14 @@ class PerizinanApiController extends Controller
     {
         $tp = $this->petugas($request);
         if (!$tp) return $this->tolakAkses();
-        if ($izin->status !== 'diajukan') {
-            return response()->json(['success' => false, 'message' => 'Izin ini sudah diproses.'], 422);
-        }
 
-        $izin->update([
-            'status'          => 'disetujui',
-            'disetujui_oleh'  => $tp->id,
-            'catatan_petugas' => $request->catatan,
-            'diputuskan_pada' => now(),
-        ]);
-
-        // Notifikasi WA ke wali santri.
-        $s = $izin->santri;
-        if ($s) {
-            app(WaService::class)->enqueue('izin', $s,
-                WaTemplate::izin($s->nama_lengkap, $izin->jenis_label, $izin->alasan,
-                    $izin->tanggal_mulai->toDateString(), $izin->tanggal_selesai->toDateString()),
-                'WA-IZIN-' . $izin->id);
+        // Keputusan, WA, dan notifikasi wali semuanya di service: dulu WA
+        // dikirim di sini sehingga jalur lain yang menyetujui izin tidak
+        // pernah mengabari siapa pun.
+        try {
+            app(PerizinanService::class)->setujui($izin, $tp, $request->catatan);
+        } catch (\DomainException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
         }
 
         return response()->json(['success' => true, 'message' => 'Izin disetujui & wali diberi tahu.']);
@@ -137,15 +121,13 @@ class PerizinanApiController extends Controller
         $tp = $this->petugas($request);
         if (!$tp) return $this->tolakAkses();
         $request->validate(['alasan' => 'required|string|max:255']);
-        if ($izin->status !== 'diajukan') {
-            return response()->json(['success' => false, 'message' => 'Izin ini sudah diproses.'], 422);
+
+        try {
+            app(PerizinanService::class)->tolak($izin, $tp, (string) $request->alasan);
+        } catch (\DomainException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
         }
-        $izin->update([
-            'status'          => 'ditolak',
-            'disetujui_oleh'  => $tp->id,
-            'catatan_petugas' => $request->alasan,
-            'diputuskan_pada' => now(),
-        ]);
+
         return response()->json(['success' => true, 'message' => 'Izin ditolak.']);
     }
 

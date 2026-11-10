@@ -43,7 +43,13 @@ class PerizinanController extends Controller
                 'alasan'      => $i->alasan,
                 'tanggal'   => $i->tanggal_mulai?->toDateString() . ' s/d ' . $i->tanggal_selesai?->toDateString(),
                 'status'    => $i->status,
-                'diajukan'  => $i->diajukanOleh?->user?->name,
+                // Pengajuan dari PWA wali tidak punya relasi guru —
+                // kolomnya akan kosong kalau hanya diambil dari relasi itu.
+                'diajukan'  => $i->pengaju_tipe === 'santri'
+                    ? 'Wali santri'
+                    : $i->diajukanOleh?->user?->name,
+                'oleh_wali' => $i->pengaju_tipe === 'santri',
+                'lampiran'  => $i->lampiran ? asset('storage/' . $i->lampiran) : null,
                 'petugas'   => $i->disetujuiOleh?->user?->name,
                 'catatan'   => $i->catatan_petugas,
             ]);

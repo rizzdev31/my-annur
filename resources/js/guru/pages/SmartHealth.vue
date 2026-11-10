@@ -182,7 +182,7 @@ async function submitCek() {
                         <button @click="santriSel = null; santriQ = ''" class="text-[11px] text-emerald-600 font-bold">Ganti</button>
                     </div>
                     <template v-else>
-                        <input v-model="santriQ" @input="cariSantri" type="text" placeholder="Cari nama / NIP santri…" class="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm outline-none mb-2" />
+                        <input v-model="santriQ" @input="cariSantri" type="text" placeholder="Cari nama / NISN santri…" class="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm outline-none mb-2" />
                         <ul v-if="santriResults.length" class="border border-gray-100 rounded-xl mb-3 max-h-40 overflow-y-auto divide-y divide-gray-50">
                             <li v-for="s in santriResults" :key="s.id" @click="pilihSantri(s)" class="px-3 py-2 text-sm text-gray-700 active:bg-gray-50">
                                 {{ s.nama }} <span class="text-[11px] text-gray-400">· {{ s.nip }}</span>

@@ -74,7 +74,7 @@ class SettingLokasiAbsensiController extends Controller
                 'id'              => $g->id,
                 'nama'            => $g->user->name,
                 'jabatan'         => $g->jabatan?->nama_jabatan ?? '—',
-                'nip'             => $g->nip,
+                'nbm'             => $g->nbm,
                 'lokasi_count'    => $g->lokasiAbsensi->count(),
                 'lokasi_assigned' => $g->lokasiAbsensi->map(fn($l) => [
                     'id'              => $l->id,

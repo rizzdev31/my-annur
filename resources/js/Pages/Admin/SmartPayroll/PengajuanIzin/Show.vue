@@ -122,8 +122,8 @@
                     </div>
                     <dl class="mt-4 pt-4 border-t border-gray-100 space-y-2">
                         <div class="flex justify-between gap-2">
-                            <dt class="text-xs text-gray-400">NIP</dt>
-                            <dd class="text-xs font-medium text-gray-700">{{ pengajuan.nip || '—' }}</dd>
+                            <dt class="text-xs text-gray-400">NBM</dt>
+                            <dd class="text-xs font-medium text-gray-700">{{ pengajuan.nbm || '—' }}</dd>
                         </div>
                     </dl>
                 </div>

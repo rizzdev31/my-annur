@@ -101,7 +101,7 @@
                                 </div>
                                 <div>
                                     <p class="text-sm font-semibold text-gray-800">{{ g.nama }}</p>
-                                    <p class="text-xs text-gray-400">{{ g.nip || '—' }}</p>
+                                    <p class="text-xs text-gray-400">{{ g.nbm || '—' }}</p>
                                 </div>
                             </div>
                         </td>

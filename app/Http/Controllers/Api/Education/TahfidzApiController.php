@@ -156,7 +156,7 @@ class TahfidzApiController extends Controller
                     'materi'         => $request->deskripsi,
                     'keterangan'     => $request->catatan,
                     'absensi_santri' => $request->absensi,
-                    'actor'          => "{$request->user()->name} (NIP {$tp->nip})",
+                    'actor'          => "{$request->user()->name} (NBM {$tp->nbm})",
                 ]);
             } catch (\DomainException $e) {
                 return response()->json(['success' => false, 'message' => $e->getMessage(), 'code' => 'DILUAR_JAM'], 422);
@@ -248,7 +248,7 @@ class TahfidzApiController extends Controller
         app(\App\Services\EducationTelatSync::class)->pushSesi(
             $am,
             $jadwal->mataPelajaran?->nama ?? 'Tahfidz',
-            "{$request->user()->name} (NIP {$tp->nip})",
+            "{$request->user()->name} (NBM {$tp->nbm})",
         );
 
         // Notifikasi WA wali per santri — idempotent per baris. Aturan anti-ganda

@@ -124,7 +124,7 @@ class ProfileApiController extends Controller
             'foto'                => $user->foto ? asset('storage/' . $user->foto) : null,
             // Tenaga Pendidik
             'tenaga_pendidik_id'  => $tp?->id,
-            'nip'                 => $tp?->nip,
+            'nbm'                 => $tp?->nbm,
             'nik'                 => $tp?->nik,
             'no_hp'               => $tp?->no_hp,
             'alamat'              => $tp?->alamat,

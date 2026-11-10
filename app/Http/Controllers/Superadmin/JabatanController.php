@@ -197,7 +197,7 @@ class JabatanController extends Controller
                     'id'             => $g->id,
                     'nama'           => $g->user->name,
                     'foto'           => $g->user->foto ? asset('storage/'.$g->user->foto) : null,
-                    'nip'            => $g->nip,
+                    'nbm'            => $g->nbm,
                     'jabatan_aktif'  => $jabatanAktif->map(fn($jg) => [
                         'pivot_id'     => $jg->id,
                         'nama_jabatan' => $jg->jabatan?->nama_jabatan ?? '—',

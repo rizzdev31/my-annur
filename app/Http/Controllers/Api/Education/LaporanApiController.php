@@ -67,7 +67,7 @@ class LaporanApiController extends Controller
                         'no'        => $i + 1,
                         'tanggal'   => Carbon::parse($a->tanggal)->locale('id')->isoFormat('dd, D MMM YYYY'),
                         'guru'      => $a->tenagaPendidik?->user?->name ?? '—',
-                        'nip'       => $a->tenagaPendidik?->nip ?? '—',
+                        'nbm'       => $a->tenagaPendidik?->nbm ?? '—',
                         'mapel'     => $a->jadwalMengajar?->mataPelajaran?->nama ?? '—',
                         'deskripsi' => $a->materi ?: '—',
                         'kehadiran' => [

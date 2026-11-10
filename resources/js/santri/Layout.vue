@@ -1,96 +1,212 @@
 <script setup>
-import { ref, computed } from 'vue'
+/**
+ * Cangkang portal santri.
+ *
+ * Tiga keputusan yang perlu diingat saat membacanya:
+ *
+ * 1. Tombol laci di KIRI dan lacinya masuk dari KIRI — arah gerak harus searah
+ *    pemicunya, kalau tidak otak membacanya sebagai dua hal terpisah.
+ * 2. Nav bawah empat pintu TANPA FAB. Rancangan memakai 2+FAB+2, tapi FAB-nya
+ *    An Nur Agent dan modul itu belum ada. Lebih baik empat pintu rata
+ *    daripada tombol besar yang tidak menuju ke mana-mana.
+ * 3. Hover HANYA dipasang di balik `@media (hover: hover)`. Di layar sentuh
+ *    :hover menempel setelah diketuk dan kotaknya tidak mau hilang.
+ */
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { auth } from './store/auth'
+import Ikon from './components/Ikon.vue'
+import Lonceng from './components/Lonceng.vue'
+import KartuSantri from './components/KartuSantri.vue'
 
 const route = useRoute()
 const router = useRouter()
-const drawer = ref(false)
-const title = computed(() => route.meta.title || 'An-Nur Santri')
-const initials = (n) => (n || '?').split(' ').slice(0, 2).map((w) => w[0]).join('').toUpperCase()
+const laci = ref(false)
 
-const menu = [
-    { name: 'beranda', label: 'Beranda', c: 'bg-blue-50 text-blue-600', d: 'M3 12l9-9 9 9M5 10v10a1 1 0 001 1h3v-6h6v6h3a1 1 0 001-1V10' },
-    { name: 'absensi', label: 'Absen Sekolah', c: 'bg-blue-50 text-blue-600', d: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 012-2h2a2 2 0 012 2M9 14l2 2 4-4' },
-    { name: 'tahfidz', label: 'Tahfidz', c: 'bg-emerald-50 text-emerald-600', d: 'M12 6.25C10.5 5 8 4.5 5.5 4.75V18c2.5-.25 5 .25 6.5 1.5 1.5-1.25 4-1.75 6.5-1.5V4.75C16 4.5 13.5 5 12 6.25zm0 0V19' },
-    { name: 'tahsin', label: 'Tahsin', c: 'bg-violet-50 text-violet-600', d: 'M12 14l9-5-9-5-9 5 9 5zm0 0v7' },
-    { name: 'controlling', label: 'Smart Controlling', c: 'bg-amber-50 text-amber-600', d: 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z' },
-    { name: 'izin', label: 'Izin', c: 'bg-sky-50 text-sky-600', d: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
-    { name: 'kesehatan', label: 'Kesehatan', c: 'bg-red-50 text-red-600', d: 'M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z' },
+const initial = (n) => (n || '?').split(' ').slice(0, 2).map((w) => w[0]).join('').toUpperCase()
+
+// Hanya menu yang BENAR-BENAR punya halaman. Keuangan, An Nur Mart, Ramah
+// Anak, Lapor Annur, Ekstrakurikuler dan Status Santri sengaja tidak dipasang
+// — modulnya belum ada, dan pintu yang tidak menuju ke mana-mana lebih buruk
+// daripada pintu yang belum ada.
+const grup = [
+    {
+        judul: 'Pembelajaran',
+        item: [
+            { name: 'absensi', label: 'Pembelajaran Sekolah', ikon: 'graduation-cap' },
+            { name: 'controlling', label: 'Kegiatan Pesantren', ikon: 'moon-star' },
+            { name: 'tahfidz', label: 'Tahfidz', ikon: 'book-marked' },
+            { name: 'tahsin', label: 'Tahsin', ikon: 'book-open' },
+        ],
+    },
+    {
+        judul: 'Kesantrian',
+        item: [
+            { name: 'izin', label: 'Perizinan Santri', ikon: 'file-text' },
+            { name: 'kesehatan', label: 'Kesehatan', ikon: 'heart-pulse' },
+        ],
+    },
+    // Grup ketiga mengikuti bentuk referensi (3 grup). Isinya tujuan yang
+    // memang punya halaman — Keuangan, Agent, dan Akun hanya hidup di nav
+    // bawah sebelumnya, sehingga laci tidak pernah mencerminkan empat
+    // halaman itu dan menyisakan lubang kosong di tengahnya.
+    {
+        judul: 'Layanan',
+        item: [
+            { name: 'keuangan', label: 'Keuangan', ikon: 'wallet' },
+            { name: 'agent', label: 'An Nur Agent', ikon: 'bot' },
+            { name: 'akun', label: 'Akun', ikon: 'circle-user-round' },
+        ],
+    },
 ]
-const bottomNav = ['beranda', 'absensi', 'tahfidz', 'kesehatan']
 
-function go(name) { drawer.value = false; if (route.name !== name) router.push({ name }) }
-async function keluar() { drawer.value = false; await auth.logout(); router.replace({ name: 'login' }) }
+// Disamakan dengan referensi HTML: dua pintu, FAB An Nur Agent di tengah,
+// dua pintu lagi. Absen pesantren dan Tahfidz pindah ke laci — nav bawah
+// maksimal lima tempat, dan lima itu sudah terisi.
+const navKiri = [
+    { name: 'beranda', label: 'Home', ikon: 'house' },
+    { name: 'keuangan', label: 'Keuangan', ikon: 'wallet' },
+]
+const navKanan = [
+    { name: 'absensi', label: 'Laporan', ikon: 'clipboard-check' },
+    { name: 'akun', label: 'Akun', ikon: 'circle-user-round' },
+]
+
+const judul = computed(() => route.meta.title || 'Portal Santri')
+const diBeranda = computed(() => route.name === 'beranda')
+
+/**
+ * Bilah halaman-dalam menempel saat digulir.
+ *
+ * Begitu menempel, sudut bawahnya diluruskan dan bayangannya muncul —
+ * tanpa itu bilah melayang terlihat seperti kartu yang nyangkut, bukan
+ * bilah aplikasi. Pendengar pasif + ambang 4px: tidak ada kerja per piksel.
+ */
+const tergulir = ref(false)
+function padaGulir() { tergulir.value = window.scrollY > 4 }
+
+onMounted(() => {
+    padaGulir()
+    window.addEventListener('scroll', padaGulir, { passive: true })
+})
+onUnmounted(() => window.removeEventListener('scroll', padaGulir))
+
+// Nama santri jadi anak kalimat judul: wali membuka portal ini untuk
+// ANAKNYA, jadi namanya layak terlihat di tiap halaman, bukan cuma beranda.
+const namaSantri = computed(() => auth.santri?.nama || '')
+
+function buka() { laci.value = true }
+function tutup() { laci.value = false }
+function pergi(name) { tutup(); if (route.name !== name) router.push({ name }) }
+async function keluar() { tutup(); await auth.logout(); router.replace({ name: 'login' }) }
+
+// Kunci gulir halaman selagi laci terbuka.
+watch(laci, (buka) => {
+    document.body.style.overflow = buka ? 'hidden' : ''
+})
+
+function padaTombol(e) { if (e.key === 'Escape' && laci.value) tutup() }
 </script>
 
 <template>
-    <div class="min-h-dvh pb-28">
-        <!-- Topbar -->
-        <div class="safe-t sticky top-0 z-40 backdrop-blur px-3 h-14 flex items-center gap-2"
-            :style="{ background: 'color-mix(in srgb, var(--s-surface) 90%, transparent)', borderBottom: '1px solid var(--s-border)' }">
-            <!-- 44x44: target sentuh minimum. Sebelumnya w-9 h-9 (36px) — terukur
-                 di peramban sebagai satu-satunya tombol di bawah ambang. -->
-            <button @click="drawer = true" aria-label="Buka menu"
-                class="w-11 h-11 rounded-xl grid place-items-center active:scale-95 transition"
-                :style="{ background: 'var(--s-surface-2)', color: 'var(--s-text-muted)' }">
-                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg>
-            </button>
-            <h1 class="s-h2 flex-1 truncate" :style="{ color: 'var(--s-text)' }">{{ title }}</h1>
-        </div>
+    <div class="layar" @keydown="padaTombol">
+        <!-- ══ Kepala ══ -->
+        <header class="kepala"
+                :class="{ 'kepala--polos': !diBeranda, 'kepala--nempel': !diBeranda && tergulir }">
+            <div class="kepala-baris">
+                <button class="tombol-bilah" type="button" aria-label="Buka menu"
+                        :aria-expanded="laci" @click="buka">
+                    <Ikon nama="menu" />
+                </button>
+                <div class="kepala-teks">
+                    <template v-if="diBeranda">
+                        <p class="salam">Assalamualaikum, {{ (namaSantri || 'Santri').split(' ')[0] }}</p>
+                        <h1 class="judul">Dashboard Santri</h1>
+                    </template>
+                    <template v-else>
+                        <h1 class="judul">{{ judul }}</h1>
+                        <p v-if="namaSantri" class="anak-judul">{{ namaSantri }}</p>
+                    </template>
+                </div>
 
-        <main class="px-4 py-4 max-w-md mx-auto"><slot /></main>
+                <!-- Keputusan perizinan sampai ke wali lewat sini, jadi
+                     loncengnya ada di SEMUA halaman, bukan cuma di beranda. -->
+                <Lonceng />
+            </div>
 
-        <!-- Floating bottom nav (disamakan dengan app guru) -->
-        <nav class="safe-b fixed bottom-0 inset-x-0 z-30">
-            <div class="mx-4 mb-3 h-16 bg-white rounded-3xl border border-gray-100 shadow-lg shadow-indigo-900/10 flex items-center px-2 max-w-md sm:mx-auto">
-                <RouterLink v-for="n in bottomNav" :key="n" :to="{ name: n }"
-                    class="flex-1 h-full flex flex-col items-center justify-center gap-1"
-                    :class="route.name === n ? 'text-[#0C78FF]' : 'text-gray-400'">
-                    <span class="grid place-items-center w-10 h-9 rounded-xl transition-colors" :class="route.name === n ? 'bg-[#0C78FF]/10' : ''">
-                        <svg class="w-[22px] h-[22px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" :d="menu.find(m => m.name === n).d" /></svg>
-                    </span>
-                    <span class="s-mikro">{{ menu.find(m => m.name === n).label.split(' ')[0] }}</span>
+            <!-- Kartu identitas HARUS berada di dalam kepala biru. Halaman
+                 tidak bisa mengisi slot bernama milik Layout, jadi kartunya
+                 dirender di sini dan datanya datang dari store yang diisi
+                 Beranda setelah /api/santri/beranda selesai. -->
+            <KartuSantri v-if="diBeranda && auth.santri"
+                         :santri="auth.santri" :berlaku-sampai="auth.santri?.berlaku_sampai" />
+            <div v-else-if="diBeranda" class="kartu-rangka" aria-hidden="true"></div>
+        </header>
+
+        <main :class="diBeranda ? 'isi isi--beranda' : 'isi'"><slot /></main>
+
+        <!-- ══ Nav bawah ══ -->
+        <nav class="nav" aria-label="Navigasi utama">
+            <div class="nav-pil">
+                <RouterLink v-for="n in navKiri" :key="n.name" class="nav-item" :to="{ name: n.name }"
+                            :aria-current="route.name === n.name ? 'page' : undefined">
+                    <span class="nav-ikon"><Ikon :nama="n.ikon" /></span>
+                    <span>{{ n.label }}</span>
+                </RouterLink>
+
+                <div class="fab-slot">
+                    <RouterLink class="fab" :to="{ name: 'agent' }" aria-label="Buka An Nur Agent"
+                                :aria-current="route.name === 'agent' ? 'page' : undefined">
+                        <img class="cincin" src="/aset-santri/fab-cincin.svg" alt="">
+                        <span class="bulat">
+                            <Ikon nama="bot" />
+                            <span>An Nur <b>Agent</b></span>
+                        </span>
+                    </RouterLink>
+                </div>
+
+                <RouterLink v-for="n in navKanan" :key="n.name" class="nav-item" :to="{ name: n.name }"
+                            :aria-current="route.name === n.name ? 'page' : undefined">
+                    <span class="nav-ikon"><Ikon :nama="n.ikon" /></span>
+                    <span>{{ n.label }}</span>
                 </RouterLink>
             </div>
         </nav>
 
-        <!-- Drawer / Sidebar -->
-        <Transition name="drawer">
-            <div v-if="drawer" class="fixed inset-0 z-[80]">
-                <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" @click="drawer = false"></div>
-                <aside class="drawer-panel absolute inset-y-0 left-0 w-[80%] max-w-xs bg-white flex flex-col safe-t">
-                    <!-- Header santri -->
-                    <div class="bg-gradient-to-br from-[#0C78FF] to-[#06346B] text-white p-5 pt-6">
-                        <div class="flex items-center gap-3">
-                            <div class="w-12 h-12 rounded-2xl bg-white/15 ring-2 ring-white/30 overflow-hidden grid place-items-center text-sm font-extrabold shrink-0">
-                                <img v-if="auth.santri?.foto" :src="auth.santri.foto" class="w-full h-full object-cover" />
-                                <span v-else>{{ initials(auth.santri?.nama) }}</span>
-                            </div>
-                            <div class="min-w-0">
-                                <p class="font-extrabold truncate">{{ auth.santri?.nama || 'Santri' }}</p>
-                                <p class="text-white/70 text-[11px]">NIS {{ auth.santri?.nis || '—' }} · {{ auth.santri?.kelas || '' }}</p>
-                            </div>
+        <!-- ══ Sidebar ══ -->
+        <Transition name="laci">
+            <div v-if="laci" class="laci-bungkus">
+                <div class="tirai" @click="tutup"></div>
+
+                <aside class="laci" aria-label="Menu santri">
+                    <div class="laci-kepala">
+                        <img v-if="auth.santri?.foto" class="laci-foto" :src="auth.santri.foto" alt="">
+                        <span v-else class="laci-foto laci-foto--huruf">{{ initial(auth.santri?.nama) }}</span>
+                        <div class="laci-id">
+                            <b>{{ auth.santri?.nama || 'Santri' }}</b>
+                            <span>{{ auth.santri?.nisn || '—' }} &middot; {{ auth.santri?.kelas || '—' }}</span>
                         </div>
+                        <button class="laci-tutup" type="button" aria-label="Tutup menu" @click="tutup"><i></i></button>
                     </div>
-                    <!-- Menu -->
-                    <div class="flex-1 overflow-y-auto p-3">
-                        <p class="s-label px-2 mb-1" :style="{ color: 'var(--s-text-muted)' }">Monitoring</p>
-                        <button v-for="m in menu" :key="m.name" @click="go(m.name)"
-                            class="w-full flex items-center gap-3 px-2 py-2.5 rounded-xl active:bg-gray-50 transition" :class="route.name === m.name ? 'bg-blue-50' : ''">
-                            <div class="w-9 h-9 rounded-xl grid place-items-center" :class="m.c">
-                                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" :d="m.d" /></svg>
-                            </div>
-                            <span class="text-sm font-bold" :class="route.name === m.name ? 'text-[#0C78FF]' : 'text-gray-700'">{{ m.label }}</span>
+
+                    <nav class="laci-isi">
+                        <div v-for="g in grup" :key="g.judul" class="laci-grup">
+                            <h3>{{ g.judul }}</h3>
+                            <button v-for="m in g.item" :key="m.name" type="button" class="laci-item"
+                                    :aria-current="route.name === m.name ? 'page' : undefined"
+                                    @click="pergi(m.name)">
+                                <Ikon :nama="m.ikon" />
+                                <span>{{ m.label }}</span>
+                            </button>
+                        </div>
+                    </nav>
+
+                    <div class="laci-kaki">
+                        <button class="laci-keluar" type="button" @click="keluar">
+                            <Ikon nama="log-out" />
+                            <span>Keluar</span>
                         </button>
-                    </div>
-                    <!-- Footer -->
-                    <div class="p-3 border-t border-gray-100">
-                        <button @click="keluar" class="w-full flex items-center gap-2 px-2 py-2.5 rounded-xl text-red-600 font-bold text-sm active:bg-red-50">
-                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
-                            Keluar
-                        </button>
-                        <p class="s-mikro text-center mt-2" :style="{ color: 'var(--s-text-dekor)' }">An-Nur Smart · Portal Santri</p>
+                        <p class="laci-versi">Portal Santri An-Nur</p>
                     </div>
                 </aside>
             </div>
@@ -99,8 +215,337 @@ async function keluar() { drawer.value = false; await auth.logout(); router.repl
 </template>
 
 <style scoped>
-.drawer-enter-active .drawer-panel, .drawer-leave-active .drawer-panel { transition: transform .3s cubic-bezier(.32,.72,0,1); }
-.drawer-enter-from .drawer-panel, .drawer-leave-to .drawer-panel { transform: translateX(-100%); }
-.drawer-enter-active > div:first-child, .drawer-leave-active > div:first-child { transition: opacity .3s ease; }
-.drawer-enter-from > div:first-child, .drawer-leave-to > div:first-child { opacity: 0; }
+.layar {
+    max-width: var(--lebar);
+    margin-inline: auto;
+    min-height: 100dvh;
+    position: relative;
+    padding-bottom: 112px;
+    overflow-x: clip;
+}
+
+/* ── Kepala ─────────────────────────────────────────────────────────────── */
+.kepala {
+    position: relative; z-index: 2;
+    padding: calc(var(--s7) + env(safe-area-inset-top)) var(--gutter) 0;
+    color: #fff;
+}
+.kepala::before {
+    content: "";
+    position: absolute; left: -38px; top: -8px;
+    width: calc(100% + 76px);
+    height: calc(100% + 14px);
+    /* SVG dipakai sebagai MASK, bukan gambar: berkas aslinya memanggang abu
+       #E9E9E9 di bagian bawah — abu untuk halaman terang, yang nyangkut
+       begitu temanya gelap. Perhentian terbawah = var(--s-bg), jadi bentuknya
+       selalu luruh ke warna halaman. */
+    background: var(--hero-gradien);
+    -webkit-mask: url('/aset-santri/header-bg.svg') no-repeat center top / 100% 100%;
+    mask: url('/aset-santri/header-bg.svg') no-repeat center top / 100% 100%;
+    z-index: -1;
+}
+/* ── Bilah halaman-dalam ────────────────────────────────────────────────
+   Bukan versi pendek dari hero beranda, melainkan bentuk tersendiri:
+   bilah aplikasi yang menempel, bertepi bawah bersih, tanpa mask dan tanpa
+   gradien yang luruh ke warna halaman (di tema gelap gradien itu berubah
+   jadi noda hitam setinggi sepertiga bilah). */
+.kepala--polos {
+    position: sticky; top: 0; z-index: 40;
+    padding: calc(env(safe-area-inset-top) + var(--s4)) var(--gutter) var(--s4);
+    /* Dipakai lencana lonceng supaya cincinnya menyatu dengan bilah. */
+    --lencana-tepi: var(--bilah-cincin);
+}
+.kepala--polos::before {
+    left: 0; top: 0; width: 100%; height: 100%;
+    /* Diagonal, bukan tegak: dua warna merek bertemu tanpa pita mendatar
+       yang terlihat sebagai garis di layar panjang. */
+    background: var(--bilah-gradien);
+    -webkit-mask: none; mask: none;
+    border-radius: 0 0 var(--s-r-lg) var(--s-r-lg);
+    box-shadow: 0 10px 26px -18px rgba(0, 38, 120, .85);
+    transition: border-radius .22s var(--ease), box-shadow .22s var(--ease);
+}
+/* Menempel: sudut diluruskan dan bayangan dipertegas. Bilah melayang
+   bersudut bulat di tengah gulungan terbaca sebagai kartu yang nyangkut. */
+.kepala--nempel::before {
+    border-radius: 0;
+    box-shadow: 0 8px 22px -12px rgba(0, 24, 80, .55);
+}
+
+.kepala-baris { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s5); }
+/* Di bilah, barisnya ADALAH seluruh isi — tidak ada kartu di bawahnya. */
+.kepala--polos .kepala-baris { margin-bottom: 0; gap: var(--s2); }
+.kepala-teks { flex: 1 1 auto; min-width: 0; }
+
+/* Tombol hantu: tanpa bingkai, tanpa isi. Dua kotak kaca bertepi di atas
+   bidang berwarna terbaca sebagai tempelan; bilah yang rapi hanya
+   menampilkan ikonnya, dan bidang sentuhnya tetap 44px. */
+.tombol-bilah {
+    flex: 0 0 auto; width: 44px; height: 44px; margin-left: -10px;
+    display: grid; place-items: center;
+    background: transparent; border: 0; border-radius: 50%;
+    color: #fff;              /* <button> tidak mewarisi color */
+    cursor: pointer;
+    transition: background .18s var(--ease), transform .18s var(--ease);
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+}
+.tombol-bilah:active { background: rgba(255, 255, 255, .22); transform: scale(.92); }
+.tombol-bilah:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.tombol-bilah :deep(.ikon) { width: calc(var(--ikon) + 3px); height: calc(var(--ikon) + 3px); }
+@media (hover: hover) and (pointer: fine) {
+    .tombol-bilah:hover { background: rgba(255, 255, 255, .16); }
+}
+.salam { margin: 0; font-size: var(--f-sedang); font-weight: 500; opacity: .92; }
+.anak-judul {
+    margin: 1px 0 0; font-size: var(--f-label); font-weight: 500;
+    letter-spacing: .01em;
+    /* Warna, bukan opacity: putih 78% di atas biru hanya 2,61:1. Pada 90%
+       terukur 4,92:1 terhadap perhentian gradien paling terang. */
+    color: rgba(255, 255, 255, .9);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* Judul bilah lebih kecil dari judul hero: ia berbagi baris dengan dua
+   tombol, bukan berdiri sendiri di atas kartu. Dipagari .kepala--polos
+   agar menang karena kekhususan, bukan karena urutan baris. */
+.kepala--polos .judul { font-size: 17px; line-height: 1.2; letter-spacing: -.01em; }
+.judul {
+    margin: 2px 0 0; font-size: var(--f-display); font-weight: 800;
+    letter-spacing: -.025em; line-height: 1.15;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+.kartu-rangka {
+    aspect-ratio: 396 / 249;
+    border-radius: var(--s-r-xl);
+    background: rgba(255, 255, 255, .14);
+    margin-top: 58px;
+}
+.isi { padding: var(--s5) var(--gutter) 0; }
+.isi--beranda { padding: 0; }
+
+/* ── Nav bawah ──────────────────────────────────────────────────────────── */
+.nav {
+    position: fixed; left: 50%; bottom: 0;
+    transform: translateX(-50%);
+    width: 100%; max-width: var(--lebar);
+    z-index: 30; pointer-events: none;
+}
+.nav-pil {
+    pointer-events: auto;
+    background: var(--kaca-nav);
+    -webkit-backdrop-filter: var(--kaca-buram);
+    backdrop-filter: var(--kaca-buram);
+    border-top: 1px solid var(--kaca-tepi);
+    border-radius: var(--s-r-xl) var(--s-r-xl) 0 0;
+    box-shadow: 0 -12px 36px -20px rgba(10, 39, 166, .5), var(--kaca-kilau);
+    padding: var(--s2) var(--s3) calc(var(--s2) + env(safe-area-inset-bottom));
+    display: grid; grid-template-columns: repeat(2, 1fr) 84px repeat(2, 1fr);
+    align-items: end;
+}
+
+/* ── FAB An Nur Agent ───────────────────────────────────────────────────── */
+.fab-slot { position: relative; }
+.fab {
+    position: absolute; left: 50%; bottom: 6px;
+    transform: translateX(-50%);
+    width: 72px; height: 72px;
+    display: grid; place-items: center;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+}
+/* Cincin putih memotong bilah nav, sehingga lingkarannya tampak melayang di
+   atasnya alih-alih ditempel. */
+.fab .cincin {
+    position: absolute; inset: -5px -7px -6px -4px;
+    width: calc(100% + 11px); height: calc(100% + 11px);
+}
+.fab .bulat {
+    position: relative;
+    width: 72px; height: 72px; border-radius: 50%;
+    background: linear-gradient(145deg, var(--biru-muda) -20%, var(--biru-madya) 45%, var(--biru-tua) 100%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    color: #fff;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 10px 24px -10px rgba(1, 41, 171, .95);
+    transition: transform .15s var(--ease), box-shadow .2s var(--ease);
+}
+.fab .bulat :deep(.ikon) { width: calc(var(--ikon) + 8px); height: calc(var(--ikon) + 8px); }
+.fab .bulat > span { font-size: 8px; font-weight: 500; line-height: 1; letter-spacing: .01em; }
+.fab .bulat > span b { font-weight: 800; }
+.fab:active .bulat { transform: scale(.94); }
+/* Halaman Agent sedang terbuka: cincinnya menyala, bukan sekadar berubah
+   warna teks seperti item nav biasa. */
+.fab[aria-current="page"] .bulat {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45),
+                0 0 0 3px var(--lapis-isi),
+                0 10px 28px -8px rgba(1, 41, 171, 1);
+}
+.nav-item {
+    display: flex; flex-direction: column; align-items: center; gap: var(--s1);
+    min-height: 48px; justify-content: center; padding: var(--s1) 0;
+    color: var(--s-text-muted); text-decoration: none;
+    border-radius: var(--s-r);
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+}
+.nav-ikon {
+    display: grid; place-items: center;
+    width: 40px; height: 26px; border-radius: 999px;
+    transition: background .2s var(--ease);
+}
+.nav-item :deep(.ikon) { width: calc(var(--ikon) + 2px); height: calc(var(--ikon) + 2px); }
+.nav-item span:last-child { font-size: var(--f-label); font-weight: 600; line-height: 1; letter-spacing: -.01em; }
+.nav-item[aria-current="page"] { color: var(--s-primary); font-weight: 700; }
+.nav-item[aria-current="page"] .nav-ikon {
+    background: var(--lapis-isi);
+    box-shadow: inset 0 0 0 1px var(--lapis-tepi);
+}
+.nav-item:active { transform: scale(.94); }
+
+/* ── Sidebar ────────────────────────────────────────────────────────────── */
+.laci-bungkus { position: fixed; inset: 0; z-index: 80; }
+.tirai {
+    position: absolute; inset: 0;
+    background: var(--tirai);
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+}
+.laci {
+    position: absolute; top: 0; bottom: 0; left: 0;
+    width: min(304px, 84vw);
+    display: flex; flex-direction: column;
+    background: var(--laci-latar);
+    border-right: 1px solid var(--s-border);
+    box-shadow: 18px 0 48px -28px rgba(6, 10, 30, .7);
+    overscroll-behavior: contain;
+}
+.laci-kepala {
+    display: flex; align-items: center; gap: var(--s3);
+    padding: calc(var(--s5) + env(safe-area-inset-top)) var(--s4) var(--s4);
+    border-bottom: 1px solid var(--s-border);
+}
+.laci-foto {
+    width: 44px; height: 44px; border-radius: 14px;
+    object-fit: cover; flex: 0 0 auto;
+    box-shadow: 0 4px 12px -4px rgba(10, 39, 166, .45);
+}
+.laci-foto--huruf {
+    display: grid; place-items: center;
+    background: linear-gradient(160deg, var(--biru-madya), var(--biru-tua));
+    color: #fff; font-weight: 800; font-size: var(--f-sedang);
+}
+.laci-id { flex: 1 1 auto; min-width: 0; }
+.laci-id b {
+    display: block; font-size: 14px; font-weight: 800; line-height: 1.25;
+    letter-spacing: -.01em; color: var(--s-text);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.laci-id span {
+    display: block; margin-top: 2px; font-size: var(--f-kecil);
+    color: var(--s-text-muted); font-variant-numeric: tabular-nums;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* Lingkaran 34px, kotak tombol 44px — pelebar tak terlihat yang bisa
+   terpotong induknya adalah pola rapuh; di sini kotaknya yang dibesarkan. */
+.laci-tutup {
+    position: relative; flex: 0 0 auto;
+    width: 44px; height: 44px; margin-right: -5px;
+    display: grid; place-items: center;
+    border: 0; padding: 0; background: transparent;
+    color: var(--s-text-muted); cursor: pointer;
+    transition: transform .15s var(--ease);
+    -webkit-tap-highlight-color: transparent;
+}
+.laci-tutup::before {
+    content: "";
+    position: absolute; left: 50%; top: 50%;
+    width: 34px; height: 34px; margin: -17px 0 0 -17px;
+    border-radius: 50%;
+    background: var(--s-surface);
+    border: 1px solid var(--s-border);
+    box-shadow: 0 2px 8px -3px rgba(16, 24, 40, .25);
+}
+.laci-tutup:active { transform: scale(.92); }
+.laci-tutup i, .laci-tutup i::before {
+    content: ""; display: block; position: relative;
+    width: 13px; height: 2px; border-radius: 2px; background: currentColor;
+}
+.laci-tutup i { transform: rotate(45deg); }
+.laci-tutup i::before { transform: rotate(-90deg); }
+
+.laci-isi { flex: 1 1 auto; overflow-y: auto; padding: var(--s4) 0 var(--s6); }
+.laci-grup + .laci-grup { margin-top: var(--s6); }
+.laci-grup > h3 {
+    margin: 0 0 var(--s2) 22px;
+    font-size: 10.5px; font-weight: 700; letter-spacing: .1em;
+    text-transform: uppercase; color: var(--s-text-muted); opacity: .8;
+}
+/* Ikon telanjang di kolom tetap 24px — semua ikon segaris persis, berapa pun
+   lebar glifnya. Tanpa ubin ikon dan tanpa panah: dua hiasan itu yang membuat
+   daftar sepuluh baris terasa penuh. */
+.laci-item {
+    position: relative; width: 100%;
+    display: grid; grid-template-columns: 24px 1fr;
+    align-items: center; gap: var(--s3);
+    min-height: 46px; margin: 2px var(--s2); padding: 0 var(--s3);
+    width: calc(100% - var(--s4));
+    border: 0; border-radius: var(--s-r);
+    background: transparent; text-align: left;
+    color: var(--s-text-muted); cursor: pointer;
+    font-size: 14.5px; font-weight: 600; letter-spacing: -.01em;
+    transition: background .18s var(--ease), color .18s var(--ease),
+                box-shadow .18s var(--ease), transform .15s var(--ease);
+    -webkit-tap-highlight-color: transparent;
+}
+.laci-item :deep(.ikon) { justify-self: center; }
+@media (hover: hover) and (pointer: fine) {
+    .laci-item:hover {
+        background: var(--s-surface); color: var(--s-text);
+        box-shadow: 0 2px 10px -2px rgba(16, 24, 40, .14);
+    }
+    .tombol-bilah:hover { background: rgba(255, 255, 255, .26); }
+    /* Terlewat saat porting: di referensi tombol tutup punya keadaan hover,
+       di sini belum — satu-satunya kendali laci yang diam saat disentuh
+       kursor. */
+    .laci-tutup:hover { color: var(--s-text); }
+    .laci-tutup:hover::before { background: var(--s-surface-2); }
+}
+.laci-item:active { transform: scale(.99); background: var(--s-surface); }
+.laci-item[aria-current="page"] { color: var(--s-primary); font-weight: 700; }
+.laci-item[aria-current="page"]::after {
+    content: "";
+    position: absolute; left: calc(var(--s2) * -1); top: 50%;
+    width: 4px; height: 22px; margin-top: -11px;
+    border-radius: 0 4px 4px 0; background: var(--s-primary);
+}
+
+/* Aturan destructive-nav-separation: keluar dipisah garis + ruang. */
+.laci-kaki {
+    flex: 0 0 auto;
+    border-top: 1px solid var(--s-border);
+    padding: var(--s2) 0 calc(var(--s3) + env(safe-area-inset-bottom));
+}
+.laci-keluar {
+    display: grid; grid-template-columns: 24px 1fr;
+    align-items: center; gap: var(--s3);
+    width: calc(100% - var(--s4)); min-height: 46px;
+    margin: 0 var(--s2); padding: 0 var(--s3);
+    border: 0; border-radius: var(--s-r);
+    background: transparent; color: #B42318;
+    font-size: 14.5px; font-weight: 700; letter-spacing: -.01em;
+    cursor: pointer; text-align: left;
+    transition: background .18s var(--ease), transform .15s var(--ease);
+    -webkit-tap-highlight-color: transparent;
+}
+.laci-keluar :deep(.ikon) { justify-self: center; }
+.laci-keluar:active { transform: scale(.99); background: rgba(180, 35, 24, .1); }
+.laci-versi { margin: var(--s2) 0 0 22px; font-size: var(--f-label); color: var(--s-text-muted); opacity: .8; }
+
+/* ── Gerak laci ─────────────────────────────────────────────────────────── */
+.laci-enter-active .laci, .laci-leave-active .laci { transition: transform .32s var(--ease); }
+.laci-enter-from .laci, .laci-leave-to .laci { transform: translateX(-101%); }
+.laci-enter-active .tirai, .laci-leave-active .tirai { transition: opacity .3s var(--ease); }
+.laci-enter-from .tirai, .laci-leave-to .tirai { opacity: 0; }
 </style>

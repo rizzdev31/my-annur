@@ -6,10 +6,10 @@
         <div class="print:hidden flex items-center justify-between mb-5 gap-3">
             <div>
                 <h2 class="text-xl font-semibold text-gray-900">Kartu Barcode Santri</h2>
-                <p class="text-sm text-gray-400 mt-0.5">Barcode = NIP (Code128). Cetak & tempel di kartu santri untuk scan absensi.</p>
+                <p class="text-sm text-gray-400 mt-0.5">Barcode = NISN (Code128). Cetak & tempel di kartu santri untuk scan absensi.</p>
             </div>
             <div class="flex items-center gap-2">
-                <input v-model="q" @keyup.enter="cari" placeholder="Cari nama / NIP..."
+                <input v-model="q" @keyup.enter="cari" placeholder="Cari nama / NISN..."
                     class="px-3 py-2 rounded-xl border border-gray-200 text-sm focus:outline-none focus:border-indigo-500 bg-white w-52" />
                 <button @click="cari" class="px-4 py-2 rounded-xl bg-white border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50">Cari</button>
                 <button @click="cetak" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">Cetak</button>

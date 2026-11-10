@@ -16,7 +16,7 @@
                 <h2 class="text-xl font-bold text-gray-900 uppercase truncate">{{ guru.nama }}</h2>
                 <p class="text-sm text-gray-500">{{ guru.jabatan }}</p>
                 <p class="text-xs text-gray-400 flex flex-wrap gap-x-4 gap-y-0.5 mt-0.5">
-                    <span v-if="guru.nip">NIP. {{ guru.nip }}</span>
+                    <span v-if="guru.nbm">NBM. {{ guru.nbm }}</span>
                     <span v-if="guru.email">{{ guru.email }}</span>
                 </p>
             </div>

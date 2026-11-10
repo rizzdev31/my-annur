@@ -84,7 +84,7 @@ class PenggajianController extends Controller
             ->when($cari !== '', fn ($q) => $q->whereHas('tenagaPendidik', fn ($tp) => $tp
                 ->whereHas('user', fn ($u) => $u->where('name', 'like', "%{$cari}%"))
                 ->orWhereHas('jabatan', fn ($j) => $j->where('nama_jabatan', 'like', "%{$cari}%"))
-                ->orWhere('nip', 'like', "%{$cari}%")))
+                ->orWhere('nbm', 'like', "%{$cari}%")))
             ->orderBy('gaji_bersih', 'desc')
             ->paginate($perHal)
             ->withQueryString()
@@ -609,7 +609,7 @@ class PenggajianController extends Controller
             'nama'                   => $guru->user->name,
             'foto'                   => $guru->user->foto ? asset('storage/'.$guru->user->foto) : null,
             'jabatan'                => $guru->jabatan?->nama_jabatan ?? '—',
-            'nip'                    => $guru->nip,
+            'nbm'                    => $guru->nbm,
             'status'                 => $pg->status,
             'status_badge'           => $pg->status_badge,
             'gaji_pokok'             => $pg->gaji_pokok,

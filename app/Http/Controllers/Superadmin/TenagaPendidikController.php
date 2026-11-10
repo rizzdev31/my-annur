@@ -29,7 +29,7 @@ class TenagaPendidikController extends Controller
                 $q->whereHas('user', fn($u) =>
                     $u->where('name', 'like', "%{$request->search}%")
                       ->orWhere('email', 'like', "%{$request->search}%")
-                )->orWhere('nip', 'like', "%{$request->search}%");
+                )->orWhere('nbm', 'like', "%{$request->search}%");
             })
             ->when($request->jabatan_id, fn($q) =>
                 // Filter support multi jabatan — cek di pivot dulu, fallback ke jabatan_id
@@ -66,7 +66,7 @@ class TenagaPendidikController extends Controller
                 'email'                => $g->user->email,
                 'username'             => $g->user->username,
                 'foto'                 => $g->user->foto ? asset('storage/' . $g->user->foto) : null,
-                'nip'                  => $g->nip,
+                'nbm'                  => $g->nbm,
                 // Jabatan utama untuk backward compat
                 'jabatan'              => $g->jabatan?->nama_jabatan ?? '—',
                 'jabatan_id'           => $g->jabatan_id,
@@ -131,7 +131,7 @@ class TenagaPendidikController extends Controller
             'wajib_absen_harian'  => 'boolean',
             'hari_libur'          => 'nullable|array',
             'hari_libur.*'        => 'in:senin,selasa,rabu,kamis,jumat,sabtu,ahad',
-            'nip'                 => 'required|string|max:30|unique:tenaga_pendidik,nip',
+            'nbm'                 => 'required|string|max:30|unique:tenaga_pendidik,nbm',
             'jenis_kelamin'       => 'required|in:L,P',
             'tanggal_masuk'       => 'required|date',
             'jenis_guru'          => 'required|in:mukim,non_mukim',
@@ -248,7 +248,7 @@ class TenagaPendidikController extends Controller
                 'email'               => $tenagaPendidik->user->email,
                 'username'            => $tenagaPendidik->user->username,
                 'foto'                => $tenagaPendidik->user->foto ? asset('storage/' . $tenagaPendidik->user->foto) : null,
-                'nip'                 => $tenagaPendidik->nip,
+                'nbm'                 => $tenagaPendidik->nbm,
                 'nik'                 => $tenagaPendidik->nik,
                 // Jabatan utama (backward compat)
                 'jabatan'             => $tenagaPendidik->jabatan?->nama_jabatan ?? '—',
@@ -302,7 +302,7 @@ class TenagaPendidikController extends Controller
                 'email'               => $tenagaPendidik->user->email,
                 'username'            => $tenagaPendidik->user->username,
                 'foto'                => $tenagaPendidik->user->foto ? asset('storage/' . $tenagaPendidik->user->foto) : null,
-                'nip'                 => $tenagaPendidik->nip,
+                'nbm'                 => $tenagaPendidik->nbm,
                 'nik'                 => $tenagaPendidik->nik,
                 'jabatan_id'          => $tenagaPendidik->jabatan_id,
                 'setting_jam_kerja_id'=> $tenagaPendidik->setting_jam_kerja_id,
@@ -341,7 +341,7 @@ class TenagaPendidikController extends Controller
             'wajib_absen_harian'  => 'boolean',
             'hari_libur'          => 'nullable|array',
             'hari_libur.*'        => 'in:senin,selasa,rabu,kamis,jumat,sabtu,ahad',
-            'nip'                 => 'required|string|max:30|unique:tenaga_pendidik,nip,' . $tenagaPendidik->id,
+            'nbm'                 => 'required|string|max:30|unique:tenaga_pendidik,nbm,' . $tenagaPendidik->id,
             'nik'                 => 'nullable|string|max:16',
             'jenis_kelamin'       => 'required|in:L,P',
             'tanggal_masuk'       => 'required|date',
@@ -686,7 +686,7 @@ class TenagaPendidikController extends Controller
     /** Download template Excel import tenaga pendidik. */
     public function templateImport()
     {
-        $headings = ['name', 'email', 'username', 'password', 'jabatan', 'nip', 'jenis_kelamin', 'tanggal_masuk', 'jenis_guru', 'nik', 'tempat_lahir', 'tanggal_lahir', 'pendidikan_terakhir', 'jurusan', 'no_hp', 'alamat', 'no_rekening', 'nama_bank', 'nama_rekening'];
+        $headings = ['name', 'email', 'username', 'password', 'jabatan', 'nbm', 'jenis_kelamin', 'tanggal_masuk', 'jenis_guru', 'nik', 'tempat_lahir', 'tanggal_lahir', 'pendidikan_terakhir', 'jurusan', 'no_hp', 'alamat', 'no_rekening', 'nama_bank', 'nama_rekening'];
         $contoh   = [[
             'Ustadz Fulan', 'ustadz.fulan@contoh.com', 'ustadzfulan', '', 'Guru', '198701012010',
             'L', '2020-07-01', 'non_mukim', '3515010101870001', 'Surabaya', '1987-01-01', 'S1', 'PAI',

@@ -13,12 +13,22 @@ use Illuminate\Support\Facades\RateLimiter;
 
 /**
  * Auth Portal Santri/Wali (monitoring read-only).
- * Utama: NIS + PASSWORD (login harian, tanpa OTP berulang).
+ * Utama: NISN + PASSWORD (login harian, tanpa OTP berulang).
  * Aktivasi/atur password: via tanggal lahir (sederhana) atau OTP WhatsApp (reset).
  * Token Sanctum tokenable=Santri, ability 'santri:read'.
  */
 class AuthController extends Controller
 {
+    /**
+     * Normalisasi ruas pengenal: `nisn` adalah nama resminya sekarang, `nis`
+     * tetap diterima sebagai alias. Tanpa alias, halaman login yang sudah
+     * telanjur terbuka di tab wali akan gagal begitu versi baru diterapkan.
+     */
+    private function ambilNisn(Request $request): string
+    {
+        return trim((string) ($request->input('nisn') ?? $request->input('nis') ?? ''));
+    }
+
     private function cariSantri(string $nis)
     {
         return Santri::where('is_aktif', true)->where('nip', trim($nis))->first();
@@ -36,75 +46,102 @@ class AuthController extends Controller
         return $s->createToken('santri-portal', ['santri:read'])->plainTextToken;
     }
 
-    private function profil(Santri $s): array
+    /**
+     * Satu-satunya tempat bentuk profil santri disusun.
+     *
+     * Dipakai /auth/me DAN /beranda. Sebelumnya keduanya menyusun sendiri-
+     * sendiri dengan ruas yang berbeda, dan akibatnya nyata: membuka halaman
+     * Akun langsung lewat URL hanya memberi separuh ruas, dan lencana
+     * jenjangnya jatuh ke nilai bawaan 'SMP' untuk santri MA — fakta yang
+     * salah di layar. Satu bentuk, satu kebenaran.
+     */
+    public static function profil(Santri $s): array
     {
         // Kelas yang ditampilkan ke wali = kelas SEKOLAH yang masih berjalan
         // (bukan baris riwayat pertama, dan bukan kelas tahfidz/tahsin).
         $kelas = $s->kelasAktif()->where('kelas.jenis', 'sekolah')->first() ?? $s->kelasAktif()->first();
+
+        // Jenjang tidak punya kolom sendiri — diturunkan dari tingkat kelas.
+        $tingkat = (int) ($kelas->tingkat ?? 0);
+        $jenjang = $tingkat >= 10 ? 'ma' : 'smp';
+        $level   = (int) ($s->tahsin_level ?? 1);
+
         return [
-            'id' => $s->id, 'nis' => $s->nip, 'nama' => $s->nama_lengkap,
+            'id' => $s->id, 'nisn' => $s->nip, 'nama' => $s->nama_lengkap,
             'panggilan' => $s->nama_panggilan, 'foto' => $s->foto ? url('storage/' . $s->foto) : null,
-            'kelas' => $kelas?->nama, 'program' => $s->program_quran, 'tahsin_level' => $s->tahsin_level,
+            'kelas' => $kelas?->nama, 'program' => $s->program_quran, 'tahsin_level' => $level,
+            'tahsin_label'  => \App\Services\TahsinService::levelLabel($level),
+            'tempat_lahir'  => $s->tempat_lahir,
+            'tanggal_lahir' => $s->tanggal_lahir
+                ? \Carbon\Carbon::parse($s->tanggal_lahir)->locale('id')->isoFormat('D MMMM YYYY')
+                : null,
+            'tingkat' => $tingkat ?: null,
+            'jenjang' => $jenjang,
+            'sekolah' => $jenjang === 'ma' ? 'MA eMAS An Nur' : 'SMPM 9 Tanggulangin',
         ];
     }
 
-    /** POST /auth/login — {nis, password} → token (login harian). */
+    /** POST /auth/login — {nisn, password} → token (login harian). */
     public function login(Request $request): JsonResponse
     {
-        $request->validate(['nis' => 'required|string|max:50', 'password' => 'required|string']);
+        $request->validate(['nisn' => 'required_without:nis|nullable|string|max:50',
+                            'nis'  => 'required_without:nisn|nullable|string|max:50',
+                            'password' => 'required|string']);
 
-        $key = 'santri-login:' . $request->ip() . ':' . $request->nis;
+        $key = 'santri-login:' . $request->ip() . ':' . $this->ambilNisn($request);
         if (RateLimiter::tooManyAttempts($key, 5)) {
             return response()->json(['success' => false, 'message' => 'Terlalu banyak percobaan. Coba lagi nanti.'], 429);
         }
 
-        $s = $this->cariSantri($request->nis);
+        $s = $this->cariSantri($this->ambilNisn($request));
         if (!$s || !$s->password) {
             RateLimiter::hit($key, 300);
             $msg = ($s && !$s->password)
                 ? 'Akun belum diaktivasi. Aktivasi dulu untuk membuat password.'
-                : 'NIS atau password salah.';
+                : 'NISN atau password salah.';
             return response()->json(['success' => false, 'message' => $msg, 'code' => ($s && !$s->password) ? 'BELUM_AKTIVASI' : 'INVALID'], 422);
         }
         if (!Hash::check($request->password, $s->password)) {
             RateLimiter::hit($key, 300);
-            return response()->json(['success' => false, 'message' => 'NIS atau password salah.'], 422);
+            return response()->json(['success' => false, 'message' => 'NISN atau password salah.'], 422);
         }
 
         RateLimiter::clear($key);
         return response()->json(['success' => true, 'message' => 'Berhasil masuk.', 'data' => ['token' => $this->buatToken($s), 'santri' => $this->profil($s)]]);
     }
 
-    /** POST /auth/aktivasi — {nis, tanggal_lahir, password} → set password (verifikasi via tgl lahir) + token. */
+    /** POST /auth/aktivasi — {nisn, tanggal_lahir, password} → set password (verifikasi via tgl lahir) + token. */
     public function aktivasi(Request $request): JsonResponse
     {
         $request->validate([
-            'nis' => 'required|string|max:50',
+            'nisn' => 'required_without:nis|nullable|string|max:50',
+            'nis'  => 'required_without:nisn|nullable|string|max:50',
             'tanggal_lahir' => 'required|date_format:Y-m-d',
             'password' => 'required|string|min:6|max:100',
         ]);
-        $s = $this->cariSantri($request->nis);
+        $s = $this->cariSantri($this->ambilNisn($request));
         if (!$s || !$s->tanggal_lahir || $s->tanggal_lahir->format('Y-m-d') !== $request->tanggal_lahir) {
-            return response()->json(['success' => false, 'message' => 'NIS atau tanggal lahir tidak cocok.'], 422);
+            return response()->json(['success' => false, 'message' => 'NISN atau tanggal lahir tidak cocok.'], 422);
         }
         $s->password = $request->password; // cast 'hashed' → tersimpan ter-hash
         $s->save();
         return response()->json(['success' => true, 'message' => 'Password berhasil dibuat. Silakan masuk.', 'data' => ['token' => $this->buatToken($s), 'santri' => $this->profil($s)]]);
     }
 
-    /** POST /auth/minta-otp — {nis} → kirim OTP WA (untuk reset password). */
+    /** POST /auth/minta-otp — {nisn} → kirim OTP WA (untuk reset password). */
     public function mintaOtp(Request $request): JsonResponse
     {
-        $request->validate(['nis' => 'required|string|max:50']);
-        $key = 'otp-req:' . $request->ip() . ':' . $request->nis;
+        $request->validate(['nisn' => 'required_without:nis|nullable|string|max:50',
+                            'nis'  => 'required_without:nisn|nullable|string|max:50']);
+        $key = 'otp-req:' . $request->ip() . ':' . $this->ambilNisn($request);
         if (RateLimiter::tooManyAttempts($key, 1)) {
             return response()->json(['success' => false, 'message' => 'Tunggu sebentar sebelum meminta OTP lagi.'], 429);
         }
         RateLimiter::hit($key, 60);
 
-        $s = $this->cariSantri($request->nis);
+        $s = $this->cariSantri($this->ambilNisn($request));
         if (!$s || !$s->no_whatsapp) {
-            return response()->json(['success' => true, 'message' => 'Jika NIS terdaftar & punya nomor WA, kode OTP telah dikirim.', 'data' => ['wa' => null]]);
+            return response()->json(['success' => true, 'message' => 'Jika NISN terdaftar & punya nomor WA, kode OTP telah dikirim.', 'data' => ['wa' => null]]);
         }
 
         $kode = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
@@ -116,14 +153,16 @@ class AuthController extends Controller
         return response()->json(['success' => true, 'message' => 'Kode OTP dikirim ke WhatsApp wali.', 'data' => ['wa' => $this->samarkan($s->no_whatsapp)]]);
     }
 
-    /** POST /auth/reset-password — {nis, kode, password} → verifikasi OTP + set password + token. */
+    /** POST /auth/reset-password — {nisn, kode, password} → verifikasi OTP + set password + token. */
     public function resetPassword(Request $request): JsonResponse
     {
         $request->validate([
-            'nis' => 'required|string|max:50', 'kode' => 'required|string|size:6',
+            'nisn' => 'required_without:nis|nullable|string|max:50',
+            'nis'  => 'required_without:nisn|nullable|string|max:50',
+            'kode' => 'required|string|size:6',
             'password' => 'required|string|min:6|max:100',
         ]);
-        $s = $this->cariSantri($request->nis);
+        $s = $this->cariSantri($this->ambilNisn($request));
         if (!$s) return response()->json(['success' => false, 'message' => 'NIS tidak ditemukan.'], 404);
 
         $data = Cache::get("santri-otp:{$s->id}");

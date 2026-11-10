@@ -357,7 +357,16 @@ Route::prefix('santri')->group(function () {
         Route::get('tahfidz',     [\App\Http\Controllers\Api\Santri\MonitorController::class, 'tahfidz']);
         Route::get('tahsin',      [\App\Http\Controllers\Api\Santri\MonitorController::class, 'tahsin']);
         Route::get('controlling', [\App\Http\Controllers\Api\Santri\MonitorController::class, 'controlling']);
-        Route::get('izin',        [\App\Http\Controllers\Api\Santri\MonitorController::class, 'izin']);
+        // Perizinan: satu-satunya pintu TULIS di PWA santri. Wali
+        // mengajukan dan membatalkan; keputusan tetap milik Petugas Perizinan.
+        Route::get('izin',               [\App\Http\Controllers\Api\Santri\PerizinanController::class, 'index']);
+        Route::post('izin',              [\App\Http\Controllers\Api\Santri\PerizinanController::class, 'store']);
+        Route::post('izin/{izin}/batal', [\App\Http\Controllers\Api\Santri\PerizinanController::class, 'batal']);
+
+        Route::get('notifikasi',         [\App\Http\Controllers\Api\Santri\NotifikasiController::class, 'index']);
+        Route::get('notifikasi/jumlah',  [\App\Http\Controllers\Api\Santri\NotifikasiController::class, 'jumlah']);
+        Route::post('notifikasi/baca-semua',        [\App\Http\Controllers\Api\Santri\NotifikasiController::class, 'bacaSemua']);
+        Route::post('notifikasi/{notifikasi}/baca', [\App\Http\Controllers\Api\Santri\NotifikasiController::class, 'baca']);
         Route::get('kesehatan',   [\App\Http\Controllers\Api\Santri\MonitorController::class, 'kesehatan']);
         Route::get('pengumuman',  [\App\Http\Controllers\Api\Santri\MonitorController::class, 'pengumuman']);
         Route::get('tahfidz/tasmi/{id}/sertifikat', [\App\Http\Controllers\Api\Santri\MonitorController::class, 'tasmiSertifikat']);

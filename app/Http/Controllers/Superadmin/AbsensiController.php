@@ -123,7 +123,7 @@ class AbsensiController extends Controller
                 'id'               => $guru->id,
                 'absensi_id'       => $absensi?->id,
                 'nama'             => $guru->user->name,
-                'nip'              => $guru->nip,
+                'nbm'              => $guru->nbm,
                 'foto'             => $guru->user->foto ? asset('storage/'.$guru->user->foto) : null,
                 'jabatan'          => $guru->jabatan?->nama_jabatan ?? '—',
                 'jabatan_id'       => $guru->jabatan_id,
@@ -579,7 +579,7 @@ class AbsensiController extends Controller
                 return [
                     'id'              => $guru->id,
                     'nama'            => $guru->user->name,
-                    'nip'             => $guru->nip,
+                    'nbm'             => $guru->nbm,
                     'jabatan'         => $guru->jabatan?->nama_jabatan ?? '—',
                     'hadir'           => $hadir,
                     'terlambat'       => $terlambat,

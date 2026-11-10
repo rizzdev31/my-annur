@@ -26,11 +26,12 @@ class TenagaPendidik extends Model
         });
     }
 
+
     protected $fillable = [
         'user_id',
         'jabatan_id',              // backward compat — jabatan utama
         'setting_jam_kerja_id',    // jam kerja per individu (null → pakai default)
-        'nip', 'nik',
+        'nbm', 'nik',
         'tempat_lahir', 'tanggal_lahir',
         'jenis_kelamin', 'pendidikan_terakhir', 'jurusan',
         'no_hp', 'alamat',

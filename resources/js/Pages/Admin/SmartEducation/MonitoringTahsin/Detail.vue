@@ -10,7 +10,7 @@
             </Link>
             <div>
                 <h2 class="text-xl font-semibold text-gray-900">{{ santri.nama }}</h2>
-                <p class="text-sm text-gray-400">NIP {{ santri.nip }} · Tahsin · {{ lbl(santri.level) }}</p>
+                <p class="text-sm text-gray-400">NISN {{ santri.nip }} · Tahsin · {{ lbl(santri.level) }}</p>
             </div>
         </div>
 

@@ -22,11 +22,11 @@ class GuruSyncService
     /** Susun payload upsert untuk 1 guru (null bila tak valid / tanpa NIP). */
     public function payloadFor(TenagaPendidik $g): ?array
     {
-        if (!$g->nip) return null;
+        if (!$g->nbm) return null;
         $g->loadMissing(['user', 'jabatan']);
 
         return [
-            'nip'            => (string) $g->nip,
+            'nip'            => (string) $g->nbm,
             'nama_lengkap'   => $g->user?->name,
             'nama_panggilan' => null, // Smart tak menyimpan; biarkan RA yang ada
             'jenis_kelamin'  => $this->jenisKelamin($g->jenis_kelamin),
@@ -48,7 +48,7 @@ class GuruSyncService
         $payload = $this->payloadFor($g);
         if (!$payload) return;
 
-        $refId = 'GURUSYNC-' . $g->nip . '-' . substr(md5(json_encode($payload)), 0, 12);
+        $refId = 'GURUSYNC-' . $g->nbm . '-' . substr(md5(json_encode($payload)), 0, 12);
         $this->outbox->enqueue('guru_sync', $payload, $refId);
     }
 

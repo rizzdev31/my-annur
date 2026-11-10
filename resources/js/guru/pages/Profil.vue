@@ -141,7 +141,7 @@ const sections = computed(() => {
                     <p class="text-white/75 text-sm">{{ profil?.jabatan_display || profil?.jabatan || '—' }}</p>
 
                     <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
-                        <span v-if="profil?.nip" class="text-[11px] font-bold px-3 py-1 rounded-full bg-white/15 border border-white/20">NIP {{ profil.nip }}</span>
+                        <span v-if="profil?.nbm" class="text-[11px] font-bold px-3 py-1 rounded-full bg-white/15 border border-white/20">NBM {{ profil.nbm }}</span>
                         <span v-if="profil?.status_kepegawaian" class="text-[11px] font-bold px-3 py-1 rounded-full border capitalize" :class="statusBadge">{{ profil.status_kepegawaian }}</span>
                     </div>
                 </div>
