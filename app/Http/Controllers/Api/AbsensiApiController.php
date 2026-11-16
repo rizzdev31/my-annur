@@ -1594,10 +1594,31 @@ class AbsensiApiController extends Controller
                     ->ambilAlihSesi($existing, $user->name ?? 'Guru');
                 $existing = null;
             } else {
+                // Dibedakan: baris yang DITANDAI SISTEM (scheduler menandai
+                // tidak_terlaksana pada jam_selesai+15) vs yang memang pernah
+                // diabsen orang. Keduanya dulu memakai pesan yang sama —
+                // "Anda sudah melakukan absen" — padahal pada kasus pertama
+                // gurunya belum pernah menyentuhnya.
+                $ditandaiSistem = $existing->status === 'tidak_terlaksana'
+                    && blank($existing->materi)
+                    && blank($existing->foto_mengajar);
+
+                \App\Models\LogAbsenDitolak::catat(
+                    $tp->id, $jadwal->id,
+                    $ditandaiSistem ? 'sudah_ditandai' : 'sudah_absen',
+                    (string) $jadwal->jam_mulai, (string) $jadwal->jam_selesai,
+                    (int) Carbon::parse($today->toDateString().' '.$jadwal->jam_selesai, TimezoneHelper::TZ)
+                        ->diffInMinutes(TimezoneHelper::now(), false),
+                );
+
                 return response()->json([
                     'success' => false,
-                    'message' => 'Anda sudah melakukan absen mengajar untuk jadwal ini hari ini.',
-                    'code'    => 'ALREADY_ABSEN',
+                    'message' => $ditandaiSistem
+                        ? 'Sesi ini sudah ditandai TIDAK TERLAKSANA oleh sistem karena lewat batas pengisian ('
+                            . \App\Services\KebijakanMengajar::batasAbsenSesi($today->toDateString(), (string) $jadwal->jam_selesai)->format('H:i')
+                            . '). Hubungi admin bila sesi ini sebenarnya berjalan.'
+                        : 'Anda sudah melakukan absen mengajar untuk jadwal ini hari ini.',
+                    'code'    => $ditandaiSistem ? 'SUDAH_DITANDAI_SISTEM' : 'ALREADY_ABSEN',
                     'data'    => $this->formatAbsensiMengajar($existing, $jadwal),
                 ], 422);
             }
@@ -1654,6 +1675,13 @@ class AbsensiApiController extends Controller
 
         if ($sekarang->lt($batasAwal)) {
             $menitLagi = (int) $sekarang->diffInMinutes($batasAwal);
+
+            \App\Models\LogAbsenDitolak::catat(
+                $tp->id, $jadwal->id, 'terlalu_awal',
+                (string) $jadwal->jam_mulai, (string) $jadwal->jam_selesai,
+                -$menitLagi, $sekarang,
+            );
+
             return response()->json([
                 'success'     => false,
                 'message'     => 'Belum waktunya absen. Absensi dibuka pukul '
