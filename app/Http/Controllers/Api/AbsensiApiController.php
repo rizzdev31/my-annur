@@ -1578,6 +1578,7 @@ class AbsensiApiController extends Controller
         $override = $request->boolean('override_izin');
 
         // Cek sudah absen
+        $isiSusulan = false;   // true = mengisi baris yang sudah ditandai sistem
         $existing = \App\Models\AbsensiMengajar::where('jadwal_mengajar_id', $jadwal->id)
             ->whereDate('tanggal', $today)
             ->first();
@@ -1603,6 +1604,8 @@ class AbsensiApiController extends Controller
                     && blank($existing->materi)
                     && blank($existing->foto_mengajar);
 
+                // Tetap dicatat walau kini diizinkan: angkanya yang
+                // memberi tahu seberapa sering ini terjadi, di slot mana.
                 \App\Models\LogAbsenDitolak::catat(
                     $tp->id, $jadwal->id,
                     $ditandaiSistem ? 'sudah_ditandai' : 'sudah_absen',
@@ -1611,16 +1614,23 @@ class AbsensiApiController extends Controller
                         ->diffInMinutes(TimezoneHelper::now(), false),
                 );
 
-                return response()->json([
-                    'success' => false,
-                    'message' => $ditandaiSistem
-                        ? 'Sesi ini sudah ditandai TIDAK TERLAKSANA oleh sistem karena lewat batas pengisian ('
-                            . \App\Services\KebijakanMengajar::batasAbsenSesi($today->toDateString(), (string) $jadwal->jam_selesai)->format('H:i')
-                            . '). Hubungi admin bila sesi ini sebenarnya berjalan.'
-                        : 'Anda sudah melakukan absen mengajar untuk jadwal ini hari ini.',
-                    'code'    => $ditandaiSistem ? 'SUDAH_DITANDAI_SISTEM' : 'ALREADY_ABSEN',
-                    'data'    => $this->formatAbsensiMengajar($existing, $jadwal),
-                ], 422);
+                // Ditandai sistem → BUKAN penolakan. Guru boleh mengisi
+                // susulan di baris yang sama: materi dan absensi santri
+                // tersimpan, tapi status `tidak_terlaksana` dan JP 0
+                // DIPERTAHANKAN. Mengajar tetap tercatat, vakasi tetap
+                // hangus — tanpa ini jalur "terlambat tapi tetap dicatat"
+                // yang sudah ada di bawah tidak pernah bisa tercapai,
+                // karena baris sistem selalu lebih dulu ada.
+                if ($ditandaiSistem) {
+                    $isiSusulan = true;
+                } else {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Anda sudah melakukan absen mengajar untuk jadwal ini hari ini.',
+                        'code'    => 'ALREADY_ABSEN',
+                        'data'    => $this->formatAbsensiMengajar($existing, $jadwal),
+                    ], 422);
+                }
             }
         }
 
@@ -1703,24 +1713,41 @@ class AbsensiApiController extends Controller
         // Upload foto mengajar
         $fotoPath = $request->file('foto')->store("foto-mengajar/{$tp->id}", 'public');
 
-        $absensi = \App\Models\AbsensiMengajar::create([
-            'jadwal_mengajar_id' => $jadwal->id,
-            'tenaga_pendidik_id' => $tp->id,
-            'tanggal'            => $today->toDateString(),
-            'jam_mulai_aktual'   => $sekarang->format('H:i:s'), // reuse $sekarang WIB
-            'jp_terlaksana'      => $jp,
-            'status'             => $status,
-            'materi'             => $request->materi,
-            'keterangan'         => $request->keterangan,
-            'foto_mengajar'      => $fotoPath,
-            'sudah_buka_jurnal'  => true,
-        ]);
+        if ($isiSusulan) {
+            // `status` dan `jp_terlaksana` SENGAJA tidak ikut diperbarui:
+            // keduanya sudah `tidak_terlaksana`/0 dari penandaan sistem, dan
+            // menyentuhnya berarti mengubah angka yang dibaca kinerja serta
+            // penggajian. Yang ditambahkan hanya bukti pengajarannya.
+            $existing->update([
+                'jam_mulai_aktual'  => $sekarang->format('H:i:s'),
+                'materi'            => $request->materi,
+                'keterangan'        => $request->keterangan,
+                'foto_mengajar'     => $fotoPath,
+                'sudah_buka_jurnal' => true,
+            ]);
+            $absensi = $existing->fresh();
+        } else {
+            $absensi = \App\Models\AbsensiMengajar::create([
+                'jadwal_mengajar_id' => $jadwal->id,
+                'tenaga_pendidik_id' => $tp->id,
+                'tanggal'            => $today->toDateString(),
+                'jam_mulai_aktual'   => $sekarang->format('H:i:s'), // reuse $sekarang WIB
+                'jp_terlaksana'      => $jp,
+                'status'             => $status,
+                'materi'             => $request->materi,
+                'keterangan'         => $request->keterangan,
+                'foto_mengajar'      => $fotoPath,
+                'sudah_buka_jurnal'  => true,
+            ]);
+        }
 
         return response()->json([
             'success' => true,
-            'message' => $telat
-                ? "Sudah lewat jam selesai ({$jamSelesaiC->format('H:i')}) → ditandai TIDAK HADIR, vakasi tidak diberikan. Absensi santri tetap dapat diisi."
-                : "Absen mengajar berhasil! {$jadwal->mataPelajaran?->nama} — {$jadwal->jumlah_jp} JP.",
+            'message' => $isiSusulan
+                ? "Sesi ini sudah ditandai TIDAK TERLAKSANA oleh sistem karena lewat batas pengisian ({$batasAbsen->format('H:i')}). Materi dan foto Anda TERSIMPAN dan absensi santri dapat diisi, tetapi JP/vakasi tidak diberikan. Hubungi admin bila sesi ini seharusnya dihitung penuh."
+                : ($telat
+                    ? "Sudah lewat jam selesai ({$jamSelesaiC->format('H:i')}) → ditandai TIDAK HADIR, vakasi tidak diberikan. Absensi santri tetap dapat diisi."
+                    : "Absen mengajar berhasil! {$jadwal->mataPelajaran?->nama} — {$jadwal->jumlah_jp} JP."),
             'telat'   => $telat,
             'data'    => $this->formatAbsensiMengajar($absensi->load('jadwalMengajar.mataPelajaran'), $jadwal),
         ]);
