@@ -44,7 +44,7 @@ async function muat() {
         memuat.value = false
     }
 }
-onMounted(muat)
+onMounted(() => { muat(); muatBerita() })
 
 function gantiBulan(ym) { bulan.value = ym; muat() }
 
@@ -58,6 +58,23 @@ const prestasi = computed(() => [
 ])
 
 const berita = computed(() => d.value?.berita || [])
+
+/* Berita pesantren dari CMS — endpoint yang SAMA dengan PWA guru.
+   Sengaja dipanggil TERPISAH dari /beranda: ia hanya membaca cache, jadi
+   kegagalannya (CMS mati, sinkron belum jalan) tidak boleh ikut
+   menjatuhkan seluruh beranda. Gagal = seksinya menyusut jadi tautan. */
+const beritaCms = ref([])
+const beritaSumber = ref('https://ppmannursidoarjo.com')
+
+async function muatBerita() {
+    try {
+        const r = (await api.get('/berita')).data
+        beritaCms.value = r?.data ?? []
+        if (r?.sumber) beritaSumber.value = r.sumber
+    } catch (_) {
+        beritaCms.value = []
+    }
+}
 
 /* Ringkasan kehadiran: dua angka yang paling ditanya wali — sekolah dan
    pesantren. Keduanya persentase hadir bulan berjalan. */
@@ -115,11 +132,14 @@ const potong = (t, n = 110) => {
             </div>
         </section>
 
-        <!-- ══ Berita / pengumuman ══ -->
+        <!-- ══ Pengumuman internal pesantren ══
+             Dulu berlabel "Berita Terkini" padahal isinya `Pengumuman` —
+             berita pesantren yang sesungguhnya ada di seksi berikutnya,
+             dari CMS. Dua hal berbeda, jadi namanya dibedakan. -->
         <section v-if="berita.length" class="bagian">
             <div class="bagian-kepala">
-                <Ikon nama="newspaper" />
-                <h2>Berita Terkini</h2>
+                <Ikon nama="info" />
+                <h2>Pengumuman</h2>
                 <button v-if="adaPengumuman" class="tautan" type="button" @click="pengRef.open()">Lihat Semua</button>
             </div>
             <div class="berita">
@@ -135,6 +155,47 @@ const potong = (t, n = 110) => {
                     </div>
                 </component>
             </div>
+        </section>
+
+        <!-- ══ Berita pesantren (CMS) ══
+             Membaca cache `berita_pesantren` yang SAMA dengan PWA guru —
+             diisi perintah terjadwal `berita:sync`, tidak pernah ditarik
+             saat halaman dibuka. Kalau cache kosong (CMS mati / sinkron
+             belum jalan), seksinya menyusut jadi satu tautan ke situs,
+             bukan kartu kosong. -->
+        <section class="bagian">
+            <div class="bagian-kepala">
+                <Ikon nama="newspaper" />
+                <h2>Berita Pesantren</h2>
+                <a v-if="beritaCms.length" class="tautan" :href="beritaSumber"
+                   target="_blank" rel="noopener">Lihat Semua</a>
+            </div>
+
+            <div v-if="beritaCms.length" class="gulir-berita">
+                <a v-for="(b, i) in beritaCms" :key="i" class="s-kartu kartu-cms"
+                   :href="b.link || beritaSumber" target="_blank" rel="noopener">
+                    <div class="kartu-cms-gambar">
+                        <img v-if="b.gambar" :src="b.gambar" :alt="b.judul" loading="lazy">
+                        <span v-else class="kartu-cms-kosong" aria-hidden="true">
+                            <Ikon nama="newspaper" />
+                        </span>
+                    </div>
+                    <div class="kartu-cms-isi">
+                        <h3>{{ b.judul }}</h3>
+                        <p v-if="b.ringkasan">{{ b.ringkasan }}</p>
+                        <time v-if="b.tanggal">{{ b.tanggal }}</time>
+                    </div>
+                </a>
+            </div>
+
+            <a v-else class="s-kartu berita-kosong" :href="beritaSumber" target="_blank" rel="noopener">
+                <span class="berita-kosong-ikon"><Ikon nama="newspaper" /></span>
+                <span class="berita-kosong-teks">
+                    <b>Berita &amp; Info Pesantren</b>
+                    <small>Kunjungi situs resmi PP An-Nur Sidoarjo</small>
+                </span>
+                <Ikon nama="chevron-right" />
+            </a>
         </section>
 
         <!-- ══ Prestasi ══ -->
@@ -259,4 +320,61 @@ const potong = (t, n = 110) => {
     background: var(--s-primary); color: var(--s-primary-ink);
     font-weight: 700; font-size: var(--f-kecil); cursor: pointer;
 }
+
+/* ── Berita CMS ─────────────────────────────────────────────────────────── */
+/* Gulir mendatar: judul berita panjang-panjang, dan menumpuknya ke bawah
+   mendorong seluruh isi beranda terlalu jauh. */
+.gulir-berita {
+    display: flex; gap: var(--s3); overflow-x: auto;
+    margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter);
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+}
+.gulir-berita::-webkit-scrollbar { display: none; }
+
+.kartu-cms {
+    flex: 0 0 208px; scroll-snap-align: start;
+    overflow: hidden; padding: 0; text-decoration: none; color: inherit;
+    transition: transform .15s var(--ease);
+    -webkit-tap-highlight-color: transparent;
+}
+.kartu-cms:active { transform: scale(.985); }
+@media (hover: hover) and (pointer: fine) {
+    .kartu-cms:hover { transform: translateY(-3px); }
+}
+.kartu-cms-gambar { height: 104px; background: var(--s-surface-2); }
+.kartu-cms-gambar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.kartu-cms-kosong {
+    width: 100%; height: 100%; display: grid; place-items: center;
+    background: linear-gradient(150deg, var(--biru-tua), var(--biru-muda));
+    color: rgba(255, 255, 255, .72);
+}
+.kartu-cms-kosong :deep(.ikon) { width: 26px; height: 26px; }
+.kartu-cms-isi { padding: var(--s3); }
+.kartu-cms-isi h3 {
+    margin: 0; font-size: var(--f-kecil); font-weight: 700; line-height: 1.35;
+    color: var(--s-text);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.kartu-cms-isi p {
+    margin: 3px 0 0; font-size: var(--f-label); color: var(--s-text-muted); line-height: 1.45;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.kartu-cms-isi time { display: block; margin-top: 5px; font-size: var(--f-label); color: var(--s-text-dekor); }
+
+/* Cache kosong → satu tautan, bukan kartu kosong yang menipu. */
+.berita-kosong {
+    display: flex; align-items: center; gap: var(--s3);
+    padding: var(--s4); text-decoration: none; color: inherit;
+    -webkit-tap-highlight-color: transparent;
+}
+.berita-kosong-ikon {
+    width: 40px; height: 40px; flex: 0 0 auto; display: grid; place-items: center;
+    border-radius: 12px; background: var(--lapis-isi); color: var(--s-primary);
+}
+.berita-kosong-ikon :deep(.ikon) { width: 19px; height: 19px; }
+.berita-kosong-teks { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.berita-kosong-teks b { font-size: var(--f-sedang); font-weight: 700; color: var(--s-text); }
+.berita-kosong-teks small { font-size: var(--f-label); color: var(--s-text-muted); }
+.berita-kosong :deep(.ikon) { color: var(--s-text-muted); }
 </style>

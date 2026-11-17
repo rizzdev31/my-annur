@@ -369,6 +369,13 @@ Route::prefix('santri')->group(function () {
         Route::post('notifikasi/{notifikasi}/baca', [\App\Http\Controllers\Api\Santri\NotifikasiController::class, 'baca']);
         Route::get('kesehatan',   [\App\Http\Controllers\Api\Santri\MonitorController::class, 'kesehatan']);
         Route::get('pengumuman',  [\App\Http\Controllers\Api\Santri\MonitorController::class, 'pengumuman']);
+
+        // Berita pesantren — controller yang SAMA PERSIS dengan PWA guru.
+        // Keduanya hanya membaca cache `berita_pesantren` yang diisi perintah
+        // terjadwal `berita:sync`, jadi isinya tidak mungkin berbeda dan tidak
+        // ada penarikan kedua ke CMS. Menyalin controllernya justru akan
+        // membuat dua sumber yang bisa menyimpang.
+        Route::get('berita', [\App\Http\Controllers\Api\BeritaApiController::class, 'index']);
         Route::get('tahfidz/tasmi/{id}/sertifikat', [\App\Http\Controllers\Api\Santri\MonitorController::class, 'tasmiSertifikat']);
         Route::get('tahsin/tasnif/{id}/sertifikat', [\App\Http\Controllers\Api\Santri\MonitorController::class, 'tasnifSertifikat']);
     });
