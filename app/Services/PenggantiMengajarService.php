@@ -204,6 +204,21 @@ class PenggantiMengajarService
     public const MAKS_KELAS_BERSAMAAN = 2;
 
     /**
+     * Pelajaran yang kelas putra & putrinya TIDAK BOLEH digabung dalam satu
+     * ruang saat inval.
+     *
+     * Sebelumnya berlaku untuk SEMUA pelajaran. Dipersempit ke tahfidz atas
+     * keputusan pemilik proses (17 Nov 2026): hanya tahfidz yang menuntut
+     * pemisahan, pelajaran lain boleh. Terukur saat itu — dari pasangan kelas
+     * yang jamnya beririsan, aturan lama memblokir 577 dari 790 pasang reguler
+     * (73%) dan 64 dari 120 pasang tahsin, sehingga inval sering buntu bukan
+     * karena kekurangan guru melainkan karena aturan ini.
+     *
+     * Mengembalikannya = tambahkan 'tahsin' / 'reguler' di sini, satu tempat.
+     */
+    public const TIPE_WAJIB_PISAH_GENDER = ['tahfidz'];
+
+    /**
      * Alasan seorang guru TIDAK bisa menginval sesi ini, atau null bila bisa.
      * Dipakai daftar calon dan penunjukan, supaya keduanya tak pernah berbeda.
      */
@@ -288,15 +303,29 @@ class PenggantiMengajarService
         $jkTarget      = $this->jenisKelaminKelas($jadwal->kelas_id);
         $tingkatTarget = $jadwal->kelasRel?->tingkat;
         $bedaJenjang   = [];
+        $bedaGender    = [];
         foreach ($dipegang as $j) {
             $jk   = $this->jenisKelaminKelas($j->kelas_id);
             $nama = $j->kelasRel?->nama ?? 'kelas lain';
+            // Berlaku bila SALAH SATU kelas menuntut pemisahan — cukup satu
+            // sisi tahfidz untuk membatalkan gabungnya, karena santrinya tetap
+            // duduk di ruang yang sama.
+            $wajibPisah = in_array($jadwal->mataPelajaran?->tipe, self::TIPE_WAJIB_PISAH_GENDER, true)
+                || in_array($j->mataPelajaran?->tipe, self::TIPE_WAJIB_PISAH_GENDER, true);
+
             // null = kelas belum punya santri → tak ada yang bisa salah duduk, biarkan.
-            if ($jkTarget !== null && $jk !== null && $jkTarget !== $jk) {
+            if ($wajibPisah && $jkTarget !== null && $jk !== null && $jkTarget !== $jk) {
                 return $tolak($jkTarget === self::KELAS_CAMPUR || $jk === self::KELAS_CAMPUR
-                    ? "Kelas campur putra-putri tidak bisa digabung dengan kelas terpisah ({$nama})."
-                    : "Kelas putra dan putri tidak bisa digabung ({$nama}).");
+                    ? "Tahfidz: kelas campur putra-putri tidak bisa digabung dengan kelas terpisah ({$nama})."
+                    : "Tahfidz: kelas putra dan putri tidak bisa digabung ({$nama}).");
             }
+            // Diizinkan untuk pelajaran selain tahfidz, tapi TIDAK diam-diam:
+            // penunjuk harus sadar ia menggabung putra dengan putri dalam satu
+            // ruang, supaya keputusannya diambil dengan mata terbuka.
+            if (!$wajibPisah && $jkTarget !== null && $jk !== null && $jkTarget !== $jk) {
+                $bedaGender[] = $nama;
+            }
+
             $tingkat = $j->kelasRel?->tingkat;
             if ($tingkatTarget && $tingkat && (string) $tingkatTarget !== (string) $tingkat) {
                 $bedaJenjang[] = "{$nama} (tingkat {$tingkat})";
@@ -306,9 +335,17 @@ class PenggantiMengajarService
         return [
             'alasan'     => null,
             'gabung'     => $dipegang->map(fn ($j) => $j->kelasRel?->nama ?? $j->kelas)->implode(', '),
-            'peringatan' => $bedaJenjang
-                ? 'Beda jenjang dengan ' . implode(', ', $bedaJenjang) . ' — materi tiap kelas tetap terpisah.'
-                : null,
+            'peringatan' => collect([
+                $bedaGender
+                    ? 'Digabung dengan kelas beda jenis kelamin (' . implode(', ', $bedaGender) . ') — pastikan pengaturan tempat duduknya.'
+                    : null,
+                $bedaJenjang
+                    ? 'Beda jenjang dengan ' . implode(', ', $bedaJenjang) . ' — materi tiap kelas tetap terpisah.'
+                    : null,
+            // `?: null` wajib: implode() memberi string KOSONG saat tidak ada
+            // peringatan, dan '' lolos dari `?? null` di pemanggilnya sehingga
+            // layar menampilkan badge peringatan yang isinya tidak ada.
+            ])->filter()->implode(' ') ?: null,
         ];
     }
 
