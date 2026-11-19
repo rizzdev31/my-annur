@@ -139,11 +139,20 @@ async function keluar() {
 .judul { margin: 0 0 var(--s2) var(--s1); color: var(--s-text-muted); }
 
 /* ── Kartu profil ───────────────────────────────────────────────────────
-   Menindih bentuk biru kepala. z-index 3 wajib: .kepala memakai z-index 2,
-   jadi tanpa ini kartunya tertimbun di belakang bentuk birunya. */
+   Kartu ini DULU diangkat -52px supaya menindih bentuk biru kepala, dan
+   itu benar selama .kepala masih `position: relative; z-index: 2`.
+
+   Sejak kepala punya varian `.kepala--polos` yang `position: sticky;
+   z-index: 40` — dipakai semua halaman selain Beranda, termasuk halaman
+   ini — angkatan itu justru menyelipkan kartu KE BAWAH bilah: terukur 32px
+   teratas kartu dan 15px teratas foto tertutup pada posisi gulir 0.
+
+   Menaikkan z-index kartu bukan jawabannya: kartunya memang akan terlihat
+   utuh saat diam, tapi begitu halaman digulir ia melintas DI ATAS bilah
+   dan menutupi judulnya. Bilah lengket harus tetap lapisan teratas, jadi
+   kartunya berhenti menindih. */
 .profil {
     position: relative; z-index: 3;
-    margin-top: -52px;
     display: grid; grid-template-columns: auto minmax(0, 1fr);
     gap: var(--s4); align-items: center;
     padding: var(--s4);
@@ -160,7 +169,10 @@ async function keluar() {
 }
 .foto {
     display: block;
-    width: 92px; aspect-ratio: 97 / 120;
+    /* Menyempit hanya di layar sempit: di 375px ke atas tetap 92px penuh,
+       di 320px turun ke ~83px supaya kolom nama tidak tergencet — nama
+       seperti "Abdullah Nur Rochman Ramadhani" butuh lebar itu. */
+    width: clamp(72px, 26vw, 92px); aspect-ratio: 97 / 120;
     object-fit: cover; object-position: center top;
     border-radius: 6px 6px 6px 27px;
     background: var(--s-surface-2);

@@ -38,6 +38,7 @@ use App\Http\Controllers\Superadmin\BukuTamuController;
 use App\Http\Controllers\Superadmin\LiburPembelajaranController;
 use App\Http\Controllers\Superadmin\LiburTendikController;
 use App\Http\Controllers\Superadmin\InventarisController;
+use App\Http\Controllers\Superadmin\AgendaController;
 use App\Http\Controllers\Superadmin\PerizinanController;
 use App\Http\Controllers\Superadmin\SmartHealthController;
 use App\Http\Controllers\Superadmin\SettingWaController;
@@ -70,6 +71,7 @@ use App\Http\Controllers\Superadmin\Education\MonitoringTahfidzController;
 use App\Http\Controllers\Superadmin\Education\MateriTahsinController;
 use App\Http\Controllers\Superadmin\Education\MonitoringTahsinController;
 use App\Http\Controllers\Superadmin\Education\HasilUjianQuranController;
+use App\Http\Controllers\Superadmin\Education\PrestasiController;
 use App\Http\Controllers\Superadmin\Education\TahsinController as EducationTahsinController;
 use App\Http\Controllers\Superadmin\SmartHabbit\ControllingSettingController;
 use App\Http\Controllers\Superadmin\SmartHabbit\EksekusiController as SmartEksekusiController;
@@ -270,6 +272,22 @@ Route::prefix('admin')
         // ╔══════════════════════════════════════════════════════════════════╗
         // ║  PERIZINAN SANTRI — delegasi petugas + monitor                    ║
         // ╚══════════════════════════════════════════════════════════════════╝
+        // ╔══════════════════════════════════════════════════════════════════╗
+        // ║  AGENDA SANTRI — kegiatan yang mengundang kehadiran WALI          ║
+        // ║  Dipindai dari layar ini maupun dari PWA guru yang ditugaskan.    ║
+        // ╚══════════════════════════════════════════════════════════════════╝
+        Route::prefix('agenda')->name('agenda.')->group(function () {
+            Route::get('/',                   [AgendaController::class, 'index'])->name('index');
+            Route::post('/',                  [AgendaController::class, 'store'])->name('store');
+            Route::get('/{agenda}',           [AgendaController::class, 'show'])->name('show');
+            Route::put('/{agenda}',           [AgendaController::class, 'update'])->name('update');
+            Route::delete('/{agenda}',        [AgendaController::class, 'destroy'])->name('destroy');
+            Route::post('/{agenda}/terbitkan',[AgendaController::class, 'terbitkan'])->name('terbitkan');
+            Route::post('/{agenda}/tutup',    [AgendaController::class, 'tutup'])->name('tutup');
+            Route::post('/{agenda}/buka',     [AgendaController::class, 'bukaLagi'])->name('buka');
+            Route::post('/{agenda}/pindai',   [AgendaController::class, 'pindai'])->name('pindai');
+        });
+
         Route::prefix('perizinan')->name('perizinan.')->group(function () {
             Route::get('/',         [PerizinanController::class, 'index'])->name('index');
             Route::post('/petugas', [PerizinanController::class, 'simpanPetugas'])->name('petugas');
@@ -692,6 +710,18 @@ Route::prefix('admin')
         // ╚══════════════════════════════════════════════════════════════════╝
 
         Route::prefix('smart-education')->name('smart-education.')->group(function () {
+
+            // ── Prestasi Santri ───────────────────────────────────────────
+            // Satu prestasi menampung 1..N santri: perorangan hanyalah tim
+            // beranggota satu, jadi tidak ada dua bentuk data yang bisa
+            // menyimpang. Pintu yang sama dipakai PWA guru lewat API.
+            Route::prefix('prestasi')->name('prestasi.')->group(function () {
+                Route::get('/',              [PrestasiController::class, 'index'])->name('index');
+                Route::post('/',             [PrestasiController::class, 'store'])->name('store');
+                // POST (bukan PUT) karena membawa unggahan berkas.
+                Route::post('/{prestasi}',   [PrestasiController::class, 'update'])->name('update');
+                Route::delete('/{prestasi}', [PrestasiController::class, 'destroy'])->name('destroy');
+            });
 
             // ── Ujian Sekolah ─────────────────────────────────────────────
             // Inval penjaga HANYA dari sini (keputusan 8 Okt 2026): tugas jaga

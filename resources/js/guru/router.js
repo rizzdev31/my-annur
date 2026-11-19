@@ -41,6 +41,8 @@ const routes = [
     { path: '/profil', name: 'profil', component: Profil, meta: { title: 'Profil' } },
     { path: '/profil/edit', name: 'profil-edit', component: () => import('./pages/EditProfil.vue'), meta: { title: 'Edit Profil' } },
     { path: '/izin', name: 'izin', component: Izin, meta: { title: 'Pengajuan Izin' } },
+    { path: '/agenda', name: 'agenda', component: () => import('./pages/Agenda.vue'), meta: { title: 'Agenda Santri' } },
+    { path: '/prestasi', name: 'prestasi', component: () => import('./pages/Prestasi.vue'), meta: { title: 'Prestasi Santri' } },
     { path: '/slip-gaji', name: 'slip-gaji', component: SlipGaji, meta: { title: 'Slip Gaji' } },
     { path: '/slip-gaji/:id', name: 'slip-detail', component: SlipDetail, meta: { title: 'Slip Gaji' } },
     { path: '/riwayat', name: 'riwayat', component: Riwayat, meta: { title: 'Riwayat Absensi' } },

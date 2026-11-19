@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\TugasTasmi;
 use App\Models\TugasTasnif;
 use App\Services\TahfidzService;
+use App\Services\SertifikatQuranService;
 use App\Services\TahsinService;
 use App\Services\TasmiService;
 use App\Services\TasnifService;
@@ -171,52 +172,15 @@ class HasilUjianQuranController extends Controller
     /** Sertifikat 2 halaman (depan: nama, belakang: nilai) untuk dicetak admin. */
     public function sertifikat(string $jenis, int $id)
     {
-        $t = $jenis === 'tasnif'
-            ? TugasTasnif::with(['santri:id,nama_lengkap,nip', 'penguji.user:id,name',
-                                 'pengampu.user:id,name', 'masukanOleh:id,name'])->findOrFail($id)
-            : TugasTasmi::with(['santri:id,nama_lengkap,nip', 'penguji.user:id,name',
-                                'pengampu.user:id,name', 'masukanOleh:id,name'])->findOrFail($id);
+        $jenis = SertifikatQuranService::normalJenis($jenis);
+        $t = SertifikatQuranService::muat($jenis, $id);
 
-        if ($t->status !== 'selesai' || !$t->lulus) {
+        if (!SertifikatQuranService::siap($t)) {
             return back()->with('error', 'Sertifikat hanya untuk hasil yang sudah dinilai dan LULUS.');
         }
 
-        $nilai = (float) $t->nilai;
-        $predikat = $nilai >= 9.5 ? 'Mumtaz (Istimewa)'
-            : ($nilai >= 9 ? 'Jayyid Jiddan (Sangat Baik)'
-            : ($nilai >= 8 ? 'Jayyid (Baik)' : 'Maqbul'));
-        $tgl = $t->updated_at ?? now();
-
-        $data = [
-            'nomor' => $jenis === 'tasnif'
-                ? sprintf('%03d/TASNIF-L%d/AN-NUR/%s', $t->id, $t->level, $tgl->format('Y'))
-                : sprintf('%03d/TASMI-%d/AN-NUR/%s', $t->id, $t->juz, $tgl->format('Y')),
-            'santri'   => ['nama' => $t->santri?->nama_lengkap ?? '—', 'nip' => $t->santri?->nip],
-            'nilai'    => $nilai,
-            'predikat' => $predikat,
-            'rubrik'   => $this->baris($t, $jenis)['rubrik'],
-            'rubrik_ada' => $t->nilai_kelancaran !== null,
-            'penguji'  => $t->penguji?->user?->name ?? '—',
-            'pengampu' => $t->pengampu?->user?->name ?? '—',
-            'catatan'  => $t->catatan,
-            'masukan'      => $t->masukan_pimpinan,
-            'masukan_oleh' => $t->masukanOleh?->name,
-            'ambang'   => $jenis === 'tasnif' ? TasnifService::NILAI_LULUS : TahfidzService::NILAI_LULUS_TASMI,
-            'tanggal'  => $tgl->locale('id')->isoFormat('D MMMM YYYY'),
-            'lembaga'  => 'Pondok Pesantren An Nur Sidoarjo',
-            'program'  => $jenis === 'tasnif' ? "Tahsinul Qur'an" : "Tahfizhul Qur'an",
-            'alamat'   => 'Jalan KH Ahmad Dahlan, Penatarsewu, Tanggulangin, Sidoarjo, Jawa Timur',
-        ];
-
-        if ($jenis === 'tasnif') {
-            $data['level'] = $t->level;
-            $data['level_label'] = TahsinService::levelLabel((int) $t->level);
-        } else {
-            $data['juz'] = $t->juz;
-        }
-
         return Inertia::render('Admin/SmartEducation/HasilUjianQuran/Sertifikat', [
-            'sertifikat' => $data,
+            'sertifikat' => SertifikatQuranService::payload($t, $jenis),
             'jenis'      => $jenis,
         ]);
     }

@@ -37,11 +37,13 @@ const grup = [
             { name: 'controlling', label: 'Kegiatan Pesantren', ikon: 'moon-star' },
             { name: 'tahfidz', label: 'Tahfidz', ikon: 'book-marked' },
             { name: 'tahsin', label: 'Tahsin', ikon: 'book-open' },
+            { name: 'prestasi', label: 'Prestasi Santri', ikon: 'medal' },
         ],
     },
     {
         judul: 'Kesantrian',
         item: [
+            { name: 'agenda', label: 'Agenda Santri', ikon: 'calendar-days' },
             { name: 'izin', label: 'Perizinan Santri', ikon: 'file-text' },
             { name: 'kesehatan', label: 'Kesehatan', ikon: 'heart-pulse' },
         ],

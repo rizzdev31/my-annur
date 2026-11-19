@@ -14,6 +14,8 @@ import { auth } from '../store/auth'
 import Ikon from '../components/Ikon.vue'
 import StripTanggal from '../components/StripTanggal.vue'
 import PengumumanPopup from '../components/PengumumanPopup.vue'
+import BannerSlider from '../components/BannerSlider.vue'
+import PengumumanKhusus from '../components/PengumumanKhusus.vue'
 
 const d = ref(null)
 const memuat = ref(true)
@@ -48,14 +50,25 @@ onMounted(() => { muat(); muatBerita() })
 
 function gantiBulan(ym) { bulan.value = ym; muat() }
 
-/* ── Tiga angka "Prestasi" ────────────────────────────────────────────────
-   Rancangan menampilkan Level / Latihan / Kelas — angka contoh. Diganti tiga
-   angka nyata dari endpoint yang memang sudah ada. */
-const prestasi = computed(() => [
+/* ── Capaian Qur'an ───────────────────────────────────────────────────────
+   Tiga angka ini DULU diberi judul "Prestasi Santri", padahal isinya
+   kemajuan Qur'an — bukan penghargaan yang diraih. Judulnya menjanjikan
+   satu hal, angkanya bercerita hal lain, dan wali yang mencari prestasi
+   anaknya tidak pernah menemukannya karena memang belum pernah ada yang
+   dicatat. Sekarang bagian ini memakai namanya sendiri. */
+const capaianQuran = computed(() => [
     { ikon: 'chart-column', nilai: d.value?.tahfidz?.juz_selesai ?? 0, label: 'Juz' },
     { ikon: 'medal', nilai: d.value?.tahfidz?.tasmi_lulus ?? 0, label: "Tasmi'" },
     { ikon: 'book-open', nilai: d.value?.tahsin?.level ?? 1, label: 'Tahsin' },
 ])
+
+/* Prestasi SUNGGUHAN — penghargaan yang benar-benar diraih. */
+const prestasi = computed(() => d.value?.prestasi ?? { total: 0, juara: 0, sorot: null })
+
+/* Juara 1–3 ditandai medali + warna aksen; selain itu tetap dihargai
+   tanpa berpura-pura juara. */
+const juaraUtama = computed(() =>
+    ['juara_1', 'juara_2', 'juara_3'].includes(prestasi.value.sorot?.peringkat))
 
 const berita = computed(() => d.value?.berita || [])
 
@@ -83,6 +96,17 @@ const kehadiran = computed(() => [
     { label: 'Pesantren', ikon: 'moon-star', rekap: d.value?.controlling, rute: 'controlling' },
 ])
 
+/* ── Banner ───────────────────────────────────────────────────────────────
+   Aset statis di public/aset-santri/, sudah dikonversi ke WebP (529 KB → 97 KB).
+   Rasionya ditulis tangan dari dimensi berkas aslinya supaya tinggi kotaknya
+   sudah benar SEBELUM gambar selesai diunduh — tanpa itu isi beranda melompat
+   saat banner muncul. Teks alt bersifat fungsional: isi gambarnya grafis
+   promosi, bukan informasi yang hanya ada di situ. */
+const bannerSlide = [
+    { src: '/aset-santri/banner-1.webp', alt: 'Banner informasi PP An-Nur Sidoarjo' },
+    { src: '/aset-santri/banner-2.webp', alt: 'Banner informasi PP An-Nur Sidoarjo' },
+]
+
 const potong = (t, n = 110) => {
     const bersih = String(t || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
     return bersih.length > n ? bersih.slice(0, n).trimEnd() + '…' : bersih
@@ -92,7 +116,17 @@ const potong = (t, n = 110) => {
 <template>
     <StripTanggal @pilih="gantiBulan" />
 
+    <!-- Banner geser. Sengaja DI LUAR cabang galat: ia tidak bergantung pada
+         /api/santri/beranda, jadi tidak ada alasan ia ikut hilang saat
+         pemuatan data gagal. -->
+    <BannerSlider class="banner-utama" :gambar="bannerSlide" rasio="804 / 440" />
+
     <PengumumanPopup ref="pengRef" @loaded="adaPengumuman = $event" />
+
+    <!-- Pengumuman yang ditujukan ke santri ini. Diletakkan TINGGI di
+         halaman dan di luar cabang galat: tagihan dan panggilan wali tidak
+         boleh ikut hilang hanya karena rekap kehadiran gagal dimuat. -->
+    <PengumumanKhusus />
 
     <div v-if="galat" class="bagian">
         <div class="s-kartu keadaan">
@@ -198,15 +232,77 @@ const potong = (t, n = 110) => {
             </a>
         </section>
 
-        <!-- ══ Prestasi ══ -->
+        <!-- ══ Banner info (tanpa slider) ══ -->
+        <div class="bagian banner-statis banner-statis--info">
+            <img src="/aset-santri/banner-info.webp"
+                 alt="Banner informasi PP An-Nur Sidoarjo" loading="lazy" decoding="async">
+        </div>
+
+        <!-- ══ Prestasi sungguhan ══
+             Dipisah dari capaian Qur'an: yang satu penghargaan yang diraih,
+             yang lain kemajuan hafalan. Menyatukannya di bawah satu judul
+             adalah sebab wali tidak pernah menemukan prestasi anaknya. -->
+        <section class="bagian">
+            <div class="bagian-kepala">
+                <Ikon nama="medal" />
+                <h2>Prestasi Santri</h2>
+                <RouterLink class="tautan" :to="{ name: 'prestasi' }">Lihat Semua</RouterLink>
+            </div>
+            <RouterLink class="s-kartu kartu-prestasi" :to="{ name: 'prestasi' }">
+                <!-- Ada prestasi → pimpin dengan yang terbaik, bukan dengan angka. -->
+                <template v-if="prestasi.sorot">
+                    <div class="kp-sorot">
+                        <span class="kp-gambar" :class="{ 'kp-gambar--kosong': !prestasi.sorot.foto }">
+                            <img v-if="prestasi.sorot.foto" :src="prestasi.sorot.foto" alt="" loading="lazy">
+                            <Ikon v-else nama="medal" />
+                        </span>
+
+                        <span class="kp-teks">
+                            <span class="kp-lencana" :class="juaraUtama ? 'kp-lencana--juara' : 'kp-lencana--ikut'">
+                                <Ikon :nama="juaraUtama ? 'medal' : 'badge-check'" />
+                                {{ prestasi.sorot.peringkat_label }} · {{ prestasi.sorot.tingkat_label }}
+                            </span>
+                            <b class="kp-judul">{{ prestasi.sorot.judul }}</b>
+                            <small class="kp-waktu">{{ prestasi.sorot.tanggal_teks }}</small>
+                        </span>
+
+                        <Ikon nama="chevron-right" class="kp-panah" />
+                    </div>
+
+                    <!-- Tanpa "Lihat semua" di sini: judul seksi sudah punya
+                         tautan itu dan panah di atas sudah menandakan kartunya
+                         bisa diketuk — tiga ajakan untuk satu tujuan hanya
+                         memenuhi ruang yang lebih berguna untuk angkanya. -->
+                    <div class="kp-kaki">
+                        <span><b>{{ prestasi.total }}</b> prestasi</span>
+                        <span v-if="prestasi.juara"><b>{{ prestasi.juara }}</b> juara 1–3</span>
+                        <span v-if="prestasi.sorot.tingkat_label" class="kp-kaki-akhir">
+                            tertinggi {{ prestasi.sorot.tingkat_label }}
+                        </span>
+                    </div>
+                </template>
+
+                <!-- Kosong: jangan pura-pura punya isi. -->
+                <div v-else class="kp-sorot kp-sorot--kosong">
+                    <span class="kp-gambar kp-gambar--kosong"><Ikon nama="medal" /></span>
+                    <span class="kp-teks">
+                        <b class="kp-judul">{{ memuat ? 'Memuat…' : 'Belum ada prestasi tercatat' }}</b>
+                        <small class="kp-waktu">Penghargaan yang diraih ananda akan muncul di sini beserta fotonya.</small>
+                    </span>
+                    <Ikon nama="chevron-right" class="kp-panah" />
+                </div>
+            </RouterLink>
+        </section>
+
+        <!-- ══ Capaian Qur'an ══ -->
         <section class="bagian">
             <div class="bagian-kepala">
                 <Ikon nama="trophy" />
-                <h2>Prestasi Santri</h2>
+                <h2>Capaian Qur'an</h2>
                 <RouterLink class="tautan" :to="{ name: 'tahfidz' }">Lihat Semua</RouterLink>
             </div>
             <div class="s-kartu prestasi">
-                <div v-for="p in prestasi" :key="p.label" class="statistik">
+                <div v-for="p in capaianQuran" :key="p.label" class="statistik">
                     <span class="lencana"><Ikon :nama="p.ikon" /></span>
                     <div>
                         <b class="s-angka">{{ memuat ? '–' : p.nilai }}</b>
@@ -216,10 +312,34 @@ const potong = (t, n = 110) => {
             </div>
         </section>
     </template>
+
+    <!-- Banner penutup — elemen terakhir halaman, di luar cabang galat. -->
+    <div class="bagian banner-statis banner-statis--penutup">
+        <img src="/aset-santri/banner-penutup.webp"
+             alt="Banner penutup PP An-Nur Sidoarjo" loading="lazy" decoding="async">
+    </div>
 </template>
 
 <style scoped>
 .bagian { padding-inline: var(--gutter); margin-top: var(--s7); }
+
+/* Banner slider menempel lebih rapat ke strip tanggal daripada jarak antar
+   seksi — keduanya satu blok pembuka, bukan dua bagian terpisah. */
+.banner-utama { margin-top: var(--s4); }
+
+.banner-statis img {
+    display: block; width: 100%;
+    object-fit: cover;
+    border-radius: var(--s-r-lg);
+    background: var(--s-surface-2);
+}
+/* Rasio dari dimensi berkas aslinya → nol pergeseran tata letak. */
+.banner-statis--info img { aspect-ratio: 804 / 108; }
+.banner-statis--penutup img { aspect-ratio: 804 / 258; }
+
+/* Penutup butuh jarak bawah sendiri: bilah navigasi bawah menutupi area ini,
+   dan padding-bottom halaman hanya memperhitungkan seksi terakhir. */
+.banner-statis--penutup { margin-bottom: var(--s5); }
 .bagian-kepala { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s3); }
 .bagian-kepala :deep(.ikon) { width: calc(var(--ikon) + 1px); height: calc(var(--ikon) + 1px); color: var(--s-text); }
 .bagian-kepala h2 {
@@ -284,7 +404,75 @@ const potong = (t, n = 110) => {
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 
-/* ── Prestasi ───────────────────────────────────────────────────────────── */
+/* ── Kartu prestasi (ringkasan di beranda) ─────────────────────────────────
+   Versi sebelumnya menaruh LIMA anak dalam grid berkolom EMPAT, sehingga
+   panahnya jatuh ke baris kedua di bawah angka — terlihat seperti kartu
+   yang rusak. Sekarang bentuknya dua baris yang memang disengaja: satu
+   prestasi disorot di atas, angkanya menyusul sebagai kaki. */
+.kartu-prestasi {
+    display: block; padding: 0; overflow: hidden;
+    text-decoration: none; -webkit-tap-highlight-color: transparent;
+    transition: transform .18s var(--ease);
+}
+.kartu-prestasi:active { transform: scale(.995); }
+
+.kp-sorot {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center; gap: var(--s3);
+    padding: var(--s4);
+}
+.kp-sorot--kosong { padding-block: var(--s4); }
+
+.kp-gambar {
+    width: 58px; height: 58px; flex: 0 0 auto;
+    border-radius: var(--s-r); overflow: hidden;
+    display: grid; place-items: center;
+    background: var(--s-surface-2);
+}
+.kp-gambar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.kp-gambar--kosong { background: var(--s-accent-soft); color: var(--s-accent-soft-ink); }
+.kp-gambar--kosong :deep(.ikon) { width: 26px; height: 26px; }
+
+.kp-teks { min-width: 0; display: grid; gap: 3px; }
+.kp-lencana {
+    justify-self: start; display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 8px; border-radius: 999px;
+    font-size: var(--f-mikro); font-weight: 800; letter-spacing: .01em;
+}
+.kp-lencana :deep(.ikon) { width: 11px; height: 11px; }
+/* Juara ditandai warna DAN ikon medali — bukan warna saja. */
+.kp-lencana--juara { background: var(--s-accent); color: #fff; }
+.kp-lencana--ikut { background: var(--s-ok-soft); color: var(--s-ok-ink); }
+
+.kp-judul {
+    font-size: var(--f-sedang); font-weight: 800; color: var(--s-text);
+    line-height: 1.3;
+    /* Judul lomba sering panjang; dipotong dua baris agar tinggi kartu
+       tidak berubah-ubah dari satu santri ke santri lain. */
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+.kp-waktu { font-size: var(--f-label); color: var(--s-text-muted); line-height: 1.35; }
+.kp-panah { width: 18px; height: 18px; color: var(--s-text-muted); flex: 0 0 auto; }
+
+.kp-kaki {
+    display: flex; align-items: center; gap: var(--s4);
+    padding: 10px var(--s4);
+    border-top: 1px solid var(--s-border);
+    background: var(--lapis-isi);
+    font-size: var(--f-label); color: var(--s-text-muted);
+}
+.kp-kaki b { color: var(--s-text); font-weight: 800; }
+.kp-kaki-akhir {
+    margin-left: auto; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .kartu-prestasi { transition: none; }
+}
+
+/* ── Capaian Qur'an ─────────────────────────────────────────────────────── */
 .prestasi { display: grid; grid-template-columns: repeat(3, 1fr); padding: var(--s5) var(--s2); }
 .statistik { position: relative; display: flex; align-items: center; justify-content: center; gap: var(--s2); }
 .statistik + .statistik::before {

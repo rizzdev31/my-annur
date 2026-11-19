@@ -14,7 +14,11 @@ class PengumumanApiController extends Controller
      */
     public function aktif(): JsonResponse
     {
-        $semua = Pengumuman::aktif()->terurut()->get()
+        // untukGuru(): hanya sasaran 'umum' dan 'guru'. Sebelum ada kolom
+        // sasaran, pintu ini dan pintu santri membaca kumpulan yang sama
+        // persis, sehingga pengumuman khusus santri (mis. tagihan satu kelas)
+        // akan ikut muncul di aplikasi guru.
+        $semua = Pengumuman::aktif()->untukGuru()->terurut()->get()
             ->filter(fn ($x) => $x->bisaDitampilkan())->values();
         $p = $semua->first();
 

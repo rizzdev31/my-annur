@@ -7,7 +7,7 @@
             <div>
                 <h2 class="text-xl font-semibold text-gray-900">Pengumuman / Pamflet</h2>
                 <p class="text-sm text-gray-400 mt-0.5">
-                    Pamflet ini tampil sebagai pop-up saat guru membuka aplikasi. Hanya <b>satu</b> yang aktif dalam satu waktu.
+                    Pengumuman tampil di aplikasi guru dan PWA wali santri sesuai <b>sasaran</b> yang dipilih. Beberapa boleh aktif bersamaan.
                 </p>
             </div>
             <button @click="buka()"
@@ -35,6 +35,26 @@
                         {{ p.judul || 'Tanpa judul' }}
                     </p>
                     <p class="text-[11px] text-gray-400">{{ p.updated_at }}</p>
+
+                    <span class="inline-block w-fit text-[10px] font-semibold px-2 py-0.5 rounded-full"
+                        :class="p.sasaran === 'khusus' ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                              : p.sasaran === 'guru'   ? 'bg-slate-100 text-slate-600'
+                              : 'bg-indigo-50 text-indigo-700'">
+                        {{ ringkasSasaran(p) }}
+                    </span>
+
+                    <!-- Keterbacaan: yang dicari admin bukan "terkirim", melainkan
+                         "sudah sampai ke berapa wali". -->
+                    <div v-if="p.statistik && p.statistik.total > 0" class="text-[11px] text-gray-500">
+                        <div class="flex items-center justify-between mb-1">
+                            <span>Dibaca {{ p.statistik.dibaca }}/{{ p.statistik.total }} wali</span>
+                            <span class="font-semibold">{{ p.statistik.persen }}%</span>
+                        </div>
+                        <div class="h-1.5 rounded-full bg-gray-100 overflow-hidden">
+                            <div class="h-full rounded-full bg-emerald-500"
+                                :style="{ width: p.statistik.persen + '%' }"></div>
+                        </div>
+                    </div>
                     <div class="flex items-center gap-1 mt-auto pt-1">
                         <button @click="toggle(p)"
                             :class="['flex-1 text-[11px] font-semibold px-2 py-1.5 rounded-lg transition-colors',
@@ -128,6 +148,98 @@
                             <p v-if="form.errors.link_url" class="text-xs text-red-600 mt-1">{{ form.errors.link_url }}</p>
                         </div>
 
+                        <!-- ══ Sasaran pembaca ══ -->
+                        <div class="rounded-xl border border-gray-200 overflow-hidden">
+                            <div class="px-3 py-2 bg-gray-50 border-b border-gray-100">
+                                <p class="text-sm font-semibold text-gray-700">Ditujukan kepada</p>
+                                <p class="text-[11px] text-gray-400">Menentukan siapa yang bisa melihat pengumuman ini.</p>
+                            </div>
+
+                            <div class="p-3 space-y-2">
+                                <label v-for="o in SASARAN" :key="o.nilai"
+                                    class="flex items-start gap-2.5 px-3 py-2 rounded-lg border cursor-pointer transition-colors"
+                                    :class="form.sasaran === o.nilai ? 'border-indigo-300 bg-indigo-50' : 'border-gray-200 hover:bg-gray-50'">
+                                    <input type="radio" :value="o.nilai" v-model="form.sasaran"
+                                        class="mt-0.5 w-4 h-4 text-indigo-600" />
+                                    <span class="min-w-0">
+                                        <span class="block text-sm font-medium text-gray-800">{{ o.label }}</span>
+                                        <span class="block text-[11px] text-gray-400 leading-snug">{{ o.ket }}</span>
+                                    </span>
+                                </label>
+                            </div>
+
+                            <!-- Penerima hanya relevan untuk sasaran khusus. -->
+                            <div v-if="form.sasaran === 'khusus'" class="px-3 pb-3 space-y-3 border-t border-gray-100 pt-3">
+                                <div>
+                                    <p class="text-xs font-semibold text-gray-600 mb-1.5">Jenjang</p>
+                                    <div class="flex flex-wrap gap-1.5">
+                                        <button v-for="j in JENJANG" :key="j.nilai" type="button"
+                                            @click="pilihan(form.penerima_jenjang, j.nilai)"
+                                            :class="['px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors',
+                                                form.penerima_jenjang.includes(j.nilai)
+                                                    ? 'bg-indigo-600 border-indigo-600 text-white'
+                                                    : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50']">
+                                            {{ j.label }}
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <p class="text-xs font-semibold text-gray-600 mb-1.5">Kelas</p>
+                                    <div class="flex flex-wrap gap-1.5">
+                                        <button v-for="k in opsiKelas" :key="k.id" type="button"
+                                            @click="pilihan(form.penerima_kelas, k.id)"
+                                            :class="['px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors',
+                                                form.penerima_kelas.includes(k.id)
+                                                    ? 'bg-indigo-600 border-indigo-600 text-white'
+                                                    : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50']">
+                                            {{ k.nama }}
+                                            <span class="opacity-60">· {{ k.jenis }}</span>
+                                        </button>
+                                        <p v-if="!opsiKelas.length" class="text-xs text-gray-400">Belum ada kelas aktif.</p>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <div class="flex items-center justify-between mb-1.5">
+                                        <p class="text-xs font-semibold text-gray-600">Santri tertentu</p>
+                                        <span v-if="form.penerima_santri.length"
+                                            class="text-[11px] font-semibold text-indigo-600">
+                                            {{ form.penerima_santri.length }} dipilih
+                                        </span>
+                                    </div>
+                                    <input v-model="cariSantri" type="search" placeholder="Cari nama atau NISN…"
+                                        class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm mb-2 focus:outline-none focus:border-indigo-500" />
+                                    <div class="max-h-48 overflow-y-auto rounded-lg border border-gray-100 divide-y divide-gray-50">
+                                        <label v-for="x in santriTampil" :key="x.id"
+                                            class="flex items-center gap-2.5 px-3 py-2 cursor-pointer hover:bg-gray-50">
+                                            <input type="checkbox" :checked="form.penerima_santri.includes(x.id)"
+                                                @change="pilihan(form.penerima_santri, x.id)"
+                                                class="w-4 h-4 rounded text-indigo-600" />
+                                            <span class="min-w-0 flex-1">
+                                                <span class="block text-sm text-gray-800 truncate">{{ x.nama }}</span>
+                                                <span class="block text-[11px] text-gray-400">{{ x.nisn || '—' }}</span>
+                                            </span>
+                                        </label>
+                                        <p v-if="!santriTampil.length" class="px-3 py-4 text-xs text-gray-400 text-center">
+                                            Tidak ada santri yang cocok.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <!-- Diberi tahu terang-terangan: diamnya pengumuman tanpa
+                                     penerima mudah disalahartikan sebagai "sudah beres". -->
+                                <p v-if="!form.penerima_santri.length && !form.penerima_kelas.length && !form.penerima_jenjang.length"
+                                    class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                                    Belum ada penerima dipilih — pengumuman ini tidak akan terlihat siapa pun.
+                                </p>
+                                <p v-else class="text-[11px] text-gray-500">
+                                    Wali penerima mendapat notifikasi lonceng saat pengumuman ini aktif.
+                                    Dikirim sekali saja, tidak terulang ketika disunting.
+                                </p>
+                            </div>
+                        </div>
+
                         <label class="flex items-center gap-2.5 px-3 py-2.5 rounded-xl border cursor-pointer"
                             :class="form.aktif ? 'border-indigo-300 bg-indigo-50' : 'border-gray-200'">
                             <input type="checkbox" v-model="form.aktif" class="w-4 h-4 rounded text-indigo-600" />
@@ -148,35 +260,95 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { Head, useForm, router } from '@inertiajs/vue3'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
 import { confirm } from '@/composables/useConfirm'
 
-defineProps({
+const props = defineProps({
     pengumuman: { type: Array, default: () => [] },
+    opsiKelas:  { type: Array, default: () => [] },
+    opsiSantri: { type: Array, default: () => [] },
 })
+
+/**
+ * Sasaran pembaca. 'umum' dipertahankan sebagai bawaan supaya pengumuman
+ * yang dibuat tanpa memikirkan sasaran berperilaku persis seperti dulu.
+ */
+const SASARAN = [
+    { nilai: 'umum',   label: 'Semua (guru & wali)', ket: 'Tampil di aplikasi guru dan PWA wali santri.' },
+    { nilai: 'guru',   label: 'Guru saja',           ket: 'Tidak terlihat wali santri. Untuk notulensi & edaran internal.' },
+    { nilai: 'santri', label: 'Semua wali santri',   ket: 'Seluruh wali, tanpa penyaringan.' },
+    { nilai: 'khusus', label: 'Khusus (pilih penerima)', ket: 'Hanya wali yang dipilih. Untuk tagihan, panggilan, surat pribadi.' },
+]
+const JENJANG = [{ nilai: 'smp', label: 'SMP' }, { nilai: 'ma', label: 'MA / SMA' }]
 
 const showModal = ref(false)
 const preview   = ref(null)
 // Pengumuman bisa pamflet GAMBAR atau berkas PDF (mis. notulensi rapat), dan
 // beberapa boleh aktif bersamaan sejak 26 Sep 2026.
-const form = useForm({ id: null, judul: '', tipe: 'gambar', link_url: '', gambar: null, file: null, isi: '', urutan: 0, aktif: true })
+const form = useForm({
+    id: null, judul: '', tipe: 'gambar', link_url: '', gambar: null, file: null,
+    isi: '', urutan: 0, aktif: true,
+    sasaran: 'umum', penerima_santri: [], penerima_kelas: [], penerima_jenjang: [],
+})
 const namaBerkas = ref(null)
+const cariSantri = ref('')
+
+/** Daftar santri tersaring. Dibatasi 60 baris agar daftar 167 nama tidak
+ *  menjadi dinding teks; yang sudah dipilih SELALU ikut tampil supaya
+ *  pilihan tidak "hilang" begitu kotak cari diketik. */
+const santriTampil = computed(() => {
+    const q = cariSantri.value.trim().toLowerCase()
+    const cocok = q
+        ? props.opsiSantri.filter((x) =>
+            x.nama.toLowerCase().includes(q) || String(x.nisn || '').includes(q))
+        : props.opsiSantri
+    const terpilih = props.opsiSantri.filter((x) => form.penerima_santri.includes(x.id))
+    const gabung = [...terpilih, ...cocok.filter((x) => !form.penerima_santri.includes(x.id))]
+    return gabung.slice(0, 60)
+})
+
+function pilihan(daftar, nilai) {
+    const i = daftar.indexOf(nilai)
+    if (i === -1) daftar.push(nilai)
+    else daftar.splice(i, 1)
+}
+
+/** Ringkasan sasaran untuk kartu di daftar. */
+function ringkasSasaran(p) {
+    if (p.sasaran === 'guru') return 'Guru saja'
+    if (p.sasaran === 'santri') return 'Semua wali santri'
+    if (p.sasaran !== 'khusus') return 'Semua (guru & wali)'
+    const b = []
+    if (p.penerima?.santri?.length) b.push(`${p.penerima.santri.length} santri`)
+    if (p.penerima?.kelas?.length) b.push(`${p.penerima.kelas.length} kelas`)
+    if (p.penerima?.jenjang?.length) b.push(p.penerima.jenjang.map((j) => j.toUpperCase()).join(' & '))
+    return b.length ? `Khusus: ${b.join(' · ')}` : 'Khusus: belum ada penerima'
+}
 
 function buka(p = null) {
     if (p) {
         form.id = p.id; form.judul = p.judul || ''; form.link_url = p.link_url || ''
         form.tipe = p.tipe || 'gambar'; form.isi = p.isi || ''; form.urutan = p.urutan ?? 0
         form.gambar = null; form.file = null; form.aktif = p.aktif
+        form.sasaran = p.sasaran || 'umum'
+        // Disalin, bukan dirujuk: tanpa ini centang di modal langsung
+        // mengubah daftar di belakangnya walau admin menekan Batal.
+        form.penerima_santri  = [...(p.penerima?.santri ?? [])]
+        form.penerima_kelas   = [...(p.penerima?.kelas ?? [])]
+        form.penerima_jenjang = [...(p.penerima?.jenjang ?? [])]
         preview.value = p.gambar_url
         namaBerkas.value = p.nama_file || null
     } else {
         form.reset(); form.id = null; form.aktif = true; form.tipe = 'gambar'
+        form.sasaran = 'umum'
+        form.penerima_santri = []; form.penerima_kelas = []; form.penerima_jenjang = []
         preview.value = null
         namaBerkas.value = null
     }
     form.clearErrors()
+    cariSantri.value = ''
     showModal.value = true
 }
 

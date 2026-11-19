@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import api from '../api'
+import { pengumuman as tokoPengumuman } from '../store/pengumuman'
 
 const emit = defineEmits(['loaded'])
 // Pengumuman bisa lebih dari satu (mis. beberapa notulensi/pamflet) dan bisa
@@ -15,9 +15,12 @@ const seenKey = (x) => `santri_peng_seen_${x.id}`
 
 onMounted(async () => {
     try {
-        const res = (await api.get('/pengumuman')).data
-        const semua = res.daftar ?? (res.data ? [res.data] : [])
-        daftar.value = semua.filter((x) => x && (x.gambar_url || x.file_url || x.isi))
+        // HANYA pengumuman umum. Yang bersasaran khusus punya wadahnya
+        // sendiri di beranda ("Untuk Ananda"); kalau ikut dimunculkan di
+        // sini, wali melihat tagihan yang sama dua kali — sekali sebagai
+        // pop-up, sekali sebagai kartu.
+        await tokoPengumuman.muat()
+        daftar.value = tokoPengumuman.umum.filter((x) => x && (x.gambar_url || x.file_url || x.isi))
         // Tampilkan otomatis bila ada yang belum pernah dilihat pada versi ini.
         const belum = daftar.value.some((x) => localStorage.getItem(seenKey(x)) !== String(x.versi))
         if (daftar.value.length && belum) show.value = true

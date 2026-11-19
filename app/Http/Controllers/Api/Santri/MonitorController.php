@@ -12,6 +12,8 @@ use App\Models\TahsinPenilaianRiwayat;
 use App\Models\TugasTasmi;
 use App\Models\TugasTasnif;
 use App\Services\TahfidzService;
+use App\Services\PengumumanSantriService;
+use App\Services\SertifikatQuranService;
 use App\Services\TahsinService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -129,6 +131,11 @@ class MonitorController extends Controller
                 'materi_lulus' => $materiLulus, 'materi_total' => $materiTotal,
                 'persen' => $materiTotal ? round($materiLulus / $materiTotal * 100) : 0, 'tasnif_lulus' => $tasnifLulus,
             ],
+            // Prestasi SUNGGUHAN. Sebelum ini beranda memberi judul
+            // "Prestasi Santri" pada Juz/Tasmi'/Level Tahsin — kemajuan
+            // Qur'an, bukan penghargaan — sehingga angkanya tidak pernah
+            // bisa cocok dengan prestasi yang benar-benar diraih.
+            'prestasi' => \App\Services\PrestasiService::rekapSantri($s->id),
             'lainnya' => ['izin_total' => $izinTotal, 'izin_disetujui' => $izinDisetujui, 'kesehatan_aktif' => $kesehatanAktif],
         ]]);
     }
@@ -370,45 +377,43 @@ class MonitorController extends Controller
         return response()->json(['success' => true, 'data' => $rows]);
     }
 
-    /** GET /api/santri/tahfidz/tasmi/{id}/sertifikat — data sertifikat (milik santri, lulus). */
+    /**
+     * GET /api/santri/{tahfidz/tasmi|tahsin/tasnif}/{id}/sertifikat
+     *
+     * Datanya disusun SertifikatQuranService — pintu yang sama dengan layar
+     * guru dan admin. Dulu halaman ini menyusun sendiri, dan hasilnya
+     * menyimpang: wali tidak pernah melihat masukan pimpinan maupun ambang
+     * kelulusan, dan tasnif tanpa nilai rubrik tampil sebagai tabel kosong.
+     *
+     * Yang tetap diputuskan DI SINI cuma satu: sertifikat ini miliknya atau
+     * bukan. Itu aturan khas pintu santri dan tidak boleh pindah ke service.
+     */
     public function tasmiSertifikat(Request $request, $id): JsonResponse
     {
-        $t = TugasTasmi::with(['santri:id,nama_lengkap,nip', 'penguji.user:id,name', 'pengampu.user:id,name'])->findOrFail($id);
-        if ($t->santri_id !== $request->user()->id || $t->status !== 'selesai' || !$t->lulus) {
-            return response()->json(['success' => false, 'message' => 'Sertifikat tidak tersedia.'], 422);
-        }
-        $nilai = (float) $t->nilai;
-        return response()->json(['success' => true, 'data' => [
-            'nomor' => sprintf('%03d/TASMI-%d/AN-NUR/%s', $t->id, $t->juz, optional($t->updated_at ?? now())->format('Y')),
-            'santri' => ['nama' => $t->santri?->nama_lengkap, 'nip' => $t->santri?->nip],
-            'juz' => $t->juz, 'nilai' => $nilai, 'predikat' => $this->predikat($nilai),
-            'rubrik' => [['label' => 'Kelancaran', 'nilai' => $t->nilai_kelancaran], ['label' => 'Makhorijul Huruf', 'nilai' => $t->nilai_makhorijul_huruf], ['label' => 'Tajwid', 'nilai' => $t->nilai_tajwid], ['label' => 'Fashohah', 'nilai' => $t->nilai_fashohah]],
-            'rubrik_ada' => $t->nilai_kelancaran !== null,
-            'penguji' => $t->penguji?->user?->name ?? '—', 'pengampu' => $t->pengampu?->user?->name ?? '—', 'catatan' => $t->catatan,
-            'tanggal' => optional($t->updated_at ?? now())->locale('id')->isoFormat('D MMMM YYYY'),
-            'lembaga' => 'Pondok Pesantren An Nur Sidoarjo', 'program' => "Tahfizhul Qur'an",
-            'alamat' => 'Jalan KH Ahmad Dahlan, Penatarsewu, Tanggulangin, Sidoarjo, Jawa Timur',
-        ]]);
+        return $this->sertifikat($request, 'tasmi', $id);
     }
 
     /** GET /api/santri/tahsin/tasnif/{id}/sertifikat */
     public function tasnifSertifikat(Request $request, $id): JsonResponse
     {
-        $t = TugasTasnif::with(['santri:id,nama_lengkap,nip', 'penguji.user:id,name', 'pengampu.user:id,name'])->findOrFail($id);
-        if ($t->santri_id !== $request->user()->id || $t->status !== 'selesai' || !$t->lulus) {
+        return $this->sertifikat($request, 'tasnif', $id);
+    }
+
+    private function sertifikat(Request $request, string $jenis, $id): JsonResponse
+    {
+        $t = SertifikatQuranService::muat($jenis, $id);
+
+        // Pesannya sengaja TIDAK membedakan "bukan milikmu" dari "belum lulus":
+        // wali tidak perlu bisa menebak hasil ujian santri lain dengan menukar
+        // nomor di URL.
+        if ($t->santri_id !== $request->user()->id || !SertifikatQuranService::siap($t)) {
             return response()->json(['success' => false, 'message' => 'Sertifikat tidak tersedia.'], 422);
         }
-        $nilai = (float) $t->nilai;
-        return response()->json(['success' => true, 'data' => [
-            'nomor' => sprintf('%03d/TASNIF-L%d/AN-NUR/%s', $t->id, $t->level, optional($t->updated_at ?? now())->format('Y')),
-            'santri' => ['nama' => $t->santri?->nama_lengkap, 'nip' => $t->santri?->nip],
-            'level' => $t->level, 'level_label' => TahsinService::levelLabel($t->level), 'nilai' => $nilai, 'predikat' => $this->predikat($nilai),
-            'rubrik' => [['label' => 'Pemahaman Materi', 'nilai' => $t->nilai_pemahaman_materi], ['label' => 'Kelancaran', 'nilai' => $t->nilai_kelancaran], ['label' => 'Fashohah', 'nilai' => $t->nilai_fashohah], ['label' => 'Makhorijul Huruf', 'nilai' => $t->nilai_makhorijul_huruf]],
-            'penguji' => $t->penguji?->user?->name ?? '—', 'pengampu' => $t->pengampu?->user?->name ?? '—', 'catatan' => $t->catatan,
-            'tanggal' => optional($t->updated_at ?? now())->locale('id')->isoFormat('D MMMM YYYY'),
-            'lembaga' => 'Pondok Pesantren An Nur Sidoarjo', 'program' => "Tahsinul Qur'an",
-            'alamat' => 'Jalan KH Ahmad Dahlan, Penatarsewu, Tanggulangin, Sidoarjo, Jawa Timur',
-        ]]);
+
+        return response()->json([
+            'success' => true,
+            'data'    => SertifikatQuranService::payload($t, $jenis),
+        ]);
     }
 
     /**
@@ -420,8 +425,14 @@ class MonitorController extends Controller
      */
     public function pengumuman(Request $request): JsonResponse
     {
-        $semua = \App\Models\Pengumuman::aktif()->terurut()->get()
-            ->filter(fn ($x) => $x->bisaDitampilkan())->values();
+        $santri = $request->user();
+        $semua  = PengumumanSantriService::untukSantri($santri);
+
+        // Tanda baca diambil sekali untuk semua baris — bukan satu query per
+        // pengumuman, karena daftar ini dimuat tiap kali beranda dibuka.
+        $sudah = \App\Models\PengumumanDibaca::where('santri_id', $santri->id)
+            ->whereIn('pengumuman_id', $semua->pluck('id'))
+            ->pluck('dibaca_pada', 'pengumuman_id');
 
         $bentuk = fn ($p) => [
             'id'         => $p->id,
@@ -433,19 +444,50 @@ class MonitorController extends Controller
             'nama_file'  => $p->nama_file,
             'link_url'   => $p->link_url,
             'versi'      => $p->updated_at?->timestamp,
+            'khusus'     => $p->khusus(),
+            'sudah_dibaca' => isset($sudah[$p->id]),
+            'tanggal'    => $p->updated_at?->locale('id')->isoFormat('D MMM YYYY'),
         ];
+
+        $khusus = $semua->filter(fn ($p) => $p->khusus())->values();
+        $umum   = $semua->reject(fn ($p) => $p->khusus())->values();
 
         return response()->json([
             'success' => true,
+            // `daftar` tetap berisi SEMUA — klien lama membacanya apa adanya
+            // dan tidak boleh kehilangan apa pun karena pemisahan ini.
             'daftar'  => $semua->map($bentuk)->all(),
             'total'   => $semua->count(),
+            // Dipisah supaya PWA bisa memberi wadah tersendiri: pengumuman
+            // khusus itu untuk ananda, bukan tempelan papan pengumuman.
+            'khusus'        => $khusus->map($bentuk)->all(),
+            'umum'          => $umum->map($bentuk)->all(),
+            'khusus_belum'  => $khusus->filter(fn ($p) => !isset($sudah[$p->id]))->count(),
             'data'    => $semua->first() ? $bentuk($semua->first()) : null,
         ]);
     }
 
-    private function predikat(float $n): string
+    /**
+     * POST /api/santri/pengumuman/{id}/baca — tanda terima wali.
+     *
+     * Lewat gerbang yang sama dengan daftarnya, jadi menebak id pengumuman
+     * orang lain tidak menghasilkan apa-apa selain 404.
+     */
+    public function bacaPengumuman(Request $request, $id): JsonResponse
     {
-        return $n >= 9.5 ? 'Mumtaz (Istimewa)' : ($n >= 9 ? 'Jayyid Jiddan (Sangat Baik)' : ($n >= 8 ? 'Jayyid (Baik)' : 'Maqbul'));
+        $santri = $request->user();
+        $p = \App\Models\Pengumuman::aktif()->findOrFail($id);
+
+        if (!PengumumanSantriService::bolehDilihat($p, $santri)) {
+            return response()->json(['success' => false, 'message' => 'Pengumuman tidak tersedia.'], 404);
+        }
+
+        $tanda = PengumumanSantriService::tandaiDibaca($p, $santri);
+
+        return response()->json([
+            'success' => true,
+            'data' => ['dibaca_pada' => $tanda->dibaca_pada?->toIso8601String()],
+        ]);
     }
 
     /**
