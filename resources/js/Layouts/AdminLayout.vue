@@ -187,7 +187,7 @@
                 </SidebarGroup>
 
                 <!-- ══ SMART EDUCATION ══════════════════════════════════════ -->
-                <SidebarSection v-if="sidebarOpen && boleh('se_santri','se_kelas','se_ekskul','se_jurnal','se_tahfidz','se_tahsin','se_laporan','se_prestasi')" label="Smart Education" />
+                <SidebarSection v-if="sidebarOpen && boleh('se_santri','se_kelas','se_ekskul','se_jurnal','se_tahfidz','se_tahsin','se_laporan','se_prestasi','se_akun_wali')" label="Smart Education" />
 
                 <SidebarGroup v-if="boleh('se_santri','se_kelas','se_ekskul')" icon="users" label="Data Santri"
                     :active="isActive('admin.smart-education.santri') || isActive('admin.smart-education.kelas') || isActive('admin.smart-education.ekstrakurikuler')"
@@ -200,6 +200,8 @@
                     :active="isActive('admin.smart-education.jurnal')" :collapsed="!sidebarOpen" />
                 <SidebarItem v-if="boleh('se_ujian')" :href="route('admin.smart-education.ujian.index')" icon="clipboard" label="Ujian Sekolah"
                     :active="isActive('admin.smart-education.ujian')" :collapsed="!sidebarOpen" />
+                <SidebarItem v-if="boleh('se_akun_wali')" :href="route('admin.smart-education.akun-wali.index')" icon="users" label="Akun Wali Santri"
+                    :active="isActive('admin.smart-education.akun-wali')" :collapsed="!sidebarOpen" />
                 <SidebarItem v-if="boleh('se_prestasi')" :href="route('admin.smart-education.prestasi.index')" icon="trophy" label="Prestasi Santri"
                     :active="isActive('admin.smart-education.prestasi')" :collapsed="!sidebarOpen" />
 
@@ -758,6 +760,7 @@ const menuLinks = computed(() => {
         { label: 'Sanggah Penilaian', href: r('admin.piket.sanggah.index'), icon: 'trophy' },
         { label: 'Pengawas Monitoring', href: r('admin.pengawas.index'), icon: 'users' },
         { label: 'Agenda Santri', href: r('admin.agenda.index'), icon: 'qrcode' },
+        { label: 'Akun Wali Santri', href: r('admin.smart-education.akun-wali.index'), icon: 'users' },
         { label: 'Prestasi Santri', href: r('admin.smart-education.prestasi.index'), icon: 'trophy' },
         { label: 'Perizinan Santri', href: r('admin.perizinan.index'), icon: 'calendar' },
         { label: 'Smart Health', href: r('admin.smart-health.index'), icon: 'academic-cap' },

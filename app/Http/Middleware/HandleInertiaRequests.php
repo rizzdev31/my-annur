@@ -68,6 +68,13 @@ class HandleInertiaRequests extends Middleware
                 'error'   => fn () => $request->session()->get('error'),
                 'warning' => fn () => $request->session()->get('warning'),
                 'info'    => fn () => $request->session()->get('info'),
+
+                // Kode aktivasi/reset akun wali. Lewat flash, bukan prop
+                // halaman, karena memang hanya boleh ada SEKALI: begitu
+                // halaman disegarkan ia hilang, dan tidak ada cara
+                // menampilkannya lagi selain menerbitkan kode baru.
+                'kodeBaru'   => fn () => $request->session()->get('kodeBaru'),
+                'kodeMassal' => fn () => $request->session()->get('kodeMassal'),
             ],
         ]);
     }

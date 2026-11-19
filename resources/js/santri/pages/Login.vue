@@ -7,11 +7,9 @@ import { toast } from '../store/toast'
 
 const router = useRouter()
 const mode = ref('login')          // 'login' | 'aktivasi' | 'reset'
-const resetStep = ref('nisn')
 const busy = ref(false)
 const showPw = ref(false)
-const f = reactive({ nisn: '', password: '', konfirmasi: '', tanggal_lahir: '', kode: '' })
-const waMask = ref('')
+const f = reactive({ nisn: '', password: '', konfirmasi: '', kode: '' })
 
 function masuk(res) { auth.setToken(res.data.data.token, res.data.data.santri); router.replace({ name: 'beranda' }) }
 
@@ -25,35 +23,40 @@ async function login() {
         else toast.error(c?.message || 'Gagal masuk.')
     } finally { busy.value = false }
 }
-async function aktivasi() {
-    if (!f.nisn.trim() || !f.tanggal_lahir) return toast.warning('Isi NISN & tanggal lahir.')
+/**
+ * Aktivasi & reset memakai KODE dari admin.
+ *
+ * Jalur lama (NISN + tanggal lahir) dihapus: NISN tercetak di kartu santri
+ * dan daftar kelas, tanggal lahir diketahui teman sekelas, dan ruang
+ * tebakannya hanya sekitar 2.500 — gabungan yang membuat akun wali bisa
+ * direbut orang lain. Kode diterbitkan admin, sekali pakai, berbatas waktu.
+ *
+ * Satu fungsi untuk aktivasi maupun reset: yang membedakan keduanya adalah
+ * tipe kode di peladen, bukan tombol yang ditekan wali.
+ */
+async function pakaiKode(jalur) {
+    if (!f.nisn.trim()) return toast.warning('Masukkan NISN santri.')
+    if (!f.kode.trim()) return toast.warning('Masukkan kode dari admin pesantren.')
     if (f.password.length < 6) return toast.warning('Password minimal 6 karakter.')
-    if (f.password !== f.konfirmasi) return toast.warning('Konfirmasi password tidak cocok.')
-    busy.value = true
-    try { masuk(await api.post('/auth/aktivasi', { nisn: f.nisn.trim(), tanggal_lahir: f.tanggal_lahir, password: f.password })); toast.success('Password dibuat.') }
-    catch (e) { toast.error(e.response?.data?.message || 'Aktivasi gagal.') }
-    finally { busy.value = false }
-}
-async function mintaOtp() {
-    if (!f.nisn.trim()) return toast.warning('Masukkan NISN.')
+    if (f.password !== f.konfirmasi) return toast.warning('Konfirmasi password belum sama.')
+
     busy.value = true
     try {
-        const res = await api.post('/auth/minta-otp', { nisn: f.nisn.trim() })
-        waMask.value = res.data.data?.wa || ''; resetStep.value = 'kode'
-        toast.success(res.data.message || 'OTP dikirim.')
-    } catch (e) { toast.error(e.response?.data?.message || 'Gagal mengirim OTP.') }
-    finally { busy.value = false }
+        const r = await api.post(jalur === 'reset' ? '/auth/reset-password' : '/auth/aktivasi', {
+            nisn: f.nisn.trim(),
+            kode: f.kode.trim(),
+            password: f.password,
+        })
+        masuk(r)
+        toast.success(jalur === 'reset' ? 'Password diperbarui.' : 'Password dibuat.')
+    } catch (e) {
+        toast.error(e.response?.data?.message || 'Gagal memproses kode.')
+    } finally {
+        busy.value = false
+    }
 }
-async function reset() {
-    if (f.kode.length !== 6) return toast.warning('Kode OTP 6 digit.')
-    if (f.password.length < 6) return toast.warning('Password minimal 6 karakter.')
-    if (f.password !== f.konfirmasi) return toast.warning('Konfirmasi tidak cocok.')
-    busy.value = true
-    try { masuk(await api.post('/auth/reset-password', { nisn: f.nisn.trim(), kode: f.kode, password: f.password })); toast.success('Password diperbarui.') }
-    catch (e) { toast.error(e.response?.data?.message || 'Reset gagal.') }
-    finally { busy.value = false }
-}
-function ganti(m) { mode.value = m; resetStep.value = 'nisn'; f.password = ''; f.konfirmasi = ''; f.kode = '' }
+
+function ganti(m) { mode.value = m; f.password = ''; f.konfirmasi = ''; f.kode = '' }
 
 const field = 'w-full pl-11 pr-4 py-3.5 rounded-2xl bg-gray-50 border border-gray-200 text-sm text-gray-800 placeholder:text-gray-300 focus:bg-white focus:border-[#0C78FF] focus:ring-4 focus:ring-[#0C78FF]/10 outline-none transition'
 </script>
@@ -77,7 +80,7 @@ const field = 'w-full pl-11 pr-4 py-3.5 rounded-2xl bg-gray-50 border border-gra
                 {{ mode === 'login' ? 'Assalamu\'alaikum 👋' : mode === 'aktivasi' ? 'Aktivasi Akun' : 'Lupa Password' }}
             </h1>
             <p class="text-sm text-gray-400 mt-1.5 mb-8">
-                {{ mode === 'login' ? 'Masuk untuk memantau perkembangan ananda di PP An-Nur Sidoarjo.' : mode === 'aktivasi' ? 'Buat password dengan verifikasi tanggal lahir santri.' : 'Reset password lewat OTP WhatsApp wali.' }}
+                {{ mode === 'login' ? 'Masuk untuk memantau perkembangan ananda di PP An-Nur Sidoarjo.' : mode === 'aktivasi' ? 'Masukkan kode aktivasi yang diberikan admin pesantren.' : 'Minta kode reset kepada admin pesantren, lalu masukkan di sini.' }}
             </p>
 
             <!-- LOGIN -->
@@ -105,29 +108,39 @@ const field = 'w-full pl-11 pr-4 py-3.5 rounded-2xl bg-gray-50 border border-gra
             </div>
 
             <!-- AKTIVASI -->
-            <div v-else-if="mode === 'aktivasi'" class="space-y-3.5">
-                <div class="relative"><span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-300"><svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H5a2 2 0 00-2 2v11a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5" /></svg></span><input v-model="f.nisn" inputmode="numeric" placeholder="NISN Santri" :class="field" /></div>
-                <div><label class="block text-[13px] font-semibold text-gray-700 mb-1.5">Tanggal Lahir Santri</label><input v-model="f.tanggal_lahir" type="date" class="w-full px-4 py-3.5 rounded-2xl bg-gray-50 border border-gray-200 text-sm outline-none focus:bg-white focus:border-[#0C78FF] focus:ring-4 focus:ring-[#0C78FF]/10" /></div>
-                <input v-model="f.password" :type="showPw ? 'text' : 'password'" placeholder="Password baru (min 6)" class="w-full px-4 py-3.5 rounded-2xl bg-gray-50 border border-gray-200 text-sm outline-none focus:bg-white focus:border-[#0C78FF] focus:ring-4 focus:ring-[#0C78FF]/10" />
-                <input v-model="f.konfirmasi" :type="showPw ? 'text' : 'password'" placeholder="Ulangi password" class="w-full px-4 py-3.5 rounded-2xl bg-gray-50 border border-gray-200 text-sm outline-none focus:bg-white focus:border-[#0C78FF] focus:ring-4 focus:ring-[#0C78FF]/10" />
-                <button @click="aktivasi" :disabled="busy" class="w-full py-3.5 rounded-2xl bg-[#0C78FF] text-white font-bold shadow-lg shadow-[#0C78FF]/25 disabled:opacity-60">{{ busy ? 'Menyimpan…' : 'Buat Password & Masuk' }}</button>
-                <button @click="ganti('login')" class="w-full text-[12px] font-bold text-gray-400">← Sudah punya password? Masuk</button>
-            </div>
-
-            <!-- RESET -->
+            <!-- AKTIVASI & RESET — satu bentuk, dibedakan hanya oleh tipe kode
+                 di peladen. Jalur lama (tanggal lahir / OTP WhatsApp) dihapus:
+                 yang pertama mudah ditebak, yang kedua tidak bisa dipakai
+                 karena tidak satu pun santri punya nomor tersimpan. -->
             <div v-else class="space-y-3.5">
-                <template v-if="resetStep === 'nisn'">
-                    <div class="relative"><span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-300"><svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H5a2 2 0 00-2 2v11a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5" /></svg></span><input v-model="f.nisn" inputmode="numeric" placeholder="NISN Santri" :class="field" /></div>
-                    <button @click="mintaOtp" :disabled="busy" class="w-full py-3.5 rounded-2xl bg-[#0C78FF] text-white font-bold shadow-lg shadow-[#0C78FF]/25 disabled:opacity-60">{{ busy ? 'Mengirim…' : 'Kirim OTP ke WhatsApp' }}</button>
-                </template>
-                <template v-else>
-                    <p class="text-[12px] text-gray-500">Kode dikirim ke WhatsApp <b>{{ waMask }}</b></p>
-                    <input v-model="f.kode" inputmode="numeric" maxlength="6" placeholder="6 digit OTP" class="w-full px-4 py-3.5 rounded-2xl bg-gray-50 border border-gray-200 text-center tracking-[0.4em] font-bold outline-none focus:bg-white focus:border-[#0C78FF] focus:ring-4 focus:ring-[#0C78FF]/10" />
-                    <input v-model="f.password" :type="showPw ? 'text' : 'password'" placeholder="Password baru (min 6)" class="w-full px-4 py-3.5 rounded-2xl bg-gray-50 border border-gray-200 text-sm outline-none focus:bg-white focus:border-[#0C78FF] focus:ring-4 focus:ring-[#0C78FF]/10" />
-                    <input v-model="f.konfirmasi" :type="showPw ? 'text' : 'password'" placeholder="Ulangi password" class="w-full px-4 py-3.5 rounded-2xl bg-gray-50 border border-gray-200 text-sm outline-none focus:bg-white focus:border-[#0C78FF] focus:ring-4 focus:ring-[#0C78FF]/10" />
-                    <button @click="reset" :disabled="busy" class="w-full py-3.5 rounded-2xl bg-[#0C78FF] text-white font-bold shadow-lg shadow-[#0C78FF]/25 disabled:opacity-60">{{ busy ? 'Menyimpan…' : 'Simpan & Masuk' }}</button>
-                    <button @click="resetStep = 'nisn'; f.kode = ''" class="w-full text-[12px] text-gray-400 font-semibold">← Ganti NISN / kirim ulang</button>
-                </template>
+                <div>
+                    <label class="block text-[13px] font-semibold text-gray-700 mb-1.5">NISN Santri</label>
+                    <input v-model="f.nisn" inputmode="numeric" placeholder="NISN" :class="field" />
+                </div>
+
+                <div>
+                    <label class="block text-[13px] font-semibold text-gray-700 mb-1.5">
+                        Kode {{ mode === 'reset' ? 'Reset' : 'Aktivasi' }}
+                    </label>
+                    <input v-model="f.kode" maxlength="12" placeholder="Contoh: ACDE-2346"
+                        autocapitalize="characters" autocomplete="one-time-code"
+                        class="w-full px-4 py-3.5 rounded-2xl bg-gray-50 border border-gray-200 text-center text-lg font-bold tracking-[0.2em] uppercase outline-none focus:bg-white focus:border-[#0C78FF] focus:ring-4 focus:ring-[#0C78FF]/10" />
+                    <p class="text-[11px] text-gray-400 mt-1.5 leading-relaxed">
+                        Kode diberikan admin pesantren. Berlaku 14 hari dan hanya bisa dipakai sekali.
+                        Jangan berikan kode ini kepada siapa pun.
+                    </p>
+                </div>
+
+                <input v-model="f.password" :type="showPw ? 'text' : 'password'" placeholder="Password baru (min 6)"
+                    class="w-full px-4 py-3.5 rounded-2xl bg-gray-50 border border-gray-200 text-sm outline-none focus:bg-white focus:border-[#0C78FF] focus:ring-4 focus:ring-[#0C78FF]/10" />
+                <input v-model="f.konfirmasi" :type="showPw ? 'text' : 'password'" placeholder="Ulangi password"
+                    class="w-full px-4 py-3.5 rounded-2xl bg-gray-50 border border-gray-200 text-sm outline-none focus:bg-white focus:border-[#0C78FF] focus:ring-4 focus:ring-[#0C78FF]/10" />
+
+                <button @click="pakaiKode(mode)" :disabled="busy"
+                    class="w-full py-3.5 rounded-2xl bg-[#0C78FF] text-white font-bold shadow-lg shadow-[#0C78FF]/25 disabled:opacity-60">
+                    {{ busy ? 'Menyimpan…' : (mode === 'reset' ? 'Simpan & Masuk' : 'Buat Password & Masuk') }}
+                </button>
+
                 <button @click="ganti('login')" class="w-full text-[12px] font-bold text-gray-400">← Kembali ke Masuk</button>
             </div>
 

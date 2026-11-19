@@ -71,6 +71,7 @@ use App\Http\Controllers\Superadmin\Education\MonitoringTahfidzController;
 use App\Http\Controllers\Superadmin\Education\MateriTahsinController;
 use App\Http\Controllers\Superadmin\Education\MonitoringTahsinController;
 use App\Http\Controllers\Superadmin\Education\HasilUjianQuranController;
+use App\Http\Controllers\Superadmin\Education\AkunWaliController;
 use App\Http\Controllers\Superadmin\Education\PrestasiController;
 use App\Http\Controllers\Superadmin\Education\TahsinController as EducationTahsinController;
 use App\Http\Controllers\Superadmin\SmartHabbit\ControllingSettingController;
@@ -710,6 +711,18 @@ Route::prefix('admin')
         // ╚══════════════════════════════════════════════════════════════════╝
 
         Route::prefix('smart-education')->name('smart-education.')->group(function () {
+
+            // ── Akun Wali Santri ──────────────────────────────────────────
+            // Penerbitan kode aktivasi/reset. Menggantikan aktivasi mandiri
+            // lewat NISN + tanggal lahir, yang bisa ditebak dan bahkan bisa
+            // merebut akun wali yang sudah aktif.
+            Route::prefix('akun-wali')->name('akun-wali.')->group(function () {
+                Route::get('/',  [AkunWaliController::class, 'index'])->name('index');
+                Route::post('/massal', [AkunWaliController::class, 'terbitkanMassal'])->name('massal');
+                Route::post('/{santri}/terbitkan',  [AkunWaliController::class, 'terbitkan'])->name('terbitkan');
+                Route::post('/{santri}/cabut',      [AkunWaliController::class, 'cabut'])->name('cabut');
+                Route::post('/{santri}/nonaktif',   [AkunWaliController::class, 'nonaktifkan'])->name('nonaktif');
+            });
 
             // ── Prestasi Santri ───────────────────────────────────────────
             // Satu prestasi menampung 1..N santri: perorangan hanyalah tim

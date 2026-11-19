@@ -363,9 +363,12 @@ Route::prefix('v1')->group(function () {
 Route::prefix('santri')->group(function () {
     // Auth (publik) — login harian pakai password; aktivasi/reset untuk atur password
     Route::post('auth/login',          [\App\Http\Controllers\Api\Santri\AuthController::class, 'login']);
+    // Aktivasi & reset memakai KODE yang diterbitkan admin, bukan tanggal
+    // lahir (mudah ditebak) dan bukan OTP WhatsApp (tidak satu pun santri
+    // punya nomor tersimpan). Keduanya satu metode: yang membedakan adalah
+    // tipe kodenya, sehingga tidak ada dua alur yang bisa menyimpang.
     Route::post('auth/aktivasi',       [\App\Http\Controllers\Api\Santri\AuthController::class, 'aktivasi']);
-    Route::post('auth/minta-otp',      [\App\Http\Controllers\Api\Santri\AuthController::class, 'mintaOtp']);
-    Route::post('auth/reset-password', [\App\Http\Controllers\Api\Santri\AuthController::class, 'resetPassword']);
+    Route::post('auth/reset-password', [\App\Http\Controllers\Api\Santri\AuthController::class, 'aktivasi']);
 
     // Data (token santri saja)
     Route::middleware(['auth:sanctum', \App\Http\Middleware\EnsureSantri::class])->group(function () {

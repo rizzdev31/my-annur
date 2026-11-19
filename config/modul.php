@@ -212,6 +212,12 @@ return [
             'beranda'  => 'admin.smart-education.jurnal.index',
             'prefix'   => ['admin.smart-education.jurnal'],
         ],
+        'se_akun_wali' => [
+            'nama'     => 'Akun Wali Santri',
+            'kategori' => 'Smart Education',
+            'beranda'  => 'admin.smart-education.akun-wali.index',
+            'prefix'   => ['admin.smart-education.akun-wali'],
+        ],
         'se_prestasi' => [
             'nama'     => 'Prestasi Santri',
             'kategori' => 'Smart Education',
