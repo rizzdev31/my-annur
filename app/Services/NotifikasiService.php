@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\Notifikasi;
+use App\Models\NotifikasiSantri;
+use App\Models\Santri;
 use App\Models\SettingNotifikasi;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -43,6 +45,32 @@ class NotifikasiService
         User::where('role', 'super_admin')->pluck('id')->each(
             fn ($id) => self::kirim($id, $judul, $pesan, $tipe, $data)
         );
+    }
+
+    /**
+     * Kirim ke SANTRI/WALI.
+     *
+     * Dipisah dari kirim() karena penerimanya bukan User: santri punya tabel
+     * dan penjaga autentikasi sendiri. Tetap diletakkan di service yang sama
+     * supaya hanya ada SATU gerbang notifikasi di seluruh sistem — kalau
+     * tabelnya ditulis langsung dari controller, aturan seperti dedup atau
+     * kanal tambahan nanti harus dipasang berulang di tiap tempat.
+     */
+    public static function keSantri(
+        Santri|int|null $santri, string $judul, string $pesan,
+        string $tipe = 'pengumuman', array $data = [], ?string $eventKode = null
+    ): ?NotifikasiSantri {
+        $santriId = $santri instanceof Santri ? $santri->id : $santri;
+        if (!$santriId) return null;
+
+        return NotifikasiSantri::create([
+            'santri_id'  => $santriId,
+            'judul'      => $judul,
+            'pesan'      => $pesan,
+            'tipe'       => $tipe,
+            'event_kode' => $eventKode,
+            'data'       => $data ?: null,
+        ]);
     }
 
     /**

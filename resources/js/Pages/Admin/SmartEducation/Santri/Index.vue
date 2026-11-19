@@ -25,7 +25,7 @@
 
         <!-- Pencarian -->
         <div class="mb-4">
-            <input v-model="q" type="text" placeholder="Cari nama / NIP..."
+            <input v-model="q" type="text" placeholder="Cari nama / NISN..."
                 class="w-full sm:w-72 px-4 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all bg-white" />
         </div>
 
@@ -124,9 +124,47 @@
                 <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 max-h-[90vh] overflow-y-auto">
                     <h3 class="text-base font-semibold text-gray-900 mb-5">{{ editTarget ? 'Edit Santri' : 'Tambah Santri' }}</h3>
                     <div class="space-y-4">
+                        <!-- Pasfoto. Rasio 3:4 seperti pasfoto resmi, dan sama
+                             dengan yang dipakai kartu identitas di Portal Santri
+                             — jadi yang diunggah di sini langsung pas di sana. -->
+                        <div class="flex items-start gap-4">
+                            <div class="shrink-0">
+                                <div class="w-[72px] h-24 rounded-xl overflow-hidden bg-gray-100 ring-1 ring-gray-200 grid place-items-center">
+                                    <img v-if="form.fotoPratinjau || form.fotoLama"
+                                         :src="form.fotoPratinjau || form.fotoLama"
+                                         alt="Pratinjau pasfoto" class="w-full h-full object-cover" />
+                                    <svg v-else class="w-7 h-7 text-gray-300" fill="none" viewBox="0 0 24 24"
+                                         stroke="currentColor" stroke-width="1.6">
+                                        <path stroke-linecap="round" stroke-linejoin="round"
+                                              d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.5 20.25a7.5 7.5 0 1115 0v.75h-15v-.75z" />
+                                    </svg>
+                                </div>
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <label class="block text-sm font-medium text-gray-700 mb-1.5">Pasfoto</label>
+                                <input type="file" accept="image/jpeg,image/png,image/webp" @change="pilihFoto"
+                                       class="block w-full text-xs text-gray-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg
+                                              file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700
+                                              hover:file:bg-blue-100 cursor-pointer" />
+                                <p class="mt-1 text-xs text-gray-400">JPG, PNG, atau WebP. Maksimal 2 MB.</p>
+                                <p v-if="form.errors?.foto" class="mt-1 text-xs text-red-500">{{ form.errors.foto }}</p>
+                                <div class="mt-2 flex flex-wrap gap-3">
+                                    <button v-if="form.fotoPratinjau" type="button" @click="batalFoto"
+                                            class="text-xs font-semibold text-gray-500 hover:text-gray-700">
+                                        Batalkan pilihan
+                                    </button>
+                                    <button v-if="!form.fotoPratinjau && form.fotoLama && editTarget" type="button"
+                                            @click="hapusFotoTersimpan(editTarget)"
+                                            class="text-xs font-semibold text-red-600 hover:text-red-700">
+                                        Hapus pasfoto
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
                         <div class="grid grid-cols-2 gap-3">
                             <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1.5">NIP / NIS <span class="text-red-500">*</span></label>
+                                <label class="block text-sm font-medium text-gray-700 mb-1.5">NISN <span class="text-red-500">*</span></label>
                                 <input v-model="form.nip" type="text" placeholder="cth: 2024001" :class="inputCls(form.errors?.nip)" />
                                 <p v-if="form.errors?.nip" class="mt-1 text-xs text-red-500">{{ form.errors.nip }}</p>
                             </div>
@@ -247,7 +285,7 @@
                 <div class="absolute inset-0 bg-black/40"></div>
                 <div class="relative bg-white rounded-2xl w-full max-w-sm p-6 shadow-xl">
                     <h3 class="text-base font-semibold text-gray-900">Password Portal Santri</h3>
-                    <p class="text-sm text-gray-500 mt-0.5">{{ pwTarget.nama_lengkap }} · NIS {{ pwTarget.nip }}</p>
+                    <p class="text-sm text-gray-500 mt-0.5">{{ pwTarget.nama_lengkap }} · NISN {{ pwTarget.nip }}</p>
                     <p class="mt-3 text-xs px-3 py-2 rounded-lg" :class="pwTarget.punya_password ? 'bg-teal-50 text-teal-700' : 'bg-amber-50 text-amber-700'">
                         Status: <b>{{ pwTarget.punya_password ? 'Portal aktif (wali sudah punya password)' : 'Belum aktivasi' }}</b>
                     </p>
@@ -310,7 +348,13 @@ const editTarget = ref(null)
 const saving = ref(false)
 const blank = () => ({
     nip: '', nama_lengkap: '', nama_panggilan: '', email: '', jenis_kelamin: 'L',
-    tempat_lahir: '', tanggal_lahir: '', no_whatsapp: '', program_quran: null, tahsin_level: null, kelas_ids: [], errors: {},
+    tempat_lahir: '', tanggal_lahir: '', no_whatsapp: '', program_quran: null, tahsin_level: null,
+    kelas_ids: [],
+    // `foto` = berkas baru yang dipilih; `fotoLama` = URL yang sudah tersimpan.
+    // Dipisah supaya pratinjau tahu mana yang sedang ditampilkan, dan supaya
+    // membatalkan pilihan mengembalikan foto lama, bukan mengosongkannya.
+    foto: null, fotoLama: null, fotoPratinjau: null,
+    errors: {},
 })
 const form = reactive(blank())
 
@@ -327,7 +371,9 @@ function openEdit(s) {
         email: s.email ?? '', jenis_kelamin: s.jenis_kelamin, tempat_lahir: s.tempat_lahir ?? '',
         tanggal_lahir: s.tanggal_lahir ?? '', no_whatsapp: s.no_whatsapp ?? '',
         program_quran: s.program_quran ?? null, tahsin_level: s.tahsin_level ?? null,
-        kelas_ids: [...(s.kelas_ids ?? [])], errors: {},
+        kelas_ids: [...(s.kelas_ids ?? [])],
+        foto: null, fotoLama: s.foto ?? null, fotoPratinjau: null,
+        errors: {},
     })
     showForm.value = true
 }
@@ -373,10 +419,38 @@ const peringatanSifat = computed(() => {
     return hasil
 })
 
+function pilihFoto(e) {
+    const berkas = e.target.files?.[0]
+    if (!berkas) return
+    // Dibatasi di sini JUGA, bukan hanya di server: menunggu unggahan 5 MB
+    // selesai hanya untuk ditolak adalah umpan balik yang terlambat.
+    if (berkas.size > 2 * 1024 * 1024) {
+        form.errors = { ...form.errors, foto: 'Ukuran maksimal 2 MB.' }
+        e.target.value = ''
+        return
+    }
+    form.errors = { ...form.errors, foto: null }
+    form.foto = berkas
+    form.fotoPratinjau = URL.createObjectURL(berkas)
+}
+function batalFoto() {
+    if (form.fotoPratinjau) URL.revokeObjectURL(form.fotoPratinjau)
+    form.foto = null
+    form.fotoPratinjau = null
+}
+async function hapusFotoTersimpan(s) {
+    if (!(await confirm({ title: `Hapus pasfoto "${s.nama_lengkap}"?`, variant: 'danger', confirmLabel: 'Ya, Hapus' }))) return
+    router.delete(route('admin.smart-education.santri.hapus-foto', s.id), {
+        preserveScroll: true,
+        onSuccess: () => { form.fotoLama = null },
+    })
+}
+
 function closeForm() {
     showForm.value = false
     editTarget.value = null
     akuiSifat.value = false
+    if (form.fotoPratinjau) URL.revokeObjectURL(form.fotoPratinjau)
     Object.assign(form, blank())
 }
 function submit() {
@@ -393,8 +467,21 @@ function submit() {
         onError: (e) => { form.errors = e },
         onFinish: () => saving.value = false,
     }
-    if (editTarget.value) router.put(route('admin.smart-education.santri.update', editTarget.value.id), payload, opts)
-    else router.post(route('admin.smart-education.santri.store'), payload, opts)
+    // Berkas tidak bisa dikirim lewat PUT biasa — harus POST + FormData
+    // dengan penyamaran method. `forceFormData` dipasang hanya kalau memang
+    // ada berkas, supaya permintaan tanpa foto tetap ringan.
+    if (form.foto) payload.foto = form.foto
+
+    if (editTarget.value) {
+        router.post(
+            route('admin.smart-education.santri.update', editTarget.value.id),
+            { ...payload, _method: 'put' },
+            { ...opts, forceFormData: !!form.foto },
+        )
+    } else {
+        router.post(route('admin.smart-education.santri.store'), payload,
+            { ...opts, forceFormData: !!form.foto })
+    }
 }
 async function hapus(s) {
     if (!(await confirm({ title: `Nonaktifkan santri "${s.nama_lengkap}"?`, variant: 'danger', confirmLabel: 'Ya, Nonaktifkan' }))) return

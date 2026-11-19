@@ -2126,7 +2126,7 @@ class AbsensiApiController extends Controller
         app(\App\Services\EducationTelatSync::class)->pushSesi(
             $absensi,
             $absensi->jadwalMengajar?->mataPelajaran?->nama ?? 'KBM',
-            "{$request->user()->name} (NIP {$tp->nip})",
+            "{$request->user()->name} (NBM {$tp->nbm})",
         );
 
         // Notifikasi WA wali per santri (aturan anti-ganda ada di service).

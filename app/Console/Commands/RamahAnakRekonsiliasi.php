@@ -21,7 +21,7 @@ class RamahAnakRekonsiliasi extends Command
     {
         $nisnAktif = Santri::where('is_aktif', true)->whereNotNull('nip')->pluck('nip')
             ->map(fn($v) => (string) $v)->values()->all();
-        $nipAktif  = TenagaPendidik::where('is_aktif', true)->whereNotNull('nip')->pluck('nip')
+        $nipAktif  = TenagaPendidik::where('is_aktif', true)->whereNotNull('nbm')->pluck('nbm')
             ->map(fn($v) => (string) $v)->values()->all();
 
         $this->info('Santri aktif: ' . count($nisnAktif) . ' · Guru aktif: ' . count($nipAktif));

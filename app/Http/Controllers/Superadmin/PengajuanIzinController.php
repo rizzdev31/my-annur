@@ -119,7 +119,7 @@ class PengajuanIzinController extends Controller
                                         ? asset('storage/' . $pengajuanIzin->tenagaPendidik->user->foto)
                                         : null,
                 'jabatan'          => $pengajuanIzin->tenagaPendidik->jabatan->nama_jabatan ?? '-',
-                'nip'              => $pengajuanIzin->tenagaPendidik->nip,
+                'nbm'              => $pengajuanIzin->tenagaPendidik->nbm,
                 'jenis'            => $pengajuanIzin->jenisPengajuan->nama,
                 'jenis_badge'      => SettingJenisPengajuan::badgeKategori($pengajuanIzin->jenisPengajuan->kategori),
                 'tanggal_mulai'    => $pengajuanIzin->tanggal_mulai->format('d M Y'),

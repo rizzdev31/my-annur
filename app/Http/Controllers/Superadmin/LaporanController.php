@@ -169,7 +169,7 @@ class LaporanController extends Controller
             return [
                 'id'               => $g->id,
                 'nama'             => $g->user->name,
-                'nip'              => $g->nip,
+                'nbm'              => $g->nbm,
                 'foto'             => $g->user->foto ? asset('storage/'.$g->user->foto) : null,
                 'jabatan'          => $g->jabatan?->nama_jabatan ?? '—',
                 'status'           => $status,
@@ -266,7 +266,7 @@ class LaporanController extends Controller
             return [
                 'id'              => $g->id,
                 'nama'            => $g->user->name,
-                'nip'             => $g->nip,
+                'nbm'             => $g->nbm,
                 'foto'            => $g->user->foto ? asset('storage/'.$g->user->foto) : null,
                 'jabatan'         => $g->jabatan?->nama_jabatan ?? '—',
                 'hadir'           => $hadir,
@@ -356,7 +356,7 @@ class LaporanController extends Controller
             return [
                 'id'              => $g->id,
                 'nama'            => $g->user->name,
-                'nip'             => $g->nip,
+                'nbm'             => $g->nbm,
                 'foto'            => $g->user->foto ? asset('storage/'.$g->user->foto) : null,
                 'jabatan'         => $g->jabatan?->nama_jabatan ?? '—',
                 'hadir'           => $hadir,
@@ -441,7 +441,7 @@ class LaporanController extends Controller
             $penggajian = $rows->map(fn($pg) => [
                 'id'               => $pg->id,
                 'nama'             => $pg->tenagaPendidik?->user?->name ?? '—',
-                'nip'              => $pg->tenagaPendidik?->nip,
+                'nbm'              => $pg->tenagaPendidik?->nbm,
                 'foto'             => $pg->tenagaPendidik?->user?->foto
                     ? asset('storage/'.$pg->tenagaPendidik->user->foto) : null,
                 'jabatan'          => $pg->tenagaPendidik?->jabatan?->nama_jabatan ?? '—',
@@ -534,7 +534,7 @@ class LaporanController extends Controller
                 return [
                     'id'               => $pg->id,
                     'nama'             => $pg->tenagaPendidik?->user?->name ?? '—',
-                    'nip'              => $pg->tenagaPendidik?->nip,
+                    'nbm'              => $pg->tenagaPendidik?->nbm,
                     'foto'             => $pg->tenagaPendidik?->user?->foto
                         ? asset('storage/'.$pg->tenagaPendidik->user->foto) : null,
                     'jabatan'          => $pg->tenagaPendidik?->jabatan?->nama_jabatan ?? '—',
@@ -845,7 +845,7 @@ class LaporanController extends Controller
         return [
             'id'      => $guru->id,
             'nama'    => $guru->user->name,
-            'nip'     => $guru->nip,
+            'nbm'     => $guru->nbm,
             'email'   => $guru->user->email,
             'foto'    => $guru->user->foto ? asset('storage/'.$guru->user->foto) : null,
             'jabatan' => $guru->jabatan?->nama_jabatan ?? '—',
@@ -1070,7 +1070,7 @@ class LaporanController extends Controller
             ->map(fn($g) => [
                 'id'      => $g->id,
                 'nama'    => $g->user?->name,
-                'nip'     => $g->nip,
+                'nbm'     => $g->nbm,
                 'jabatan' => $g->jabatan?->nama_jabatan ?? '—',
                 'foto'    => $g->user?->foto ? asset('storage/'.$g->user->foto) : null,
             ])
@@ -1172,7 +1172,7 @@ class LaporanController extends Controller
             'guru' => [
                 'id'      => $guru->id,
                 'nama'    => $guru->user->name,
-                'nip'     => $guru->nip,
+                'nbm'     => $guru->nbm,
                 'email'   => $guru->user->email,
                 'foto'    => $guru->user->foto ? asset('storage/'.$guru->user->foto) : null,
                 'jabatan' => $guru->jabatan?->nama_jabatan ?? '—',

@@ -337,7 +337,7 @@ class KinerjaController extends Controller
                 'nama'    => $guru->user->name,
                 'foto'    => $guru->user->foto ? asset('storage/' . $guru->user->foto) : null,
                 'jabatan' => $guru->jabatan?->nama_jabatan ?? $guru->nama_jabatan_display ?? '—',
-                'nip'     => $guru->nip,
+                'nbm'     => $guru->nbm,
             ],
             'rekap'         => $this->formatRekapDetail($rekap, $setting),
             'logs'          => $logs,
@@ -747,7 +747,7 @@ class KinerjaController extends Controller
             'guru'    => [
                 'id'      => $guru->id,
                 'nama'    => $guru->user?->name ?? ('Guru #' . $guru->id),
-                'nip'     => $guru->nip,
+                'nbm'     => $guru->nbm,
                 'jabatan' => $guru->jabatan?->nama_jabatan ?? '—',
                 'foto'    => $guru->user?->foto ? asset('storage/' . $guru->user->foto) : null,
             ],

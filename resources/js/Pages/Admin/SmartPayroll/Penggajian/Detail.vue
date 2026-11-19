@@ -84,7 +84,7 @@
         <!-- Tabel gaji -->
         <div class="bg-white rounded-2xl border border-gray-200 overflow-hidden">
             <div class="flex flex-wrap items-center gap-2 px-5 py-3 border-b border-gray-100">
-                <input v-model="cari" @keyup.enter="terapkanFilter" type="text" placeholder="Cari nama, jabatan, atau NIP…"
+                <input v-model="cari" @keyup.enter="terapkanFilter" type="text" placeholder="Cari nama, jabatan, atau NBM…"
                     class="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-gray-200 text-sm outline-none focus:border-teal-500" />
                 <select v-model.number="perHalaman" @change="terapkanFilter"
                     class="px-3 py-2 rounded-xl border border-gray-200 text-sm outline-none focus:border-teal-500">

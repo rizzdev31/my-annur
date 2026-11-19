@@ -64,7 +64,7 @@ class JabatanGuruController extends Controller
             'guru' => [
                 'id'      => $tenagaPendidik->id,
                 'nama'    => $tenagaPendidik->user->name,
-                'nip'     => $tenagaPendidik->nip,
+                'nbm'     => $tenagaPendidik->nbm,
                 'foto'    => $tenagaPendidik->user->foto
                     ? asset('storage/'.$tenagaPendidik->user->foto) : null,
                 'jabatan' => $tenagaPendidik->jabatan?->nama_jabatan ?? '—',

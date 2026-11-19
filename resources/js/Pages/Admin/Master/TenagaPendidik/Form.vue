@@ -132,9 +132,9 @@
                                     :class="inputClass(form.errors.name)" />
                             </FormField>
 
-                            <FormField label="NIP" required :error="form.errors.nip">
-                                <input v-model="form.nip" type="text" placeholder="cth: TP-2024-001"
-                                    :class="inputClass(form.errors.nip)" />
+                            <FormField label="NBM" required :error="form.errors.nbm">
+                                <input v-model="form.nbm" type="text" placeholder="cth: TP-2024-001"
+                                    :class="inputClass(form.errors.nbm)" />
                             </FormField>
 
                             <FormField label="NIK (KTP)" :error="form.errors.nik">
@@ -394,7 +394,7 @@ const form = useForm({
     password: '',
     password_confirmation: '',
     // Profil
-    nip: props.guru?.nip ?? '',
+    nbm: props.guru?.nbm ?? '',
     nik: props.guru?.nik ?? '',
     jabatan_id: props.guru?.jabatan_id ?? '',
     jenis_kelamin: props.guru?.jenis_kelamin ?? '',

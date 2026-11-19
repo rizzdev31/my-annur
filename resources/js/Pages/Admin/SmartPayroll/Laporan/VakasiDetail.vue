@@ -62,8 +62,8 @@
                     <span class="text-gray-600">{{ guru.jabatan }}</span>
                 </div>
                 <div class="px-6 py-1.5 flex gap-2">
-                    <span class="w-14 text-gray-400 font-medium">NIP</span><span class="text-gray-300">:</span>
-                    <span class="text-gray-600">{{ guru.nip || '—' }}</span>
+                    <span class="w-14 text-gray-400 font-medium">NBM</span><span class="text-gray-300">:</span>
+                    <span class="text-gray-600">{{ guru.nbm || '—' }}</span>
                 </div>
             </div>
 

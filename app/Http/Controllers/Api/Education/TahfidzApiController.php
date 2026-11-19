@@ -13,6 +13,7 @@ use App\Models\HafalanJuz;
 use App\Models\SetoranTahfidz;
 use App\Models\TenagaPendidik;
 use App\Models\TugasTasmi;
+use App\Services\SertifikatQuranService;
 use App\Services\TahfidzService;
 use App\Services\TasmiService;
 use App\Services\TimezoneHelper;
@@ -156,7 +157,7 @@ class TahfidzApiController extends Controller
                     'materi'         => $request->deskripsi,
                     'keterangan'     => $request->catatan,
                     'absensi_santri' => $request->absensi,
-                    'actor'          => "{$request->user()->name} (NIP {$tp->nip})",
+                    'actor'          => "{$request->user()->name} (NBM {$tp->nbm})",
                 ]);
             } catch (\DomainException $e) {
                 return response()->json(['success' => false, 'message' => $e->getMessage(), 'code' => 'DILUAR_JAM'], 422);
@@ -248,7 +249,7 @@ class TahfidzApiController extends Controller
         app(\App\Services\EducationTelatSync::class)->pushSesi(
             $am,
             $jadwal->mataPelajaran?->nama ?? 'Tahfidz',
-            "{$request->user()->name} (NIP {$tp->nip})",
+            "{$request->user()->name} (NBM {$tp->nbm})",
         );
 
         // Notifikasi WA wali per santri — idempotent per baris. Aturan anti-ganda
@@ -869,46 +870,16 @@ class TahfidzApiController extends Controller
         $tp = $request->user()->tenagaPendidik;
         if (!$tp) return response()->json(['success' => false, 'message' => 'Tenaga pendidik tidak ditemukan.'], 404);
 
-        $t = \App\Models\TugasTasmi::with(['santri:id,nama_lengkap,nip', 'penguji.user:id,name',
-            'pengampu.user:id,name', 'masukanOleh:id,name'])
-            ->findOrFail($tugasTasmi);
+        $t = SertifikatQuranService::muat('tasmi', $tugasTasmi);
 
-        if ($t->status !== 'selesai' || !$t->lulus) {
+        if (!SertifikatQuranService::siap($t)) {
             return response()->json(['success' => false, 'message' => "Sertifikat hanya untuk tasmi' yang sudah dinilai & LULUS.", 'code' => 'BELUM_LULUS'], 422);
         }
 
-        $nilai = (float) $t->nilai;
-        $predikat = $nilai >= 9.5 ? 'Mumtaz (Istimewa)'
-            : ($nilai >= 9 ? 'Jayyid Jiddan (Sangat Baik)'
-            : ($nilai >= 8 ? 'Jayyid (Baik)' : 'Maqbul'));
-
-        $tgl = $t->updated_at ?? now();
-        return response()->json(['success' => true, 'data' => [
-            'nomor'    => sprintf('%03d/TASMI-%d/AN-NUR/%s', $t->id, $t->juz, $tgl->format('Y')),
-            'santri'   => ['nama' => $t->santri?->nama_lengkap ?? '—', 'nip' => $t->santri?->nip],
-            'juz'      => $t->juz,
-            'nilai'    => $nilai,
-            'predikat' => $predikat,
-            'rubrik'   => [
-                ['label' => 'Kelancaran',       'nilai' => $t->nilai_kelancaran],
-                ['label' => 'Makhorijul Huruf', 'nilai' => $t->nilai_makhorijul_huruf],
-                ['label' => 'Tajwid',           'nilai' => $t->nilai_tajwid],
-                ['label' => 'Fashohah',         'nilai' => $t->nilai_fashohah],
-            ],
-            'rubrik_ada' => $t->nilai_kelancaran !== null,
-            'penguji'    => $t->penguji?->user?->name ?? '—',
-            'pengampu'   => $t->pengampu?->user?->name ?? '—',
-            'catatan'    => $t->catatan,
-            // Masukan pimpinan tampil di HALAMAN NILAI sertifikat, terpisah dari
-            // catatan penguji supaya jelas siapa yang berbicara.
-            'masukan'      => $t->masukan_pimpinan,
-            'masukan_oleh' => $t->masukanOleh?->name,
-            'ambang'       => \App\Services\TahfidzService::NILAI_LULUS_TASMI,
-            'tanggal'    => $tgl->locale('id')->isoFormat('D MMMM YYYY'),
-            'lembaga'    => 'Pondok Pesantren An Nur Sidoarjo',
-            'program'    => "Tahfizhul Qur'an",
-            'alamat'     => 'Jalan KH Ahmad Dahlan, Penatarsewu, Tanggulangin, Sidoarjo, Jawa Timur',
-        ]]);
+        return response()->json([
+            'success' => true,
+            'data'    => SertifikatQuranService::payload($t, 'tasmi'),
+        ]);
     }
 
     /** GET /education/tahfidz/santri/{santriId}/status — tracking + riwayat. */

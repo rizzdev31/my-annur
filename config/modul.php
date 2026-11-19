@@ -212,6 +212,12 @@ return [
             'beranda'  => 'admin.smart-education.jurnal.index',
             'prefix'   => ['admin.smart-education.jurnal'],
         ],
+        'se_prestasi' => [
+            'nama'     => 'Prestasi Santri',
+            'kategori' => 'Smart Education',
+            'beranda'  => 'admin.smart-education.prestasi.index',
+            'prefix'   => ['admin.smart-education.prestasi'],
+        ],
         'se_tahfidz' => [
             'nama'     => 'Tahfidz',
             'kategori' => 'Smart Education',
@@ -269,6 +275,12 @@ return [
         ],
 
         // ── Kesiswaan ────────────────────────────────────────────────────────
+        'agenda_santri' => [
+            'nama'     => 'Agenda Santri',
+            'kategori' => 'Kesiswaan',
+            'beranda'  => 'admin.agenda.index',
+            'prefix'   => ['admin.agenda'],
+        ],
         'perizinan_santri' => [
             'nama'     => 'Perizinan Santri',
             'kategori' => 'Kesiswaan',

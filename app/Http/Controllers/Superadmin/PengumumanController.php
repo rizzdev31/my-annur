@@ -3,23 +3,32 @@
 namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Kelas;
 use App\Models\Pengumuman;
+use App\Models\Santri;
+use App\Services\NotifikasiService;
+use App\Services\PengumumanSantriService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 
 /**
- * Kelola Pengumuman/Pamflet pop-up aplikasi Flutter — superadmin only
- * (fail-safe via middleware 'akses', route tak dipetakan ke modul RBAC).
+ * Kelola Pengumuman — superadmin only (fail-safe via middleware 'akses',
+ * route tak dipetakan ke modul RBAC).
  *
- * Kebijakan "1 informasi saja": hanya SATU pengumuman aktif pada satu waktu.
- * Mengaktifkan satu pamflet otomatis menonaktifkan yang lain.
+ * Dua catatan lama yang sudah TIDAK berlaku, ditinggalkan di sini supaya
+ * tidak dihidupkan kembali tanpa sengaja:
+ *  - "Hanya SATU pengumuman aktif pada satu waktu" — gugur 26 Sep 2026,
+ *    beberapa boleh aktif bersamaan.
+ *  - "Pop-up aplikasi Flutter" — pembacanya kini aplikasi/PWA guru DAN
+ *    PWA wali santri, dan siapa melihat apa ditentukan kolom `sasaran`
+ *    lewat PengumumanSantriService.
  */
 class PengumumanController extends Controller
 {
     public function index()
     {
-        $list = Pengumuman::orderByDesc('aktif')->terurut()->get()
+        $list = Pengumuman::with('penerima')->orderByDesc('aktif')->terurut()->get()
             ->map(fn($p) => [
                 'id'         => $p->id,
                 'judul'      => $p->judul,
@@ -34,10 +43,31 @@ class PengumumanController extends Controller
                 'sumber_tipe'=> $p->sumber_tipe,
                 'sumber_id'  => $p->sumber_id,
                 'updated_at' => $p->updated_at?->format('d M Y H:i'),
+                'sasaran'    => $p->sasaran ?? PengumumanSantriService::UMUM,
+                'penerima'   => [
+                    'santri'  => $p->penerima->where('tipe', 'santri')->pluck('santri_id')->values(),
+                    'kelas'   => $p->penerima->where('tipe', 'kelas')->pluck('kelas_id')->values(),
+                    'jenjang' => $p->penerima->where('tipe', 'jenjang')->pluck('jenjang')->values(),
+                ],
+                // Keterbacaan hanya dihitung untuk pengumuman yang memang punya
+                // sasaran santri — menghitungnya untuk pengumuman guru berarti
+                // query sia-sia tiap layar dibuka.
+                'statistik'  => in_array($p->sasaran, PengumumanSantriService::UNTUK_SANTRI, true)
+                    ? PengumumanSantriService::statistik($p)
+                    : null,
             ]);
 
         return Inertia::render('Admin/Pengaturan/Pengumuman/Index', [
             'pengumuman' => $list,
+            // Bahan pemilih sasaran. 167 santri & 9 kelas — cukup kecil untuk
+            // dikirim sekali daripada menambah endpoint pencarian tersendiri.
+            'opsiKelas'  => Kelas::where('is_aktif', true)
+                ->orderBy('jenis')->orderByRaw('CAST(tingkat AS UNSIGNED)')->orderBy('nama')
+                ->get(['id', 'nama', 'jenis', 'tingkat'])
+                ->map(fn ($k) => ['id' => $k->id, 'nama' => $k->nama, 'jenis' => $k->jenis, 'tingkat' => $k->tingkat]),
+            'opsiSantri' => Santri::where('is_aktif', true)->orderBy('nama_lengkap')
+                ->get(['id', 'nama_lengkap', 'nip'])
+                ->map(fn ($x) => ['id' => $x->id, 'nama' => $x->nama_lengkap, 'nisn' => $x->nip]),
         ]);
     }
 
@@ -55,9 +85,16 @@ class PengumumanController extends Controller
             'link_url' => 'nullable|url|max:255',
             'aktif'    => 'boolean',
             'urutan'   => 'nullable|integer|min:0|max:999',
+            'sasaran'  => 'nullable|in:umum,guru,santri,khusus',
+            'penerima_santri'   => 'array',
+            'penerima_santri.*' => 'integer|exists:santri,id',
+            'penerima_kelas'    => 'array',
+            'penerima_kelas.*'  => 'integer|exists:kelas,id',
+            'penerima_jenjang'  => 'array',
+            'penerima_jenjang.*'=> 'in:smp,ma',
         ]);
 
-        Pengumuman::create([
+        $pengumuman = Pengumuman::create([
             'judul'     => $d['judul'] ?? null,
             'tipe'      => $d['tipe'],
             'gambar'    => $request->hasFile('gambar') ? $this->simpanGambar($request->file('gambar')) : null,
@@ -67,9 +104,10 @@ class PengumumanController extends Controller
             'link_url'  => $d['link_url'] ?? null,
             'aktif'     => $request->boolean('aktif'),
             'urutan'    => (int) ($d['urutan'] ?? 0),
+            'sasaran'   => $d['sasaran'] ?? PengumumanSantriService::UMUM,
         ]);
 
-        return back()->with('success', 'Pengumuman berhasil dibuat.');
+        return $this->simpanSasaran($pengumuman, $request, 'Pengumuman berhasil dibuat.');
     }
 
     public function update(Request $request, Pengumuman $pengumuman)
@@ -83,6 +121,13 @@ class PengumumanController extends Controller
             'link_url' => 'nullable|url|max:255',
             'aktif'    => 'boolean',
             'urutan'   => 'nullable|integer|min:0|max:999',
+            'sasaran'  => 'nullable|in:umum,guru,santri,khusus',
+            'penerima_santri'   => 'array',
+            'penerima_santri.*' => 'integer|exists:santri,id',
+            'penerima_kelas'    => 'array',
+            'penerima_kelas.*'  => 'integer|exists:kelas,id',
+            'penerima_jenjang'  => 'array',
+            'penerima_jenjang.*'=> 'in:smp,ma',
         ]);
 
         $update = [
@@ -92,6 +137,7 @@ class PengumumanController extends Controller
             'link_url' => $d['link_url'] ?? null,
             'aktif'    => $request->boolean('aktif'),
             'urutan'   => (int) ($d['urutan'] ?? $pengumuman->urutan ?? 0),
+            'sasaran'  => $d['sasaran'] ?? $pengumuman->sasaran ?? PengumumanSantriService::UMUM,
         ];
 
         if ($request->hasFile('gambar')) {
@@ -106,7 +152,70 @@ class PengumumanController extends Controller
 
         $pengumuman->update($update);
 
-        return back()->with('success', 'Pengumuman diperbarui.');
+        return $this->simpanSasaran($pengumuman, $request, 'Pengumuman diperbarui.');
+    }
+
+    /**
+     * Simpan daftar penerima lalu beri tahu wali bila perlu.
+     *
+     * Pemberitahuan dikirim SEKALI saja, dijaga kolom `diberitahukan_pada`.
+     * Tanpa penjaga itu setiap penyuntingan kecil — memperbaiki satu salah
+     * ketik pada tagihan — akan mendering ulang di HP puluhan wali.
+     */
+    private function simpanSasaran(Pengumuman $pengumuman, Request $request, string $pesan)
+    {
+        PengumumanSantriService::simpanPenerima($pengumuman, [
+            'santri'  => $request->input('penerima_santri', []),
+            'kelas'   => $request->input('penerima_kelas', []),
+            'jenjang' => $request->input('penerima_jenjang', []),
+        ]);
+
+        $pengumuman->refresh();
+        $terkirim = $this->beriTahuWali($pengumuman);
+
+        if ($terkirim > 0) {
+            $pesan .= " Pemberitahuan terkirim ke {$terkirim} wali santri.";
+        } elseif ($pengumuman->khusus() && $pengumuman->aktif
+                  && count(PengumumanSantriService::idSantriSasaran($pengumuman)) === 0) {
+            // Diberitahukan terang-terangan: pengumuman khusus tanpa penerima
+            // tidak terkirim ke siapa pun, dan diamnya mudah disalahartikan
+            // sebagai "sudah beres".
+            $pesan .= ' Perhatian: belum ada penerima yang dipilih, jadi pengumuman ini belum terlihat siapa pun.';
+        }
+
+        return back()->with('success', $pesan);
+    }
+
+    /**
+     * Kirim notifikasi lonceng ke wali santri yang disasar.
+     *
+     * Hanya untuk pengumuman khusus yang AKTIF dan belum pernah
+     * diberitahukan. Pengumuman umum sengaja tidak mendering: ia memang
+     * tempelan papan pengumuman, bukan pesan untuk ananda.
+     */
+    private function beriTahuWali(Pengumuman $pengumuman): int
+    {
+        if (!$pengumuman->khusus() || !$pengumuman->aktif || $pengumuman->diberitahukan_pada) {
+            return 0;
+        }
+
+        $ids = PengumumanSantriService::idSantriSasaran($pengumuman);
+        if (!$ids) return 0;
+
+        $judul = $pengumuman->judul ?: 'Pengumuman untuk ananda';
+        $pesan = \Illuminate\Support\Str::limit(strip_tags((string) $pengumuman->isi), 140)
+            ?: 'Ada pengumuman baru dari pesantren. Ketuk untuk membuka.';
+
+        foreach ($ids as $santriId) {
+            NotifikasiService::keSantri(
+                $santriId, $judul, $pesan, 'pengumuman',
+                ['pengumuman_id' => $pengumuman->id],
+            );
+        }
+
+        $pengumuman->update(['diberitahukan_pada' => now()]);
+
+        return count($ids);
     }
 
     /** Aktif/nonaktifkan cepat. Beberapa pengumuman boleh aktif bersamaan. */
@@ -117,9 +226,19 @@ class PengumumanController extends Controller
 
         $jumlahAktif = Pengumuman::aktif()->count();
 
-        return back()->with('success', $baru
+        // Pengumuman khusus boleh dibuat dulu dalam keadaan nonaktif lalu
+        // diterbitkan dari sini; tanpa panggilan ini wali tidak pernah
+        // diberi tahu karena saat dibuat ia memang belum aktif.
+        $terkirim = $baru ? $this->beriTahuWali($pengumuman->refresh()) : 0;
+
+        $pesan = $baru
             ? "Pengumuman diaktifkan — kini ada {$jumlahAktif} pengumuman aktif."
-            : 'Pengumuman dinonaktifkan.');
+            : 'Pengumuman dinonaktifkan.';
+        if ($terkirim > 0) {
+            $pesan .= " Pemberitahuan terkirim ke {$terkirim} wali santri.";
+        }
+
+        return back()->with('success', $pesan);
     }
 
     public function destroy(Pengumuman $pengumuman)

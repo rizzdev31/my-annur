@@ -187,7 +187,7 @@
                 </SidebarGroup>
 
                 <!-- ══ SMART EDUCATION ══════════════════════════════════════ -->
-                <SidebarSection v-if="sidebarOpen && boleh('se_santri','se_kelas','se_ekskul','se_jurnal','se_tahfidz','se_tahsin','se_laporan')" label="Smart Education" />
+                <SidebarSection v-if="sidebarOpen && boleh('se_santri','se_kelas','se_ekskul','se_jurnal','se_tahfidz','se_tahsin','se_laporan','se_prestasi')" label="Smart Education" />
 
                 <SidebarGroup v-if="boleh('se_santri','se_kelas','se_ekskul')" icon="users" label="Data Santri"
                     :active="isActive('admin.smart-education.santri') || isActive('admin.smart-education.kelas') || isActive('admin.smart-education.ekstrakurikuler')"
@@ -200,6 +200,9 @@
                     :active="isActive('admin.smart-education.jurnal')" :collapsed="!sidebarOpen" />
                 <SidebarItem v-if="boleh('se_ujian')" :href="route('admin.smart-education.ujian.index')" icon="clipboard" label="Ujian Sekolah"
                     :active="isActive('admin.smart-education.ujian')" :collapsed="!sidebarOpen" />
+                <SidebarItem v-if="boleh('se_prestasi')" :href="route('admin.smart-education.prestasi.index')" icon="trophy" label="Prestasi Santri"
+                    :active="isActive('admin.smart-education.prestasi')" :collapsed="!sidebarOpen" />
+
                 <SidebarGroup v-if="boleh('se_tahfidz')" icon="trophy" label="Tahfidz"
                     :active="isActive('admin.smart-education.tahfidz') || isActive('admin.smart-education.tahfidz-monitoring')"
                     :collapsed="!sidebarOpen">
@@ -236,7 +239,9 @@
                 </SidebarGroup>
 
                 <!-- ══ KESISWAAN ═══════════════════════════════════════════ -->
-                <SidebarSection v-if="sidebarOpen && boleh('perizinan_santri','smart_health','smart_habbit','piket')" label="Kesiswaan" />
+                <SidebarSection v-if="sidebarOpen && boleh('agenda_santri','perizinan_santri','smart_health','smart_habbit','piket')" label="Kesiswaan" />
+                <SidebarItem v-if="boleh('agenda_santri')" :href="route('admin.agenda.index')" icon="qrcode" label="Agenda Santri"
+                    :active="isActive('admin.agenda')" :collapsed="!sidebarOpen" />
                 <SidebarItem v-if="boleh('perizinan_santri')" :href="route('admin.perizinan.index')" icon="calendar" label="Perizinan Santri"
                     :active="isActive('admin.perizinan')" :collapsed="!sidebarOpen" />
                 <SidebarItem v-if="boleh('smart_health')" :href="route('admin.smart-health.index')" icon="academic-cap" label="Smart Health"
@@ -752,6 +757,8 @@ const menuLinks = computed(() => {
         { label: 'Penunjukan Piket', href: r('admin.piket.jadwal.index'), icon: 'trophy' },
         { label: 'Sanggah Penilaian', href: r('admin.piket.sanggah.index'), icon: 'trophy' },
         { label: 'Pengawas Monitoring', href: r('admin.pengawas.index'), icon: 'users' },
+        { label: 'Agenda Santri', href: r('admin.agenda.index'), icon: 'qrcode' },
+        { label: 'Prestasi Santri', href: r('admin.smart-education.prestasi.index'), icon: 'trophy' },
         { label: 'Perizinan Santri', href: r('admin.perizinan.index'), icon: 'calendar' },
         { label: 'Smart Health', href: r('admin.smart-health.index'), icon: 'academic-cap' },
         { label: 'Inventaris', href: r('admin.inventaris.index'), icon: 'briefcase' },

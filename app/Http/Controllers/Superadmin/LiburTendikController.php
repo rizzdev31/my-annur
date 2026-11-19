@@ -37,7 +37,7 @@ class LiburTendikController extends Controller
             ->map(fn($g) => [
                 'id'        => $g->id,
                 'nama'      => $g->user?->name ?? '—',
-                'nip'       => $g->nip,
+                'nbm'       => $g->nbm,
                 'jam_kerja' => $g->jamKerjaAktif()?->nama ?? '—',
                 'mode'      => $g->modeLiburAsrama(),
                 'hari_paten'=> $g->namaHariLiburPaten(),

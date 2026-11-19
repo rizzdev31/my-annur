@@ -7,7 +7,7 @@
             <div class="text-center mb-6">
                 <h2 class="text-xl font-semibold text-gray-900">Scan Absensi Santri</h2>
                 <p class="text-sm text-gray-400 mt-0.5">
-                    Periode: <b>{{ periodeAktif?.nama || '— belum ada periode aktif' }}</b> · arahkan barcode kartu santri (NIP).
+                    Periode: <b>{{ periodeAktif?.nama || '— belum ada periode aktif' }}</b> · arahkan barcode kartu santri (NISN).
                 </p>
             </div>
 
@@ -24,7 +24,7 @@
 
             <!-- Input scan -->
             <div class="bg-white rounded-2xl border border-gray-200 p-5">
-                <label class="block text-xs font-medium text-gray-500 mb-1.5">NIP (scan barcode / ketik lalu Enter)</label>
+                <label class="block text-xs font-medium text-gray-500 mb-1.5">NISN (scan barcode / ketik lalu Enter)</label>
                 <input ref="nipInput" v-model="nip" @keyup.enter="scan" :disabled="loading"
                     autofocus inputmode="numeric"
                     class="w-full px-4 py-4 rounded-xl border-2 border-indigo-200 text-2xl font-mono tracking-widest text-center focus:outline-none focus:border-indigo-500"

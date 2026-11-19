@@ -165,7 +165,7 @@
                 <td>
                     <b>{{ $p->tenagaPendidik?->user?->name ?? '—' }}</b>
                     @if ($p->tenagaPendidik?->nip)
-                        <div style="font-size:8.5px; color:{{ $abu }};">NIP {{ $p->tenagaPendidik->nip }}</div>
+                        <div style="font-size:8.5px; color:{{ $abu }};">NBM {{ $p->tenagaPendidik->nip }}</div>
                     @endif
                 </td>
                 <td>{{ $p->tenagaPendidik?->jabatan?->nama_jabatan ?? '—' }}</td>

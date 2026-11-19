@@ -24,6 +24,7 @@ class SantriController extends Controller
             ->map(fn($s) => [
                 'id'             => $s->id,
                 'nip'            => $s->nip,
+                'foto'           => $s->foto ? asset('storage/' . $s->foto) : null,
                 'nama_lengkap'   => $s->nama_lengkap,
                 'nama_panggilan' => $s->nama_panggilan,
                 'email'          => $s->email,
@@ -59,7 +60,13 @@ class SantriController extends Controller
     {
         $data = $this->validateData($request);
         $kelasIds = $data['kelas_ids'] ?? [];
-        unset($data['kelas_ids']);
+        unset($data['kelas_ids'], $data['foto']);
+
+        // Pola penyimpanan disamakan dengan foto tenaga pendidik: disk publik,
+        // satu folder sendiri supaya mudah dibedakan saat berbenah berkas.
+        if ($request->hasFile('foto')) {
+            $data['foto'] = $request->file('foto')->store('foto-santri', 'public');
+        }
 
         // Keanggotaan kelas lewat layanan yang sama dengan panel "Atur Santri":
         // satu kelas per slot, riwayat dijaga. Dulu sync() menghapus riwayat.
@@ -86,7 +93,16 @@ class SantriController extends Controller
     {
         $data = $this->validateData($request, $santri->id);
         $kelasIds = $data['kelas_ids'] ?? [];
-        unset($data['kelas_ids']);
+        unset($data['kelas_ids'], $data['foto']);
+
+        // Berkas lama WAJIB dihapus saat diganti; tanpa ini setiap penggantian
+        // meninggalkan satu berkas yatim yang tidak pernah terpakai lagi.
+        if ($request->hasFile('foto')) {
+            if ($santri->foto) {
+                \Illuminate\Support\Facades\Storage::disk('public')->delete($santri->foto);
+            }
+            $data['foto'] = $request->file('foto')->store('foto-santri', 'public');
+        }
 
         $keanggotaan = app(\App\Services\KenaikanKelasService::class);
         try {
@@ -119,6 +135,17 @@ class SantriController extends Controller
         return back()->with('success', "Santri {$santri->nama_lengkap} diaktifkan kembali.");
     }
 
+    /** Hapus pasfoto santri — berkasnya ikut dibuang, bukan hanya rujukannya. */
+    public function hapusFoto(Santri $santri)
+    {
+        if ($santri->foto) {
+            \Illuminate\Support\Facades\Storage::disk('public')->delete($santri->foto);
+            $santri->forceFill(['foto' => null])->save();
+        }
+
+        return back()->with('success', "Pasfoto {$santri->nama_lengkap} dihapus.");
+    }
+
     /** Reset password Portal Santri → kosong (wali wajib aktivasi ulang via tanggal lahir/OTP). */
     public function resetPasswordPortal(Santri $santri)
     {
@@ -140,6 +167,10 @@ class SantriController extends Controller
     private function validateData(Request $request, ?int $ignoreId = null): array
     {
         return $request->validate([
+            // Kolom `foto` sudah ada di tabel sejak awal, tapi tidak pernah
+            // masuk daftar validasi — itu sebabnya 0 dari 167 santri punya
+            // pasfoto: tidak ada jalan untuk mengunggahnya.
+            'foto'           => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
             'nip'            => 'required|string|max:30|unique:santri,nip' . ($ignoreId ? ",$ignoreId" : ''),
             'nama_lengkap'   => 'required|string|max:150',
             'nama_panggilan' => 'nullable|string|max:50',

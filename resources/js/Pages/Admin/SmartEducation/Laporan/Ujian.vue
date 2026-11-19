@@ -79,10 +79,10 @@
                 <div><label class="block text-xs font-medium text-gray-500 mb-1">Kota</label><input v-model="ttd.kota" :class="fieldCls + ' w-full'" /></div>
                 <div><label class="block text-xs font-medium text-gray-500 mb-1">Jabatan Kiri</label><input v-model="ttd.kiriJab" :class="fieldCls + ' w-full'" /></div>
                 <div><label class="block text-xs font-medium text-gray-500 mb-1">Nama Kiri</label><input v-model="ttd.kiriNama" :class="fieldCls + ' w-full'" placeholder="Nama Kepala Sekolah" /></div>
-                <div><label class="block text-xs font-medium text-gray-500 mb-1">NIP Kiri</label><input v-model="ttd.kiriNip" :class="fieldCls + ' w-full'" /></div>
+                <div><label class="block text-xs font-medium text-gray-500 mb-1">NBM Kiri</label><input v-model="ttd.kiriNip" :class="fieldCls + ' w-full'" /></div>
                 <div class="col-start-1"><label class="block text-xs font-medium text-gray-500 mb-1">Jabatan Kanan</label><input v-model="ttd.kananJab" :class="fieldCls + ' w-full'" /></div>
                 <div><label class="block text-xs font-medium text-gray-500 mb-1">Nama Kanan</label><input v-model="ttd.kananNama" :class="fieldCls + ' w-full'" placeholder="Nama Ketua Panitia" /></div>
-                <div><label class="block text-xs font-medium text-gray-500 mb-1">NIP Kanan</label><input v-model="ttd.kananNip" :class="fieldCls + ' w-full'" /></div>
+                <div><label class="block text-xs font-medium text-gray-500 mb-1">NBM Kanan</label><input v-model="ttd.kananNip" :class="fieldCls + ' w-full'" /></div>
             </div>
 
             <div class="bg-indigo-50/60 border border-indigo-100 rounded-2xl p-4 mb-5 text-xs text-indigo-900/80 leading-relaxed">
@@ -283,14 +283,14 @@
                     <p>{{ ttd.kiriJab }}</p>
                     <div class="h-20"></div>
                     <p class="font-semibold underline underline-offset-2">{{ ttd.kiriNama || '(……………………………)' }}</p>
-                    <p class="text-xs">NIP. {{ ttd.kiriNip || '……………………' }}</p>
+                    <p class="text-xs">NBM. {{ ttd.kiriNip || '……………………' }}</p>
                 </div>
                 <div>
                     <p>{{ ttd.kota }}, {{ tanggalCetak }}</p>
                     <p>{{ ttd.kananJab }}</p>
                     <div class="h-20"></div>
                     <p class="font-semibold underline underline-offset-2">{{ ttd.kananNama || '(……………………………)' }}</p>
-                    <p class="text-xs">NIP. {{ ttd.kananNip || '……………………' }}</p>
+                    <p class="text-xs">NBM. {{ ttd.kananNip || '……………………' }}</p>
                 </div>
             </div>
 

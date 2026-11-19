@@ -160,7 +160,7 @@ class AuthApiController extends Controller
             'foto'             => $user->foto
                 ? asset('storage/' . $user->foto) : null,
             // Data tenaga pendidik
-            'nip'              => $tp?->nip,
+            'nbm'              => $tp?->nbm,
             'jabatan'          => $tp?->jabatan?->nama_jabatan ?? '—',
             'jabatan_display'  => $tp?->nama_jabatan_display ?? '—',
             'jenis_guru'       => $tp?->jenis_guru,

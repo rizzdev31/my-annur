@@ -59,7 +59,7 @@ class EksekusiApiController extends Controller
 
         $tp   = $request->user()->tenagaPendidik;
         $nama = $request->user()->name ?? '—';
-        $actor = $tp ? "{$nama} (NIP {$tp->nip})" : $nama;
+        $actor = $tp ? "{$nama} (NBM {$tp->nbm})" : $nama;
 
         // Resolve NISN (= nip) per jenis.
         $nisn = fn($id) => $id ? Santri::find($id)?->nip : null;

@@ -1,23 +1,271 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Montserrat:wght@400;500;600;700&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+/* ═══════════════════════════════════════════════════════════════════════════
+   PORTAL SANTRI — SISTEM DESAIN
+
+   Identitas dari Figma "Arena Glamour / Section 2": biru merek, permukaan
+   kaca, kartu identitas elektronik.
+
+   PENTING — kenapa nama tokennya tetap `--s-*`:
+   Delapan halaman yang sudah jadi (Absensi, Tahfidz, Tahsin, Controlling,
+   Izin, Kesehatan, Sertifikat, Login) memakai token dan kelas ini. Dengan
+   mempertahankan NAMA dan hanya mengganti NILAI, kedelapan halaman itu ikut
+   identitas baru tanpa satu pun di antaranya perlu disunting. Mengganti nama
+   token berarti menyentuh sembilan berkas dan menanggung risiko di setiap
+   berkas — tanpa manfaat apa pun.
+   ═══════════════════════════════════════════════════════════════════════════ */
 
 :root {
-    --santri-primary: #0C78FF; /* biru utama, senada app guru & admin */
-    --santri-dark: #06346B;
+    /* ── Merek (nilai asli Figma) ───────────────────────────────────────── */
+    --biru-tua:    #0A27A6;
+    --biru:        #0129AB;
+    --biru-madya:  #0245BB;
+    --biru-muda:   #05B2EC;
+    --biru-pekat:  #00306B;
+
+    /* ── Kartu elektronik, per jenjang ──────────────────────────────────── */
+    --kartu-g1: #0A27A6;
+    --kartu-g2: #0245BB;
+    --kartu-g3: #05B2EC;
+    /* Pita diturunkan dari #009DFF: teks putih tebal di atasnya hanya 2,9:1. */
+    --kartu-pita: #0F74CE;
+    --kartu-pita-ink: #FFFFFF;
+    --kartu-panel: #00306B;
+    --kartu-chip1: #F7DC95;
+    --kartu-chip2: #C9A227;
+
+    /* ── Token lama, nilai baru ─────────────────────────────────────────── */
+    --s-bg:          #E4ECF9;
+    --s-surface:     #FFFFFF;
+    --s-surface-2:   #F1F5FD;
+    --s-border:      rgba(16, 24, 40, .08);
+    --s-border-kuat: rgba(16, 24, 40, .16);
+
+    --s-text:       #14161A;
+    --s-text-muted: #4B5563;   /* 7,6:1 di atas putih */
+    --s-text-dekor: #7A8698;   /* dekor / ≥18px saja */
+
+    --s-primary:         #0129AB;
+    --s-primary-kuat:    #0A27A6;
+    --s-primary-ink:     #FFFFFF;
+    --s-primary-soft:    #E4ECFB;
+    --s-primary-soft-ink:#0A2E8C;   /* 8,6:1 di atas --s-primary-soft */
+    --s-accent:          #946506;
+    --s-accent-dekor:    #D6B065;
+    --s-accent-soft:     #FBF2DC;
+    --s-accent-soft-ink: #6F4D05;
+
+    --s-ok:     #0F7A43;  --s-ok-soft:     #E2F4E9;  --s-ok-ink:     #0A5A31;
+    --s-warn:   #8A5D00;  --s-warn-soft:   #FBF0D9;  --s-warn-ink:   #6B4800;
+    --s-danger: #A4262C;  --s-danger-soft: #FBE7E8;  --s-danger-ink: #83161C;
+    --s-info:   #0F74CE;  --s-info-soft:   #E3EFFB;  --s-info-ink:   #0B4F8C;
+
+    /* ── Lapisan keadaan (hover / tekan / terpilih) ─────────────────────── */
+    --lapis-isi:    rgba(1, 41, 171, .10);
+    --lapis-tepi:   rgba(1, 41, 171, .20);
+    --lapis-pendar: rgba(1, 41, 171, .34);
+
+    /* ── Kaca ───────────────────────────────────────────────────────────── */
+    --kaca:       rgba(255, 255, 255, .58);
+    --kaca-tepi:  rgba(255, 255, 255, .85);
+    --kaca-buram: saturate(200%) blur(28px);
+    --kaca-kilau: inset 0 1px 0 rgba(255, 255, 255, .9);
+    --kaca-nav:   rgba(255, 255, 255, .84);
+    --tirai:      rgba(6, 10, 20, .55);
+    --laci-latar: linear-gradient(180deg, #F2F6FE 0%, #E8EFFC 48%, #EAEBFB 100%);
+
+    /* ── Jarak, huruf, sudut, gerak ─────────────────────────────────────── */
+    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px;
+    --s5: 20px; --s6: 24px; --s7: 32px; --s8: 40px;
+
+    --f-display: 22px;
+    --f-judul:   17px;
+    --f-sedang:  13px;
+    --f-kecil:   11.5px;
+    --f-label:   10px;
+    --ikon: 20px;
+
+    --s-r-sm: 8px; --s-r: 12px; --s-r-lg: 18px; --s-r-xl: 24px;
+    --bayang-1: 0 1px 2px rgba(16, 24, 40, .04), 0 10px 24px -14px rgba(16, 24, 40, .25);
+    --bayang-2: 0 2px 8px rgba(16, 24, 40, .06), 0 24px 48px -26px rgba(10, 39, 166, .45);
+    --ease: cubic-bezier(.16, 1, .3, 1);
+
+    --gutter: var(--s5);
+    --lebar: 430px;
+
+    /* Gradien kepala dijadikan token karena CSS ber-scope Vue TIDAK BISA
+       menulis varian temanya sendiri: `:global(:root[data-tema=...]) .kepala`
+       disusutkan jadi `:root[data-tema=...]` — bagian turunannya hilang, dan
+       gradiennya mendarat di <html>, bukan di kepala. Sebagai token, varian
+       temanya ditentukan di sini dan kepala cukup memakai var(). */
+    --hero-gradien: linear-gradient(to top, var(--s-bg) 0%, var(--s-bg) 18%, #0083FF 65%, #0048FF 100%);
+    /* Perhentian paling terang dijaga cukup pekat: putih di atas #0B8CFF
+       hanya 3,38:1, di bawah ambang AA 4,5 untuk teks biasa. */
+    --bilah-gradien: linear-gradient(118deg, #002A9E 0%, #0B4BCB 52%, #0C5FDC 100%);
+    --bilah-cincin: #0B4BCB;
+}
+
+/* Jenjang MA: warna diberikan langsung oleh pesantren, dipakai apa adanya. */
+:root[data-jenjang="ma"] {
+    --kartu-g1: #1A2849;
+    --kartu-g2: #1A2849;
+    --kartu-g3: #1A2849;
+    --kartu-pita: #D6B065;
+    /* Teks pita WAJIB navy: putih di atas #D6B065 hanya 2,05:1; navy 7,1:1. */
+    --kartu-pita-ink: #1A2849;
+    --kartu-panel: transparent;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-tema="terang"]) {
+        --s-bg: #0C1018; --s-surface: #161A21; --s-surface-2: #1C212B;
+        --s-border: rgba(255, 255, 255, .09);
+        --s-border-kuat: rgba(255, 255, 255, .18);
+        --s-text: #E9EDF3; --s-text-muted: #9AA5B4; --s-text-dekor: #707C8C;
+        --s-primary: #6FC2F5; --s-primary-kuat: #9BD6F9;
+        --s-primary-ink: #06121F; --s-primary-soft: #14243A; --s-primary-soft-ink: #A6D8F7;
+        --s-ok: #4FBF82;   --s-ok-soft: #15301F;   --s-ok-ink: #8FDCAC;
+        --s-warn: #E0B450; --s-warn-soft: #2E2714; --s-warn-ink: #EBC87A;
+        --s-danger: #F08A8A; --s-danger-soft: #351C1E; --s-danger-ink: #F6AEAE;
+        --s-info: #6FBCE4; --s-info-soft: #152A36; --s-info-ink: #A2D4EF;
+        --lapis-isi: rgba(90, 170, 255, .16);
+        --lapis-tepi: rgba(125, 190, 255, .28);
+        --lapis-pendar: rgba(90, 175, 255, .5);
+        --kaca: rgba(30, 36, 47, .62);
+        --kaca-tepi: rgba(255, 255, 255, .12);
+        --kaca-kilau: inset 0 1px 0 rgba(255, 255, 255, .08);
+        --kaca-nav: rgba(16, 20, 28, .86);
+        --tirai: rgba(0, 0, 0, .62);
+        --laci-latar: linear-gradient(180deg, #141A24 0%, #10151E 55%, #121322 100%);
+        --bayang-1: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 24px -14px rgba(0, 0, 0, .7);
+        --bayang-2: 0 2px 8px rgba(0, 0, 0, .55), 0 24px 48px -26px rgba(0, 0, 0, .8);
+        --hero-gradien: linear-gradient(to top, var(--s-bg) 0%, var(--s-bg) 18%, #0A4FA8 62%, #082E7A 100%);
+        --bilah-gradien: linear-gradient(118deg, #06236B 0%, #0A4299 52%, #0E5FC4 100%);
+        --bilah-cincin: #0A4299;
+    }
+}
+:root[data-tema="gelap"] {
+    --s-bg: #0C1018; --s-surface: #161A21; --s-surface-2: #1C212B;
+    --s-border: rgba(255, 255, 255, .09);
+    --s-border-kuat: rgba(255, 255, 255, .18);
+    --s-text: #E9EDF3; --s-text-muted: #9AA5B4; --s-text-dekor: #707C8C;
+    --s-primary: #6FC2F5; --s-primary-kuat: #9BD6F9;
+    --s-primary-ink: #06121F; --s-primary-soft: #14243A; --s-primary-soft-ink: #A6D8F7;
+    --s-ok: #4FBF82;   --s-ok-soft: #15301F;   --s-ok-ink: #8FDCAC;
+    --s-warn: #E0B450; --s-warn-soft: #2E2714; --s-warn-ink: #EBC87A;
+    --s-danger: #F08A8A; --s-danger-soft: #351C1E; --s-danger-ink: #F6AEAE;
+    --s-info: #6FBCE4; --s-info-soft: #152A36; --s-info-ink: #A2D4EF;
+    --lapis-isi: rgba(90, 170, 255, .16);
+    --lapis-tepi: rgba(125, 190, 255, .28);
+    --lapis-pendar: rgba(90, 175, 255, .5);
+    --kaca: rgba(30, 36, 47, .62);
+    --kaca-tepi: rgba(255, 255, 255, .12);
+    --kaca-kilau: inset 0 1px 0 rgba(255, 255, 255, .08);
+    --kaca-nav: rgba(16, 20, 28, .86);
+    --tirai: rgba(0, 0, 0, .62);
+    --laci-latar: linear-gradient(180deg, #141A24 0%, #10151E 55%, #121322 100%);
+    --bayang-1: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 24px -14px rgba(0, 0, 0, .7);
+    --bayang-2: 0 2px 8px rgba(0, 0, 0, .55), 0 24px 48px -26px rgba(0, 0, 0, .8);
+        --hero-gradien: linear-gradient(to top, var(--s-bg) 0%, var(--s-bg) 18%, #0A4FA8 62%, #082E7A 100%);
+        --bilah-gradien: linear-gradient(118deg, #06236B 0%, #0A4299 52%, #0E5FC4 100%);
+        --bilah-cincin: #0A4299;
 }
 
 @layer base {
     html, body {
         @apply antialiased;
         font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
-        background: #F5F7F7;
+        background: var(--s-bg);
+        color: var(--s-text);
         overscroll-behavior-y: contain;
     }
     #santri-app { min-height: 100dvh; }
+
+    /* Lapisan cahaya: bahan yang diburamkan oleh setiap permukaan kaca.
+       Tanpa ini kaca hanya tampak putih kusam. */
+    body::before {
+        content: "";
+        position: fixed; inset: 0; z-index: -1;
+        background:
+            radial-gradient(820px 520px at -12% -8%, rgba(5, 178, 236, .26), transparent 62%),
+            radial-gradient(680px 520px at 112% 14%, rgba(10, 39, 166, .20), transparent 62%),
+            radial-gradient(620px 440px at 50% 108%, rgba(0, 157, 255, .16), transparent 62%);
+    }
+
+    :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+        outline: 3px solid var(--biru-muda);
+        outline-offset: 3px;
+        border-radius: var(--s-r-sm);
+    }
 }
 
+/* ═══ SKALA TIPOGRAFI ═══════════════════════════════════════════════════════
+   Terkecil 10px, dan hanya untuk label. Pembacanya termasuk wali santri. */
+.s-display   { font-size: var(--f-display); line-height: 1.15; font-weight: 800; letter-spacing: -.025em; }
+.s-h1        { font-size: 20px; line-height: 1.25; font-weight: 800; letter-spacing: -.02em; }
+.s-h2        { font-size: var(--f-judul); line-height: 1.35; font-weight: 800; letter-spacing: -.02em; }
+.s-body      { font-size: var(--f-sedang); line-height: 1.55; font-weight: 400; }
+.s-body-kuat { font-size: var(--f-sedang); line-height: 1.55; font-weight: 600; }
+.s-kecil     { font-size: var(--f-kecil); line-height: 1.45; }
+.s-mikro     { font-size: var(--f-label); line-height: 1.2; font-weight: 600; }
+.s-label     { font-size: var(--f-label); line-height: 1.3; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.s-angka     { font-variant-numeric: tabular-nums; }
+
+/* ═══ PERMUKAAN ════════════════════════════════════════════════════════════ */
+.s-kartu {
+    background: var(--kaca);
+    -webkit-backdrop-filter: var(--kaca-buram);
+    backdrop-filter: var(--kaca-buram);
+    border: 1px solid var(--kaca-tepi);
+    border-radius: var(--s-r-lg);
+    box-shadow: var(--bayang-1), var(--kaca-kilau);
+}
+.s-kartu-datar {
+    background: var(--s-surface-2);
+    border: 1px solid var(--s-border);
+    border-radius: var(--s-r-lg);
+}
+/* Peramban tanpa backdrop-filter dapat permukaan pekat, bukan kotak pudar
+   yang teksnya tidak terbaca. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    :root { --kaca: var(--s-surface); --kaca-nav: var(--s-surface); }
+}
+
+.s-tap { min-height: 44px; }
 .safe-b { padding-bottom: env(safe-area-inset-bottom); }
 .safe-t { padding-top: env(safe-area-inset-top); }
+
+/* ═══ IKON ═════════════════════════════════════════════════════════════════
+   Lucide memakai currentColor, jadi ikon mewarisi warna induknya. Tidak ada
+   satu pun `filter: invert` di portal ini. */
+.ikon {
+    display: block;
+    width: var(--ikon); height: var(--ikon);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex: 0 0 auto;
+}
+
+.sembunyi-visual {
+    position: absolute; width: 1px; height: 1px;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+    }
+}
+@media (max-width: 380px) { :root { --gutter: var(--s4); } }
+@media (max-width: 360px) {
+    :root { --gutter: var(--s3); --f-label: 9.5px; --f-display: 20px; --f-judul: 16px; --ikon: 18px; }
+}

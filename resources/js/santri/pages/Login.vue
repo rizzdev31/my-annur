@@ -7,18 +7,18 @@ import { toast } from '../store/toast'
 
 const router = useRouter()
 const mode = ref('login')          // 'login' | 'aktivasi' | 'reset'
-const resetStep = ref('nis')
+const resetStep = ref('nisn')
 const busy = ref(false)
 const showPw = ref(false)
-const f = reactive({ nis: '', password: '', konfirmasi: '', tanggal_lahir: '', kode: '' })
+const f = reactive({ nisn: '', password: '', konfirmasi: '', tanggal_lahir: '', kode: '' })
 const waMask = ref('')
 
 function masuk(res) { auth.setToken(res.data.data.token, res.data.data.santri); router.replace({ name: 'beranda' }) }
 
 async function login() {
-    if (!f.nis.trim() || !f.password) return toast.warning('Isi NIS & password.')
+    if (!f.nisn.trim() || !f.password) return toast.warning('Isi NISN & password.')
     busy.value = true
-    try { masuk(await api.post('/auth/login', { nis: f.nis.trim(), password: f.password })) }
+    try { masuk(await api.post('/auth/login', { nisn: f.nisn.trim(), password: f.password })) }
     catch (e) {
         const c = e.response?.data
         if (c?.code === 'BELUM_AKTIVASI') { mode.value = 'aktivasi'; toast.info('Akun belum aktif. Buat password dulu.') }
@@ -26,19 +26,19 @@ async function login() {
     } finally { busy.value = false }
 }
 async function aktivasi() {
-    if (!f.nis.trim() || !f.tanggal_lahir) return toast.warning('Isi NIS & tanggal lahir.')
+    if (!f.nisn.trim() || !f.tanggal_lahir) return toast.warning('Isi NISN & tanggal lahir.')
     if (f.password.length < 6) return toast.warning('Password minimal 6 karakter.')
     if (f.password !== f.konfirmasi) return toast.warning('Konfirmasi password tidak cocok.')
     busy.value = true
-    try { masuk(await api.post('/auth/aktivasi', { nis: f.nis.trim(), tanggal_lahir: f.tanggal_lahir, password: f.password })); toast.success('Password dibuat.') }
+    try { masuk(await api.post('/auth/aktivasi', { nisn: f.nisn.trim(), tanggal_lahir: f.tanggal_lahir, password: f.password })); toast.success('Password dibuat.') }
     catch (e) { toast.error(e.response?.data?.message || 'Aktivasi gagal.') }
     finally { busy.value = false }
 }
 async function mintaOtp() {
-    if (!f.nis.trim()) return toast.warning('Masukkan NIS.')
+    if (!f.nisn.trim()) return toast.warning('Masukkan NISN.')
     busy.value = true
     try {
-        const res = await api.post('/auth/minta-otp', { nis: f.nis.trim() })
+        const res = await api.post('/auth/minta-otp', { nisn: f.nisn.trim() })
         waMask.value = res.data.data?.wa || ''; resetStep.value = 'kode'
         toast.success(res.data.message || 'OTP dikirim.')
     } catch (e) { toast.error(e.response?.data?.message || 'Gagal mengirim OTP.') }
@@ -49,11 +49,11 @@ async function reset() {
     if (f.password.length < 6) return toast.warning('Password minimal 6 karakter.')
     if (f.password !== f.konfirmasi) return toast.warning('Konfirmasi tidak cocok.')
     busy.value = true
-    try { masuk(await api.post('/auth/reset-password', { nis: f.nis.trim(), kode: f.kode, password: f.password })); toast.success('Password diperbarui.') }
+    try { masuk(await api.post('/auth/reset-password', { nisn: f.nisn.trim(), kode: f.kode, password: f.password })); toast.success('Password diperbarui.') }
     catch (e) { toast.error(e.response?.data?.message || 'Reset gagal.') }
     finally { busy.value = false }
 }
-function ganti(m) { mode.value = m; resetStep.value = 'nis'; f.password = ''; f.konfirmasi = ''; f.kode = '' }
+function ganti(m) { mode.value = m; resetStep.value = 'nisn'; f.password = ''; f.konfirmasi = ''; f.kode = '' }
 
 const field = 'w-full pl-11 pr-4 py-3.5 rounded-2xl bg-gray-50 border border-gray-200 text-sm text-gray-800 placeholder:text-gray-300 focus:bg-white focus:border-[#0C78FF] focus:ring-4 focus:ring-[#0C78FF]/10 outline-none transition'
 </script>
@@ -83,10 +83,10 @@ const field = 'w-full pl-11 pr-4 py-3.5 rounded-2xl bg-gray-50 border border-gra
             <!-- LOGIN -->
             <div v-if="mode === 'login'" class="space-y-4">
                 <div>
-                    <label class="block text-[13px] font-semibold text-gray-700 mb-1.5">NIS Santri</label>
+                    <label class="block text-[13px] font-semibold text-gray-700 mb-1.5">NISN Santri</label>
                     <div class="relative">
                         <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-300"><svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H5a2 2 0 00-2 2v11a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 012-2h0a2 2 0 012 2v1m-4 0h4" /></svg></span>
-                        <input v-model="f.nis" inputmode="numeric" placeholder="Nomor Induk Santri" :class="field" />
+                        <input v-model="f.nisn" inputmode="numeric" placeholder="NISN" :class="field" />
                     </div>
                 </div>
                 <div>
@@ -106,7 +106,7 @@ const field = 'w-full pl-11 pr-4 py-3.5 rounded-2xl bg-gray-50 border border-gra
 
             <!-- AKTIVASI -->
             <div v-else-if="mode === 'aktivasi'" class="space-y-3.5">
-                <div class="relative"><span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-300"><svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H5a2 2 0 00-2 2v11a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5" /></svg></span><input v-model="f.nis" inputmode="numeric" placeholder="NIS Santri" :class="field" /></div>
+                <div class="relative"><span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-300"><svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H5a2 2 0 00-2 2v11a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5" /></svg></span><input v-model="f.nisn" inputmode="numeric" placeholder="NISN Santri" :class="field" /></div>
                 <div><label class="block text-[13px] font-semibold text-gray-700 mb-1.5">Tanggal Lahir Santri</label><input v-model="f.tanggal_lahir" type="date" class="w-full px-4 py-3.5 rounded-2xl bg-gray-50 border border-gray-200 text-sm outline-none focus:bg-white focus:border-[#0C78FF] focus:ring-4 focus:ring-[#0C78FF]/10" /></div>
                 <input v-model="f.password" :type="showPw ? 'text' : 'password'" placeholder="Password baru (min 6)" class="w-full px-4 py-3.5 rounded-2xl bg-gray-50 border border-gray-200 text-sm outline-none focus:bg-white focus:border-[#0C78FF] focus:ring-4 focus:ring-[#0C78FF]/10" />
                 <input v-model="f.konfirmasi" :type="showPw ? 'text' : 'password'" placeholder="Ulangi password" class="w-full px-4 py-3.5 rounded-2xl bg-gray-50 border border-gray-200 text-sm outline-none focus:bg-white focus:border-[#0C78FF] focus:ring-4 focus:ring-[#0C78FF]/10" />
@@ -116,8 +116,8 @@ const field = 'w-full pl-11 pr-4 py-3.5 rounded-2xl bg-gray-50 border border-gra
 
             <!-- RESET -->
             <div v-else class="space-y-3.5">
-                <template v-if="resetStep === 'nis'">
-                    <div class="relative"><span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-300"><svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H5a2 2 0 00-2 2v11a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5" /></svg></span><input v-model="f.nis" inputmode="numeric" placeholder="NIS Santri" :class="field" /></div>
+                <template v-if="resetStep === 'nisn'">
+                    <div class="relative"><span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-300"><svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H5a2 2 0 00-2 2v11a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5" /></svg></span><input v-model="f.nisn" inputmode="numeric" placeholder="NISN Santri" :class="field" /></div>
                     <button @click="mintaOtp" :disabled="busy" class="w-full py-3.5 rounded-2xl bg-[#0C78FF] text-white font-bold shadow-lg shadow-[#0C78FF]/25 disabled:opacity-60">{{ busy ? 'Mengirim…' : 'Kirim OTP ke WhatsApp' }}</button>
                 </template>
                 <template v-else>
@@ -126,7 +126,7 @@ const field = 'w-full pl-11 pr-4 py-3.5 rounded-2xl bg-gray-50 border border-gra
                     <input v-model="f.password" :type="showPw ? 'text' : 'password'" placeholder="Password baru (min 6)" class="w-full px-4 py-3.5 rounded-2xl bg-gray-50 border border-gray-200 text-sm outline-none focus:bg-white focus:border-[#0C78FF] focus:ring-4 focus:ring-[#0C78FF]/10" />
                     <input v-model="f.konfirmasi" :type="showPw ? 'text' : 'password'" placeholder="Ulangi password" class="w-full px-4 py-3.5 rounded-2xl bg-gray-50 border border-gray-200 text-sm outline-none focus:bg-white focus:border-[#0C78FF] focus:ring-4 focus:ring-[#0C78FF]/10" />
                     <button @click="reset" :disabled="busy" class="w-full py-3.5 rounded-2xl bg-[#0C78FF] text-white font-bold shadow-lg shadow-[#0C78FF]/25 disabled:opacity-60">{{ busy ? 'Menyimpan…' : 'Simpan & Masuk' }}</button>
-                    <button @click="resetStep = 'nis'; f.kode = ''" class="w-full text-[12px] text-gray-400 font-semibold">← Ganti NIS / kirim ulang</button>
+                    <button @click="resetStep = 'nisn'; f.kode = ''" class="w-full text-[12px] text-gray-400 font-semibold">← Ganti NISN / kirim ulang</button>
                 </template>
                 <button @click="ganti('login')" class="w-full text-[12px] font-bold text-gray-400">← Kembali ke Masuk</button>
             </div>

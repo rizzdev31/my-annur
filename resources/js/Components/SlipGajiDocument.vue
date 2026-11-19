@@ -42,7 +42,7 @@
                 <h2 class="text-lg font-bold text-[#1b1b1b] mb-2 uppercase">{{ guru.nama }}</h2>
                 <div class="text-sm text-[#434656] space-y-0.5 leading-relaxed">
                     <p v-if="guru.jabatan">{{ guru.jabatan }}</p>
-                    <p class="mt-2 pt-2 border-t border-[#e2e2e2] inline-block text-[#1b1b1b]">NIP: {{ guru.nip || '—' }}</p>
+                    <p class="mt-2 pt-2 border-t border-[#e2e2e2] inline-block text-[#1b1b1b]">NBM: {{ guru.nbm || '—' }}</p>
                 </div>
             </div>
         </div>

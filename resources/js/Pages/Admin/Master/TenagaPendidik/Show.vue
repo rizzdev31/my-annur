@@ -186,7 +186,7 @@
                 <div class="bg-white rounded-2xl border border-gray-200 p-5">
                     <h3 class="text-sm font-semibold text-gray-800 mb-4">Data Pribadi</h3>
                     <div class="grid grid-cols-2 gap-x-8 gap-y-3">
-                        <InfoRow label="NIP" :value="guru.nip" />
+                        <InfoRow label="NBM" :value="guru.nbm" />
                         <InfoRow label="NIK" :value="guru.nik" />
                         <InfoRow label="Jenis Guru" :value="guru.jenis_guru" />
                         <InfoRow label="Jenis Kelamin" :value="guru.jenis_kelamin" />

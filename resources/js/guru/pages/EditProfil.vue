@@ -28,7 +28,7 @@ async function load() {
     try {
         const p = (await api.get('/profile')).data.data ?? {}
         Object.keys(f).forEach(k => { f[k] = p[k] ?? '' })
-        identitas.nip = p.nip || '—'; identitas.nik = p.nik || '—'; identitas.jabatan = p.jabatan_display || p.jabatan || '—'
+        identitas.nbm = p.nbm || '—'; identitas.nik = p.nik || '—'; identitas.jabatan = p.jabatan_display || p.jabatan || '—'
         foto.value = p.foto || null
     } catch (e) { toast.error(e.response?.data?.message || 'Gagal memuat profil.') }
     finally { loading.value = false }
@@ -118,7 +118,7 @@ async function gantiPassword() {
 
             <!-- Identitas (read-only) -->
             <div class="rounded-2xl bg-gray-50 border border-gray-100 px-4 py-3 mb-5 grid grid-cols-2 gap-3">
-                <div><p class="text-[10px] text-gray-400">NIP</p><p class="text-sm font-semibold text-gray-700">{{ identitas.nip }}</p></div>
+                <div><p class="text-[10px] text-gray-400">NBM</p><p class="text-sm font-semibold text-gray-700">{{ identitas.nbm }}</p></div>
                 <div><p class="text-[10px] text-gray-400">Jabatan</p><p class="text-sm font-semibold text-gray-700 truncate">{{ identitas.jabatan }}</p></div>
                 <div class="col-span-2"><p class="text-[10px] text-gray-400">NIK</p><p class="text-sm font-semibold text-gray-700">{{ identitas.nik }}</p></div>
             </div>

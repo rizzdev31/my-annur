@@ -89,7 +89,7 @@ class ControllingScanController extends Controller
 
         $tp   = $request->user()->tenagaPendidik;
         $nama = $request->user()->name ?? 'Guru';
-        $petugas = $tp ? "{$nama} (NIP {$tp->nip})" : $nama;
+        $petugas = $tp ? "{$nama} (NBM {$tp->nbm})" : $nama;
 
         return $this->proses(
             trim($request->nip),

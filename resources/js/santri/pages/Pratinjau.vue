@@ -1,0 +1,146 @@
+<script setup>
+/**
+ * HALAMAN PRATINJAU DESAIN (hanya untuk pengembangan lokal).
+ *
+ * Menampilkan seluruh komponen portal santri dengan data CONTOH — tanpa login,
+ * tanpa API, tanpa database. Gunanya supaya arah visualnya bisa dinilai dan
+ * diperbaiki lebih dulu, sebelum menyentuh sembilan halaman sungguhan.
+ *
+ * Datanya sengaja TIDAK rapi: nama panjang yang terpotong, nilai dua digit dan
+ * tiga digit, keterangan kosong, angka nol. Pratinjau dengan data cantik
+ * menyembunyikan justru masalah yang paling sering muncul di layar nyata.
+ */
+import { ref, onMounted } from 'vue'
+import PageHeader from '../components/PageHeader.vue'
+import StatCard from '../components/StatCard.vue'
+import StatusBadge from '../components/StatusBadge.vue'
+import Baris from '../components/Baris.vue'
+import KeadaanKosong from '../components/KeadaanKosong.vue'
+import KeadaanGalat from '../components/KeadaanGalat.vue'
+import Skeleton from '../components/Skeleton.vue'
+
+const tema = ref('sistem')
+
+function setTema(t) {
+    tema.value = t
+    const el = document.documentElement
+    if (t === 'sistem') el.removeAttribute('data-tema')
+    else el.setAttribute('data-tema', t)
+}
+onMounted(() => setTema('sistem'))
+
+const absen = [
+    { mapel: 'Bahasa Arab', info: '12 Nov 2026 · Ust. Irfandi Amiruddin, Lc., M.Pd.', status: 'hadir' },
+    { mapel: 'Matematika', info: '12 Nov 2026 · Ustadzah Dianita Wahyu Ningsih', status: 'telat' },
+    { mapel: 'Al-Qur\'an Hadits', info: '11 Nov 2026 · Ust. M. Lutfi Syaifuddin Umar', status: 'izin' },
+    { mapel: 'Pendidikan Kewarganegaraan dan Sejarah', info: '11 Nov 2026', status: 'alpha' },
+]
+
+const setoran = [
+    { jenis: 'Setoran baru', info: '12 Nov 2026 · 18 ayat · lancar, perbaiki mad', nilai: 88, lulus: true },
+    { jenis: 'Murojaah', info: '11 Nov 2026 · 40 ayat', nilai: 76, lulus: true },
+    { jenis: 'Setoran baru', info: '10 Nov 2026 · 7 ayat · belum lancar', nilai: 58, lulus: false },
+]
+</script>
+
+<template>
+    <div>
+        <PageHeader judul="Pratinjau Desain"
+            keterangan="Komponen portal santri dengan data contoh — tidak terhubung ke database." />
+
+        <!-- Pemilih tema: mode gelap harus bisa dinilai di sini juga, bukan
+             hanya dengan mengubah setelan HP. -->
+        <div class="s-kartu p-3 mb-5">
+            <p class="s-label mb-2" style="color: var(--s-text-muted)">Tema</p>
+            <div class="flex gap-2">
+                <button v-for="t in ['sistem', 'terang', 'gelap']" :key="t" @click="setTema(t)"
+                    class="s-tap flex-1 rounded-xl s-kecil capitalize transition"
+                    :style="tema === t
+                        ? { background: 'var(--s-primary)', color: 'var(--s-primary-ink)', fontWeight: 700 }
+                        : { background: 'var(--s-surface-2)', color: 'var(--s-text-muted)', border: '1px solid var(--s-border)' }">
+                    {{ t }}
+                </button>
+            </div>
+        </div>
+
+        <!-- ══ Kartu angka ══ -->
+        <p class="s-label mb-2" style="color: var(--s-text-muted)">Kartu Angka</p>
+        <div class="grid grid-cols-3 gap-3 mb-5">
+            <StatCard :nilai="62" satuan="%" label="Hafal" nada="primer" />
+            <StatCard :nilai="4" label="Juz selesai" nada="aksen" />
+            <StatCard :nilai="1250" label="Total ayat" />
+        </div>
+        <div class="grid grid-cols-4 gap-2 mb-6">
+            <StatCard :nilai="18" label="Hadir" nada="ok" />
+            <StatCard :nilai="2" label="Telat" nada="warn" />
+            <StatCard :nilai="1" label="Alpha" nada="danger" />
+            <StatCard :nilai="21" label="Total" />
+        </div>
+
+        <!-- ══ Lencana status ══ -->
+        <p class="s-label mb-2" style="color: var(--s-text-muted)">Lencana Status</p>
+        <div class="s-kartu p-3.5 mb-6 flex flex-wrap gap-2">
+            <StatusBadge v-for="s in ['hadir', 'telat', 'izin', 'sakit', 'alpha', 'lulus', 'belum']" :key="s" :status="s" />
+        </div>
+
+        <!-- ══ Baris riwayat ══ -->
+        <p class="s-label mb-2" style="color: var(--s-text-muted)">Baris Riwayat — Absen</p>
+        <div class="space-y-2.5 mb-6">
+            <Baris v-for="(a, i) in absen" :key="i" :judul="a.mapel" :keterangan="a.info">
+                <template #kanan><StatusBadge :status="a.status" /></template>
+            </Baris>
+        </div>
+
+        <p class="s-label mb-2" style="color: var(--s-text-muted)">Baris Riwayat — Setoran</p>
+        <div class="space-y-2.5 mb-6">
+            <Baris v-for="(r, i) in setoran" :key="i" :judul="r.jenis" :keterangan="r.info">
+                <template #kanan>
+                    <div class="flex items-center gap-2">
+                        <span class="s-angka s-h2"
+                            :style="{ color: r.lulus ? 'var(--s-ok)' : 'var(--s-text-muted)' }">{{ r.nilai }}</span>
+                        <StatusBadge :status="r.lulus ? 'lulus' : 'belum'" />
+                    </div>
+                </template>
+            </Baris>
+        </div>
+
+        <!-- ══ Kartu pencapaian beraksen emas ══ -->
+        <p class="s-label mb-2" style="color: var(--s-text-muted)">Kartu Pencapaian (aksen emas)</p>
+        <div class="rounded-[22px] p-4 mb-6 relative overflow-hidden"
+            :style="{ background: 'var(--s-primary)', color: 'var(--s-primary-ink)' }">
+            <div class="absolute -right-8 -top-8 w-28 h-28 rounded-full"
+                :style="{ background: 'var(--s-accent-dekor)', opacity: .18 }"></div>
+            <p class="s-label" style="opacity: .75">Tasmi' lulus</p>
+            <p class="s-display mt-1">Juz 29</p>
+            <p class="s-kecil mt-1" style="opacity: .85">12 Nov 2026 · penguji Ust. Miqdad Muhammad</p>
+            <button class="s-tap mt-3 w-full rounded-xl s-body-kuat active:scale-95 transition"
+                :style="{ background: 'var(--s-accent-dekor)', color: '#1A1304' }">
+                Lihat Sertifikat
+            </button>
+        </div>
+
+        <!-- ══ Tiga keadaan halaman ══ -->
+        <p class="s-label mb-2" style="color: var(--s-text-muted)">Keadaan Memuat</p>
+        <div class="mb-6"><Skeleton :kartu-angka="3" :baris="3" /></div>
+
+        <p class="s-label mb-2" style="color: var(--s-text-muted)">Keadaan Kosong</p>
+        <div class="mb-6">
+            <KeadaanKosong judul="Belum ada setoran bulan ini"
+                keterangan="Setoran hafalan akan muncul di sini setelah pengampu mencatatnya." />
+        </div>
+
+        <p class="s-label mb-2" style="color: var(--s-text-muted)">Keadaan Galat</p>
+        <div class="mb-6"><KeadaanGalat @ulangi="() => {}" /></div>
+
+        <!-- ══ Skala tipografi ══ -->
+        <p class="s-label mb-2" style="color: var(--s-text-muted)">Skala Tipografi</p>
+        <div class="s-kartu p-4 mb-10 space-y-2">
+            <p class="s-display" style="color: var(--s-text)">Display 28</p>
+            <p class="s-h1" style="color: var(--s-text)">Judul 20</p>
+            <p class="s-h2" style="color: var(--s-text)">Subjudul 16</p>
+            <p class="s-body" style="color: var(--s-text)">Body 15 — ukuran baca utama portal ini.</p>
+            <p class="s-kecil" style="color: var(--s-text-muted)">Kecil 13 — keterangan & tanggal.</p>
+            <p class="s-label" style="color: var(--s-text-muted)">Label 11 — terkecil di sistem</p>
+        </div>
+    </div>
+</template>

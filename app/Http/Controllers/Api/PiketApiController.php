@@ -51,7 +51,7 @@ class PiketApiController extends Controller
             ->map(fn($g) => [
                 'id'           => $g->id,
                 'nama'         => $g->user?->name ?? '—',
-                'nip'          => $g->nip,
+                'nbm'          => $g->nbm,
                 'status_absen' => $statusMap[$g->id] ?? 'belum_absen',
             ])
             ->filter(fn($g) => $g['nama'] !== '—' && ($q === '' || stripos($g['nama'], $q) !== false))

@@ -20,7 +20,7 @@
                     </div>
                     <div>
                         <h2 class="text-xl font-semibold text-gray-900">Setting Jabatan</h2>
-                        <p class="text-sm text-gray-400 mt-0.5">{{ guru.nama }} · {{ guru.nip }}</p>
+                        <p class="text-sm text-gray-400 mt-0.5">{{ guru.nama }} · {{ guru.nbm }}</p>
                     </div>
                 </div>
             </div>

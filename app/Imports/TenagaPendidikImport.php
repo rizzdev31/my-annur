@@ -16,7 +16,7 @@ use Maatwebsite\Excel\Concerns\WithHeadingRow;
 
 /**
  * Import tenaga pendidik (membuat User + TenagaPendidik + jabatan utama).
- * Heading: name, email, username, password, jabatan, nip, jenis_kelamin,
+ * Heading: name, email, username, password, jabatan, nbm, jenis_kelamin,
  * tanggal_masuk, jenis_guru, nik, tempat_lahir, tanggal_lahir,
  * pendidikan_terakhir, jurusan, no_hp, alamat, no_rekening, nama_bank, nama_rekening.
  * password kosong → default = NIP. jabatan diisi NAMA jabatan (dicocokkan).
@@ -33,17 +33,17 @@ class TenagaPendidikImport implements ToCollection, WithHeadingRow
             $baris = $i + 2;
 
             $name  = $this->str($row['name'] ?? null);
-            $nip   = $this->str($row['nip'] ?? null);
-            if ($name === '' && $nip === '') continue; // baris kosong
+            $nbm   = $this->str($row['nbm'] ?? $row['nip'] ?? null); // terima judul lama
+            if ($name === '' && $nbm === '') continue; // baris kosong
 
             $namaJabatan = $this->str($row['jabatan'] ?? null);
-            $password    = $this->str($row['password'] ?? null) ?: $nip; // default = NIP
+            $password    = $this->str($row['password'] ?? null) ?: $nbm; // default = NBM
 
             $data = [
                 'name'          => $name,
                 'email'         => $this->str($row['email'] ?? null),
                 'username'      => $this->str($row['username'] ?? null),
-                'nip'           => $nip,
+                'nbm'           => $nbm,
                 'jenis_kelamin' => strtoupper($this->str($row['jenis_kelamin'] ?? null)),
                 'tanggal_masuk' => $this->tgl($row['tanggal_masuk'] ?? null),
                 'jenis_guru'    => strtolower($this->str($row['jenis_guru'] ?? null)),
@@ -53,7 +53,7 @@ class TenagaPendidikImport implements ToCollection, WithHeadingRow
                 'name'          => 'required|string|max:100',
                 'email'         => 'required|email|unique:users,email',
                 'username'      => 'required|string|max:50|unique:users,username|alpha_dash',
-                'nip'           => 'required|string|max:30|unique:tenaga_pendidik,nip',
+                'nbm'           => 'required|string|max:30|unique:tenaga_pendidik,nbm',
                 'jenis_kelamin' => 'required|in:L,P',
                 'tanggal_masuk' => 'required|date',
                 'jenis_guru'    => 'required|in:mukim,non_mukim',
@@ -86,7 +86,7 @@ class TenagaPendidikImport implements ToCollection, WithHeadingRow
                     $guru = TenagaPendidik::create([
                         'user_id'             => $user->id,
                         'jabatan_id'          => $jabatan->id,
-                        'nip'                 => $data['nip'],
+                        'nbm'                 => $data['nbm'],
                         'nik'                 => $this->str($row['nik'] ?? null) ?: null,
                         'jenis_kelamin'       => $data['jenis_kelamin'],
                         'tanggal_masuk'       => $data['tanggal_masuk'],

@@ -111,7 +111,7 @@ class MonitoringController extends Controller
                 'nama'   => $g->user->name,
                 'foto'   => $g->user->foto ? asset('storage/'.$g->user->foto) : null,
                 'jabatan'=> $g->jabatan?->nama_jabatan ?? '—',
-                'nip'    => $g->nip,
+                'nbm'    => $g->nbm,
 
                 // Absensi harian
                 'absensi' => [
@@ -282,7 +282,7 @@ class MonitoringController extends Controller
             'guru'             => [
                 'id'     => $guru->id,
                 'nama'   => $guru->user->name,
-                'nip'    => $guru->nip,
+                'nbm'    => $guru->nbm,
                 'foto'   => $guru->user->foto ? asset('storage/'.$guru->user->foto) : null,
                 'jabatan'=> $guru->jabatan?->nama_jabatan ?? '—',
                 'jabatan_tambahan' => $guru->jabatanGuru->map(fn($jg) => $jg->jabatan->nama_jabatan)->join(', '),

@@ -11,6 +11,7 @@ use App\Models\SettingTahsinMateri;
 use App\Models\TahsinPenilaian;
 use App\Models\TenagaPendidik;
 use App\Models\TugasTasnif;
+use App\Services\SertifikatQuranService;
 use App\Services\TahsinService;
 use App\Services\TasnifService;
 use App\Services\TimezoneHelper;
@@ -126,7 +127,7 @@ class TahsinApiController extends Controller
                     'materi'         => $request->deskripsi,
                     'keterangan'     => $request->catatan,
                     'absensi_santri' => $request->absensi,
-                    'actor'          => "{$request->user()->name} (NIP {$tp->nip})",
+                    'actor'          => "{$request->user()->name} (NBM {$tp->nbm})",
                 ]);
             } catch (\DomainException $e) {
                 return response()->json(['success' => false, 'message' => $e->getMessage(), 'code' => 'DILUAR_JAM'], 422);
@@ -199,7 +200,7 @@ class TahsinApiController extends Controller
         app(\App\Services\EducationTelatSync::class)->pushSesi(
             $am,
             $jadwal->mataPelajaran?->nama ?? 'Tahsin',
-            "{$request->user()->name} (NIP {$tp->nip})",
+            "{$request->user()->name} (NBM {$tp->nbm})",
         );
 
         // Notifikasi WA wali per santri. Aturan anti-ganda (izin & sakit dari
@@ -628,42 +629,15 @@ class TahsinApiController extends Controller
         $tp = $request->user()->tenagaPendidik;
         if (!$tp) return response()->json(['success' => false, 'message' => 'Tenaga pendidik tidak ditemukan.'], 404);
 
-        $t = TugasTasnif::with(['santri:id,nama_lengkap,nip', 'penguji.user:id,name',
-            'pengampu.user:id,name', 'masukanOleh:id,name'])
-            ->findOrFail($tugasTasnif);
-        if ($t->status !== 'selesai' || !$t->lulus) {
+        $t = SertifikatQuranService::muat('tasnif', $tugasTasnif);
+
+        if (!SertifikatQuranService::siap($t)) {
             return response()->json(['success' => false, 'message' => 'Sertifikat hanya untuk tasnif yang sudah dinilai & LULUS.', 'code' => 'BELUM_LULUS'], 422);
         }
 
-        $nilai = (float) $t->nilai;
-        $predikat = $nilai >= 9.5 ? 'Mumtaz (Istimewa)'
-            : ($nilai >= 9 ? 'Jayyid Jiddan (Sangat Baik)'
-            : ($nilai >= 8 ? 'Jayyid (Baik)' : 'Maqbul'));
-        $tgl = $t->updated_at ?? now();
-
-        return response()->json(['success' => true, 'data' => [
-            'nomor'    => sprintf('%03d/TASNIF-L%d/AN-NUR/%s', $t->id, $t->level, $tgl->format('Y')),
-            'santri'   => ['nama' => $t->santri?->nama_lengkap ?? '—', 'nip' => $t->santri?->nip],
-            'level'       => $t->level,
-            'level_label' => TahsinService::levelLabel($t->level),
-            'nilai'    => $nilai,
-            'predikat' => $predikat,
-            'rubrik'   => [
-                ['label' => 'Pemahaman Materi', 'nilai' => $t->nilai_pemahaman_materi],
-                ['label' => 'Kelancaran',       'nilai' => $t->nilai_kelancaran],
-                ['label' => 'Fashohah',         'nilai' => $t->nilai_fashohah],
-                ['label' => 'Makhorijul Huruf', 'nilai' => $t->nilai_makhorijul_huruf],
-            ],
-            'penguji'  => $t->penguji?->user?->name ?? '—',
-            'pengampu' => $t->pengampu?->user?->name ?? '—',
-            'catatan'  => $t->catatan,
-            'masukan'      => $t->masukan_pimpinan,
-            'masukan_oleh' => $t->masukanOleh?->name,
-            'ambang'       => TasnifService::NILAI_LULUS,
-            'tanggal'  => $tgl->locale('id')->isoFormat('D MMMM YYYY'),
-            'lembaga'  => 'Pondok Pesantren An Nur Sidoarjo',
-            'program'  => 'Tahsinul Qur\'an',
-            'alamat'   => 'Jalan KH Ahmad Dahlan, Penatarsewu, Tanggulangin, Sidoarjo, Jawa Timur',
-        ]]);
+        return response()->json([
+            'success' => true,
+            'data'    => SertifikatQuranService::payload($t, 'tasnif'),
+        ]);
     }
 }

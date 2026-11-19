@@ -78,7 +78,15 @@
                         <td class="px-3 py-2.5">
                             <span :class="['px-2 py-0.5 rounded-full text-xs font-semibold', badge(i.status)]">{{ label(i.status) }}</span>
                         </td>
-                        <td class="px-5 py-2.5 text-gray-500 text-xs">{{ i.petugas || (i.diajukan ? 'diajukan ' + i.diajukan : '—') }}</td>
+                        <td class="px-5 py-2.5 text-gray-500 text-xs">
+                            <span v-if="i.oleh_wali"
+                                  class="inline-block px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 font-semibold">dari wali</span>
+                            <span v-else-if="i.diajukan">diajukan {{ i.diajukan }}</span>
+                            <span v-else>—</span>
+                            <template v-if="i.petugas"> · {{ i.petugas }}</template>
+                            <a v-if="i.lampiran" :href="i.lampiran" target="_blank" rel="noopener"
+                               class="ml-1 text-sky-600 underline">lampiran</a>
+                        </td>
                     </tr>
                 </tbody>
             </table>

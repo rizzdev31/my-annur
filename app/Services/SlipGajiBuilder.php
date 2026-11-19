@@ -228,7 +228,7 @@ class SlipGajiBuilder
             'logo'     => $instansi['logo'],
             'guru'     => [
                 'nama'    => $guru?->user?->name ?? '—',
-                'nip'     => $guru?->nip,
+                'nbm'     => $guru?->nbm,
                 'foto'    => $guru?->user?->foto ? asset('storage/'.$guru->user->foto) : null,
                 'jabatan' => $guru?->jabatan?->nama_jabatan ?? '—',
             ],

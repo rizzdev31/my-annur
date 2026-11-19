@@ -165,7 +165,7 @@ const outColor = (s) => ({ sent: 'text-emerald-600 bg-emerald-50', pending: 'tex
                 <div class="w-full max-w-md bg-white rounded-t-3xl p-5 pb-8 safe-b">
                     <div class="w-10 h-1 bg-gray-200 rounded-full mx-auto mb-4"></div>
                     <h3 class="text-base font-extrabold text-gray-900 mb-3">Pilih {{ pickTarget === 'korban' ? 'Korban' : 'Santri' }}</h3>
-                    <input v-model="q" @input="cari" type="text" placeholder="Cari nama / NIP…" class="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm outline-none mb-2" />
+                    <input v-model="q" @input="cari" type="text" placeholder="Cari nama / NISN…" class="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm outline-none mb-2" />
                     <ul v-if="results.length" class="border border-gray-100 rounded-xl max-h-64 overflow-y-auto divide-y divide-gray-50">
                         <li v-for="s in results" :key="s.id" @click="pilih(s)" class="px-3 py-2.5 text-sm text-gray-700 active:bg-gray-50">{{ s.nama }} <span class="text-[11px] text-gray-400">· {{ s.nip }}</span></li>
                     </ul>

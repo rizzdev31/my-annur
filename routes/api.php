@@ -227,6 +227,26 @@ Route::prefix('v1')->group(function () {
                 Route::post('/controlling/scan', [ControllingScanController::class, 'scanGuru']);
             });
 
+            // Prestasi Santri — guru mencatat penghargaan dari lokasi lomba,
+            // selagi fotonya masih ada di galeri HP. Lewat PrestasiService
+            // yang sama dengan layar admin: foto tetap dikompres, wali tetap
+            // diberi tahu, prestasi tim tetap satu baris.
+            Route::prefix('prestasi')->group(function () {
+                Route::get('/',       [\App\Http\Controllers\Api\PrestasiApiController::class, 'index']);
+                Route::get('/opsi',   [\App\Http\Controllers\Api\PrestasiApiController::class, 'opsi']);
+                Route::post('/',      [\App\Http\Controllers\Api\PrestasiApiController::class, 'store']);
+                Route::delete('/{prestasi}', [\App\Http\Controllers\Api\PrestasiApiController::class, 'destroy']);
+            });
+
+            // Agenda Santri — guru yang DITUGASKAN memindai kehadiran wali
+            // dari HP (gerbang penjengukan, pintu aula wisuda). Siapa boleh
+            // memindai diputuskan AgendaSantriService::bolehMemindai(),
+            // bukan oleh keberadaan rute ini.
+            Route::prefix('agenda')->group(function () {
+                Route::get('/', [\App\Http\Controllers\Api\AgendaApiController::class, 'index']);
+                Route::post('/{agenda}/pindai', [\App\Http\Controllers\Api\AgendaApiController::class, 'pindai']);
+            });
+
             // Smart Health — petugas Bagian Kesehatan (lapor/validasi/pengecekan).
             Route::prefix('health')->group(function () {
                 Route::get('/status',            [\App\Http\Controllers\Api\SmartHealthApiController::class, 'status']);
@@ -357,9 +377,32 @@ Route::prefix('santri')->group(function () {
         Route::get('tahfidz',     [\App\Http\Controllers\Api\Santri\MonitorController::class, 'tahfidz']);
         Route::get('tahsin',      [\App\Http\Controllers\Api\Santri\MonitorController::class, 'tahsin']);
         Route::get('controlling', [\App\Http\Controllers\Api\Santri\MonitorController::class, 'controlling']);
-        Route::get('izin',        [\App\Http\Controllers\Api\Santri\MonitorController::class, 'izin']);
+        // Perizinan: satu-satunya pintu TULIS di PWA santri. Wali
+        // mengajukan dan membatalkan; keputusan tetap milik Petugas Perizinan.
+        Route::get('izin',               [\App\Http\Controllers\Api\Santri\PerizinanController::class, 'index']);
+        Route::post('izin',              [\App\Http\Controllers\Api\Santri\PerizinanController::class, 'store']);
+        Route::post('izin/{izin}/batal', [\App\Http\Controllers\Api\Santri\PerizinanController::class, 'batal']);
+
+        Route::get('notifikasi',         [\App\Http\Controllers\Api\Santri\NotifikasiController::class, 'index']);
+        Route::get('notifikasi/jumlah',  [\App\Http\Controllers\Api\Santri\NotifikasiController::class, 'jumlah']);
+        Route::post('notifikasi/baca-semua',        [\App\Http\Controllers\Api\Santri\NotifikasiController::class, 'bacaSemua']);
+        Route::post('notifikasi/{notifikasi}/baca', [\App\Http\Controllers\Api\Santri\NotifikasiController::class, 'baca']);
         Route::get('kesehatan',   [\App\Http\Controllers\Api\Santri\MonitorController::class, 'kesehatan']);
+        // Agenda Santri — undangan kehadiran wali. Read-only: kehadiran
+        // dicatat petugas yang memindai, bukan wali yang menekan tombol.
+        Route::get('agenda', [\App\Http\Controllers\Api\Santri\AgendaController::class, 'index']);
+        // Prestasi — penghargaan yang benar-benar diraih, berikut foto
+        // dokumentasi dan anggota timnya bila lomba beregu.
+        Route::get('prestasi', [\App\Http\Controllers\Api\Santri\PrestasiController::class, 'index']);
         Route::get('pengumuman',  [\App\Http\Controllers\Api\Santri\MonitorController::class, 'pengumuman']);
+        Route::post('pengumuman/{id}/baca', [\App\Http\Controllers\Api\Santri\MonitorController::class, 'bacaPengumuman']);
+
+        // Berita pesantren — controller yang SAMA PERSIS dengan PWA guru.
+        // Keduanya hanya membaca cache `berita_pesantren` yang diisi perintah
+        // terjadwal `berita:sync`, jadi isinya tidak mungkin berbeda dan tidak
+        // ada penarikan kedua ke CMS. Menyalin controllernya justru akan
+        // membuat dua sumber yang bisa menyimpang.
+        Route::get('berita', [\App\Http\Controllers\Api\BeritaApiController::class, 'index']);
         Route::get('tahfidz/tasmi/{id}/sertifikat', [\App\Http\Controllers\Api\Santri\MonitorController::class, 'tasmiSertifikat']);
         Route::get('tahsin/tasnif/{id}/sertifikat', [\App\Http\Controllers\Api\Santri\MonitorController::class, 'tasnifSertifikat']);
     });
