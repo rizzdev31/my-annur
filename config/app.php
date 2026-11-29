@@ -17,6 +17,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Penanda Build
+    |--------------------------------------------------------------------------
+    |
+    | Sha commit yang dipakai membangun image, disuntikkan sebagai build arg
+    | oleh deploy.sh (.git tidak ikut ke dalam image). Kosong di pengembangan
+    | lokal — App\Support\VersiBuild membacanya langsung dari .git di sana.
+    |
+    */
+
+    'build' => env('APP_BUILD'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Environment
     |--------------------------------------------------------------------------
     |

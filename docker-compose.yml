@@ -2,7 +2,13 @@ name: annur-smart
 
 services:
   app:
-    build: .
+    build:
+      context: .
+      args:
+        # Diisi deploy.sh dari `git rev-parse --short HEAD`. Kosong bila
+        # `docker compose build` dijalankan manual — VersiBuild lalu jatuh ke
+        # sidik jari manifest aset, masih cukup untuk membedakan antar build.
+        APP_BUILD: ${APP_BUILD:-}
     image: annur-smart:latest
     container_name: smart_app          # dipakai Caddy & RA untuk menjangkau via jaringan 'edge'
     restart: unless-stopped

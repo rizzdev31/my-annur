@@ -124,6 +124,12 @@ echo "==> [2/7] build image (tarik ulang image dasar)"
 # dan tidak ada yang tahu. 22 Okt 2026 kita kebetulan tertambal hanya karena
 # `docker image prune` menghapus image dasarnya tiap deploy; itu kebetulan,
 # bukan jaminan.
+# Sha commit disuntikkan sebagai build arg → tampil sebagai penanda versi di
+# sidebar admin. Diambil SETELAH git pull, jadi yang tercatat adalah commit
+# yang benar-benar dibangun.
+export APP_BUILD="$(git rev-parse --short=7 HEAD 2>/dev/null || echo '')"
+echo "    penanda build: ${APP_BUILD:-(tidak diketahui)}"
+
 docker compose build --pull
 
 echo "==> [3/7] periksa versi PHP di image baru"

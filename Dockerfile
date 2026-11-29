@@ -62,6 +62,13 @@ RUN chmod +x /usr/local/bin/entrypoint.sh \
                storage/logs storage/app/public bootstrap/cache \
     && chown -R www-data:www-data storage bootstrap/cache
 
+# Penanda build. Sengaja diletakkan PALING AKHIR: setiap nilai baru
+# membatalkan cache lapisan di bawahnya, jadi kalau ARG ini ada di atas, tiap
+# deploy akan membangun ulang seluruh image dari nol. .git tidak ikut ke dalam
+# image (lihat .dockerignore), karena itu sha-nya harus disuntikkan dari luar.
+ARG APP_BUILD=""
+ENV APP_BUILD=${APP_BUILD}
+
 EXPOSE 80
 ENTRYPOINT ["entrypoint.sh"]
 CMD ["supervisord", "-c", "/etc/supervisord.conf"]

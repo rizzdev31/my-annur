@@ -63,6 +63,11 @@ class HandleInertiaRequests extends Middleware
                 },
             ],
 
+            // Penanda build yang sedang dijalankan peramban. Dipakai di sidebar
+            // admin supaya laporan "di live belum berubah" bisa dijawab dari
+            // layar pelapor sendiri, bukan dengan menebak-nebak dari server.
+            'build' => fn () => \App\Support\VersiBuild::info(),
+
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error'   => fn () => $request->session()->get('error'),

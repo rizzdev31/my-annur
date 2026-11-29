@@ -352,6 +352,30 @@
                 </div>
             </div>
 
+            <!-- ══ Penanda versi build ══
+                 Menjawab "kok di live belum berubah?" dari layar pelapor
+                 sendiri: sha di sini adalah build yang sedang DIJALANKAN tab
+                 ini, bukan yang terpasang di server. Navigasi Inertia tidak
+                 mengunduh ulang app.js, jadi tab yang dibiarkan terbuka sejak
+                 sebelum deploy akan memperlihatkan sha lama — klik untuk
+                 memuat ulang dan mengambil build terbaru. -->
+            <div class="p-2 border-t border-gray-100 shrink-0">
+                <button @click="muatUlangBuild" :title="buildJudul"
+                    :aria-label="`Build ${build.versi} — klik untuk memuat ulang`"
+                    class="w-full flex items-center gap-2 px-2 h-10 rounded-lg text-[11px] text-gray-400
+                           hover:text-gray-700 hover:bg-gray-50 transition-colors"
+                    :class="sidebarOpen ? '' : 'justify-center px-0'">
+                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M4 4v5h5M20 20v-5h-5M20 9A8 8 0 006.3 5.7L4 9m16 6l-2.3 3.3A8 8 0 014 15" />
+                    </svg>
+                    <template v-if="sidebarOpen">
+                        <span class="font-mono tracking-tight">build {{ build.versi }}</span>
+                        <span v-if="build.waktu" class="ml-auto truncate tabular-nums">{{ build.waktu }}</span>
+                    </template>
+                </button>
+            </div>
+
             <!-- Toggle collapse desktop -->
             <div class="hidden lg:block p-2 border-t border-gray-100 shrink-0">
                 <button @click="sidebarOpen = !sidebarOpen"
@@ -606,6 +630,27 @@ function boleh(...kodes) {
     return kodes.some(k => modulSaya.value.includes(k))
 }
 const roleLabel = computed(() => isSuper.value ? 'Super Admin' : 'Admin')
+
+// ── Penanda versi build ───────────────────────────────────────────────────────
+// Dibaca dari prop bersama, jadi nilainya ikut terkunci bersama bundel JS yang
+// sedang berjalan di tab ini. Itulah gunanya: kalau sha di sidebar berbeda
+// dengan yang terpasang di server, tab ini memang sedang menjalankan kode lama.
+const build = computed(() => page.props.build ?? { versi: 'dev', waktu: null, sumber: '-' })
+
+const buildJudul = computed(() => {
+    const b = build.value
+    const sumber = { commit: 'commit', aset: 'sidik jari aset' }[b.sumber] ?? b.sumber
+    return `Build ${b.versi} (${sumber})`
+        + (b.waktu ? `\nAset dibangun ${b.waktu}` : '')
+        + '\n\nKlik untuk memuat ulang halaman dan mengambil build terbaru.'
+})
+
+function muatUlangBuild() {
+    // Muat ulang biasa sudah cukup: HTML disajikan dengan Cache-Control
+    // no-cache, sedangkan nama berkas aset ber-hash — jadi dokumen baru selalu
+    // menunjuk bundel baru. Tidak perlu memaksa pengosongan singgahan.
+    window.location.reload()
+}
 
 // ── Notifikasi (dropdown lonceng) ──────────────────────────────────────────────
 const notifOpen = ref(false)
