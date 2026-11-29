@@ -766,6 +766,8 @@ Route::prefix('admin')
             Route::delete('ujian/ruangan/{ujianRuangan}', [UjianController::class, 'destroyRuangan'])->name('ujian.ruangan.destroy');
             Route::get('ujian/ruangan/{ujianRuangan}/denah', [UjianController::class, 'denah'])->name('ujian.ruangan.denah');
             Route::post('ujian/{ujian}/sebar-peserta',  [UjianController::class, 'sebarPeserta'])->name('ujian.sebar-peserta');
+            Route::get('ujian/{ujian}/calon-peserta',   [UjianController::class, 'calonPeserta'])->name('ujian.calon-peserta');
+            Route::post('ujian/ruangan/{ujianRuangan}/tempatkan', [UjianController::class, 'tempatkanRuang'])->name('ujian.ruangan.tempatkan');
             Route::post('ujian/peserta/{ujianPeserta}/pindah', [UjianController::class, 'pindahPeserta'])->name('ujian.peserta.pindah');
 
             // Penjaga pendamping — satu ruang boleh dijaga lebih dari satu guru.

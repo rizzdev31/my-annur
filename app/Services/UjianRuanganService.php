@@ -107,6 +107,11 @@ class UjianRuanganService
      *
      * @param array $kelasIds kelas yang ikut ujian
      * @param string $pola    'selang_kelas' (bergiliran antar kelas) | 'acak' | 'urut_nama'
+     * @param int[]|null $santriIds bila diisi, HANYA santri ini yang disebar —
+     *        sisanya tidak ditempatkan di mana pun. Dipakai saat panitia
+     *        mencentang nama satu per satu (mis. santri yang ujiannya
+     *        disusulkan, atau yang sedang sakit, dikeluarkan dari sebaran).
+     *        Null berarti seluruh anggota kelas terpilih.
      *
      * Penyebaran selalu MENULIS ULANG seluruh penempatan paket ini. Menambal
      * sebagian terdengar lebih sopan, tetapi menghasilkan denah yang separuh
@@ -115,8 +120,12 @@ class UjianRuanganService
      *
      * @return array{ditempatkan:int, ruangan:int, tak_tertampung:int, per_ruangan:array}
      */
-    public function sebarPeserta(Ujian $ujian, array $kelasIds, string $pola = 'selang_kelas'): array
-    {
+    public function sebarPeserta(
+        Ujian $ujian,
+        array $kelasIds,
+        string $pola = 'selang_kelas',
+        ?array $santriIds = null,
+    ): array {
         $ruangan = $ujian->ruangan()->get();
         if ($ruangan->isEmpty()) {
             throw new \DomainException('Belum ada ruang pada paket ujian ini. Buat ruangnya dulu.');
@@ -127,9 +136,11 @@ class UjianRuanganService
             throw new \DomainException('Pilih minimal satu kelas yang mengikuti ujian.');
         }
 
-        $urutan = $this->susunUrutan($kelasIds, $pola);
+        $urutan = $this->susunUrutan($kelasIds, $pola, $santriIds);
         if (!$urutan) {
-            throw new \DomainException('Tidak ada santri aktif pada kelas yang dipilih.');
+            throw new \DomainException($santriIds === null
+                ? 'Tidak ada santri aktif pada kelas yang dipilih.'
+                : 'Tidak ada satu pun nama tercentang yang masih aktif di kelas terpilih.');
         }
 
         $dayaTampung = (int) $ruangan->sum('kapasitas');
@@ -214,9 +225,14 @@ class UjianRuanganService
      * berdampingan hampir selalu beda kelas. Kelompok diurutkan dari yang
      * TERBANYAK supaya kelas besar habis merata, bukan menumpuk di ekor.
      */
-    private function susunUrutan(array $kelasIds, string $pola): array
+    private function susunUrutan(array $kelasIds, string $pola, ?array $santriIds = null): array
     {
         $perKelas = [];
+
+        // Saringan nama dibuat sekali di luar perulangan. Dipakai sebagai
+        // kunci array, bukan in_array(), supaya mencentang 500 nama tidak
+        // berubah menjadi pencarian kuadratik.
+        $pilih = $santriIds === null ? null : array_flip(array_map('intval', $santriIds));
 
         foreach ($kelasIds as $kelasId) {
             // anggotaKelas(): hanya keanggotaan yang masih berjalan. Tanpa itu
@@ -225,8 +241,13 @@ class UjianRuanganService
                 ->anggotaKelas((int) $kelasId)
                 ->orderBy('nama_lengkap')
                 ->get(['santri.id', 'santri.nama_lengkap'])
+                // Centang nama disaring DI SINI, bukan di pemanggil: dengan
+                // begitu nama yang tercentang tapi sudah tidak aktif atau
+                // sudah pindah kelas tetap gugur — pencentangnya tidak bisa
+                // menyelundupkan santri ke dalam sebaran.
+                ->filter(fn ($s) => $pilih === null || isset($pilih[(int) $s->id]))
                 ->map(fn ($s) => ['id' => $s->id, 'kelas_id' => (int) $kelasId])
-                ->all();
+                ->values()->all();
 
             if ($daftar) $perKelas[] = $daftar;
         }
@@ -258,6 +279,140 @@ class UjianRuanganService
         }
 
         return $out;
+    }
+
+    /**
+     * Daftar santri kelas terpilih untuk layar centang-nama.
+     *
+     * Dikembalikan apa adanya — yang sudah punya kursi pun ikut, ditandai
+     * `ruang`-nya. Menyembunyikan yang sudah ditempatkan terasa rapi, tapi
+     * membuat panitia tidak bisa melihat bahwa seseorang sudah masuk ruang
+     * lain, lalu mencentangnya lagi tanpa sadar ia dipindahkan.
+     *
+     * @param int[] $kelasIds
+     * @return array<int,array{id:int,nama:string,nisn:?string,kelas:string,kelas_id:int,ruang:?string}>
+     */
+    public function daftarSantri(Ujian $ujian, array $kelasIds): array
+    {
+        $kelasIds = array_values(array_filter(array_map('intval', $kelasIds)));
+        if (!$kelasIds) return [];
+
+        $sudah = UjianPeserta::where('ujian_id', $ujian->id)
+            ->with('ruangan:id,nama')->get()
+            ->mapWithKeys(fn ($p) => [(int) $p->santri_id => $p->ruangan?->nama]);
+
+        $out = [];
+        foreach (Kelas::whereIn('id', $kelasIds)->orderByRaw('CAST(tingkat AS UNSIGNED)')
+                     ->orderBy('nama')->get(['id', 'nama']) as $k) {
+            foreach (Santri::where('is_aktif', true)->anggotaKelas($k->id)
+                         ->orderBy('nama_lengkap')->get(['santri.id', 'santri.nama_lengkap', 'santri.nip']) as $s) {
+                $out[] = [
+                    'id'       => (int) $s->id,
+                    'nama'     => $s->nama_lengkap,
+                    'nisn'     => $s->nip,
+                    'kelas'    => $k->nama,
+                    'kelas_id' => (int) $k->id,
+                    'ruang'    => $sudah[(int) $s->id] ?? null,
+                ];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Tempatkan santri yang dicentang ke SATU ruang tertentu.
+     *
+     * Berbeda dari sebarPeserta: tidak menulis ulang paket, hanya menambah
+     * ke ruang ini. Santri yang sudah duduk di ruang lain dicabut dulu dari
+     * sana — satu santri satu kursi, selalu; kalau tidak, ia akan muncul di
+     * dua daftar hadir dan dihitung dua kali.
+     *
+     * Nomor kursi ruang tujuan disusun ulang rapat dari 1 supaya tidak
+     * berlubang setelah pencabutan.
+     *
+     * @param int[] $santriIds
+     * @return array{ditambah:int,dipindah:int,terisi:int,ditolak:int}
+     */
+    public function tempatkanKeRuang(UjianRuangan $ruangan, array $santriIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $santriIds))));
+        if (!$ids) {
+            throw new \DomainException('Belum ada nama yang dicentang.');
+        }
+
+        // Hanya santri aktif. Nama yang dicentang lalu dinonaktifkan di tab
+        // lain tidak boleh ikut mendapat kursi.
+        $sah = Santri::where('is_aktif', true)->whereIn('id', $ids)->pluck('id')->all();
+        if (!$sah) {
+            throw new \DomainException('Tidak ada santri aktif di antara nama yang dicentang.');
+        }
+
+        return DB::transaction(function () use ($ruangan, $sah) {
+            $lama = UjianPeserta::where('ujian_id', $ruangan->ujian_id)
+                ->whereIn('santri_id', $sah)->get();
+
+            $dipindah = $lama->where('ujian_ruangan_id', '!=', $ruangan->id)->count();
+            $sudahDiSini = $lama->where('ujian_ruangan_id', $ruangan->id)->count();
+
+            // Ruang yang ditinggalkan dicatat SEBELUM pencabutan, supaya
+            // nomor kursinya ikut dirapatkan. Tanpa ini denah ruang asal
+            // berlubang — terukur tersisa "4,5" setelah tiga orang pindah.
+            $asal = $lama->pluck('ujian_ruangan_id')->unique()
+                ->reject(fn ($id) => (int) $id === (int) $ruangan->id)->values();
+
+            UjianPeserta::where('ujian_id', $ruangan->ujian_id)
+                ->whereIn('santri_id', $sah)->delete();
+
+            $terpakai = UjianPeserta::where('ujian_ruangan_id', $ruangan->id)->count();
+            $muat     = max(0, (int) $ruangan->kapasitas - $terpakai);
+            $diterima = array_slice($sah, 0, $muat);
+
+            // Kelas aktif dicatat agar denah & laporan tetap bisa menyebut
+            // asal kelasnya walau santri kelak pindah kelas.
+            $kelas = DB::table('kelas_santri')->whereIn('santri_id', $diterima)
+                ->where('is_aktif', true)->pluck('kelas_id', 'santri_id');
+
+            $now = now();
+            $baris = [];
+            foreach ($diterima as $id) {
+                $baris[] = [
+                    'ujian_id'         => $ruangan->ujian_id,
+                    'ujian_ruangan_id' => $ruangan->id,
+                    'santri_id'        => $id,
+                    'kelas_id'         => $kelas[$id] ?? null,
+                    'nomor_kursi'      => 0,
+                    'created_at'       => $now,
+                    'updated_at'       => $now,
+                ];
+            }
+            if ($baris) DB::table('ujian_peserta')->insert($baris);
+
+            $this->rapikanKursi($ruangan);
+            foreach (UjianRuangan::whereIn('id', $asal)->get() as $r) {
+                $this->rapikanKursi($r);
+            }
+
+            return [
+                'ditambah' => count($diterima) - $sudahDiSini,
+                'dipindah' => $dipindah,
+                'terisi'   => UjianPeserta::where('ujian_ruangan_id', $ruangan->id)->count(),
+                'ditolak'  => count($sah) - count($diterima),
+            ];
+        });
+    }
+
+    /** Susun ulang nomor kursi satu ruang, rapat dari 1, urut nama. */
+    private function rapikanKursi(UjianRuangan $ruangan): void
+    {
+        $daftar = UjianPeserta::where('ujian_ruangan_id', $ruangan->id)
+            ->join('santri', 'santri.id', '=', 'ujian_peserta.santri_id')
+            ->orderBy('santri.nama_lengkap')
+            ->pluck('ujian_peserta.id');
+
+        foreach ($daftar as $i => $id) {
+            UjianPeserta::where('id', $id)->update(['nomor_kursi' => $i + 1]);
+        }
     }
 
     /** Pindahkan satu santri ke ruang lain (koreksi manual setelah diacak). */

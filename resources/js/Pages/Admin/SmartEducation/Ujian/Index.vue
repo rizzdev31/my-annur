@@ -499,12 +499,12 @@
         <Transition name="modal">
             <div v-if="showSebar" class="fixed inset-0 z-50 flex items-center justify-center p-4">
                 <div class="absolute inset-0 bg-black/40" @click="showSebar = false"></div>
-                <div class="relative bg-white w-full max-w-lg rounded-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+                <div class="relative bg-white w-full max-w-2xl rounded-2xl p-6 space-y-4 max-h-[92vh] overflow-y-auto">
                     <div>
                         <h2 class="font-bold text-gray-800">Sebar Peserta — {{ ujianAktif?.nama }}</h2>
                         <p class="text-xs text-gray-500 mt-0.5">
-                            Santri kelas terpilih dibagi ke {{ ujianAktif?.ruangan.ruangan }} ruang
-                            ({{ ujianAktif?.ruangan.daya_tampung }} kursi).
+                            {{ ujianAktif?.ruangan.ruangan }} ruang · {{ ujianAktif?.ruangan.daya_tampung }} kursi.
+                            Pilih kelasnya dulu, lalu centang nama bila tidak semuanya ikut.
                         </p>
                     </div>
 
@@ -520,13 +520,92 @@
                                 {{ k.nama }} <span class="opacity-60">· {{ k.santri }}</span>
                             </button>
                         </div>
-                        <p class="text-[11px] mt-1.5" :class="muatCukup ? 'text-gray-500' : 'text-amber-700 font-semibold'">
-                            {{ totalDipilih }} santri dipilih · daya tampung {{ ujianAktif?.ruangan.daya_tampung }}
-                            <span v-if="!muatCukup"> — kurang {{ totalDipilih - (ujianAktif?.ruangan.daya_tampung ?? 0) }} kursi</span>
-                        </p>
                     </div>
 
-                    <div>
+                    <!-- ══ Centang nama ══
+                         Daftar lengkap kelas terpilih. Semua tercentang saat
+                         dimuat, karena itu keadaan yang paling sering benar —
+                         panitia tinggal mengeluarkan yang perlu dikeluarkan. -->
+                    <div v-if="fSebar.kelas.length">
+                        <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+                            <p class="text-sm font-medium text-gray-700">
+                                Nama peserta
+                                <span class="text-xs font-normal text-gray-400">
+                                    {{ terpilihJml }} dari {{ calonPeserta.length }} tercentang
+                                </span>
+                            </p>
+                            <div class="flex gap-2 text-[11px] font-semibold">
+                                <button @click="centangSemua(true)" class="text-indigo-600 hover:underline">Centang semua</button>
+                                <span class="text-gray-300">·</span>
+                                <button @click="centangSemua(false)" class="text-gray-500 hover:underline">Kosongkan</button>
+                            </div>
+                        </div>
+
+                        <input v-model="cariSantri" type="search" placeholder="Cari nama atau NISN…" :class="inp" />
+
+                        <p v-if="memuatPeserta" class="text-xs text-gray-400 py-6 text-center">Memuat nama…</p>
+                        <p v-else-if="!calonPeserta.length" class="text-xs text-gray-400 py-6 text-center">
+                            Tidak ada santri aktif di kelas yang dipilih.
+                        </p>
+
+                        <div v-else class="mt-2 max-h-64 overflow-y-auto rounded-xl border border-gray-200 divide-y divide-gray-50">
+                            <template v-for="grup in calonTersaring" :key="grup.kelas">
+                                <div class="flex items-center justify-between gap-2 px-3 py-1.5 bg-gray-50 sticky top-0">
+                                    <span class="text-[11px] font-bold text-gray-500 uppercase tracking-wide">
+                                        {{ grup.kelas }} <span class="font-normal normal-case">· {{ grup.santri.length }}</span>
+                                    </span>
+                                    <button @click="centangKelas(grup)" class="text-[11px] font-semibold text-indigo-600 hover:underline">
+                                        {{ grup.semua ? 'Kosongkan kelas ini' : 'Centang kelas ini' }}
+                                    </button>
+                                </div>
+                                <label v-for="s in grup.santri" :key="s.id"
+                                    class="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-indigo-50/40">
+                                    <input type="checkbox" :value="s.id" v-model="fSebar.santri"
+                                        class="w-4 h-4 rounded text-indigo-600 shrink-0" />
+                                    <span class="min-w-0 flex-1">
+                                        <span class="block text-sm text-gray-800 truncate">{{ s.nama }}</span>
+                                        <span class="block text-[11px] text-gray-400">{{ s.nisn || 'NISN —' }}</span>
+                                    </span>
+                                    <span v-if="s.ruang" class="shrink-0 text-[11px] text-gray-400">{{ s.ruang }}</span>
+                                </label>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- ══ Tujuan penempatan ══ -->
+                    <div v-if="fSebar.kelas.length">
+                        <p class="text-sm font-medium text-gray-700 mb-1.5">Tempatkan ke mana</p>
+                        <label class="flex items-start gap-2.5 px-3 py-2 rounded-lg border cursor-pointer mb-1.5"
+                            :class="fSebar.tujuan === 'semua' ? 'border-indigo-300 bg-indigo-50' : 'border-gray-200'">
+                            <input type="radio" value="semua" v-model="fSebar.tujuan" class="mt-0.5 w-4 h-4 text-indigo-600" />
+                            <span>
+                                <span class="block text-sm font-medium text-gray-800">Bagi rata ke semua ruang</span>
+                                <span class="block text-[11px] text-gray-500 leading-snug">
+                                    Menulis ulang seluruh penempatan paket ini, termasuk nomor kursi.
+                                </span>
+                            </span>
+                        </label>
+                        <label class="flex items-start gap-2.5 px-3 py-2 rounded-lg border cursor-pointer"
+                            :class="fSebar.tujuan === 'satu' ? 'border-indigo-300 bg-indigo-50' : 'border-gray-200'">
+                            <input type="radio" value="satu" v-model="fSebar.tujuan" class="mt-0.5 w-4 h-4 text-indigo-600" />
+                            <span class="min-w-0 flex-1">
+                                <span class="block text-sm font-medium text-gray-800">Masukkan ke satu ruang tertentu</span>
+                                <span class="block text-[11px] text-gray-500 leading-snug mb-1.5">
+                                    Hanya menambah ke ruang itu — penempatan ruang lain tidak diacak ulang.
+                                    Nama yang sudah duduk di ruang lain akan dipindahkan ke sini.
+                                </span>
+                                <select v-model.number="fSebar.ruangan" :disabled="fSebar.tujuan !== 'satu'"
+                                    :class="[inp, 'disabled:bg-gray-50 disabled:text-gray-400']">
+                                    <option :value="null">— pilih ruang —</option>
+                                    <option v-for="r in (ujianAktif?.ruangan.per_ruangan ?? [])" :key="r.id" :value="r.id">
+                                        {{ r.nama }} — {{ r.terisi }}/{{ r.kapasitas }} terisi
+                                    </option>
+                                </select>
+                            </span>
+                        </label>
+                    </div>
+
+                    <div v-if="fSebar.tujuan === 'semua'">
                         <p class="text-sm font-medium text-gray-700 mb-1.5">Pola penempatan</p>
                         <label v-for="p in POLA" :key="p.nilai"
                             class="flex items-start gap-2.5 px-3 py-2 rounded-lg border cursor-pointer mb-1.5"
@@ -539,16 +618,20 @@
                         </label>
                     </div>
 
-                    <p class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                        Menyebar akan <b>menulis ulang seluruh penempatan</b> paket ujian ini, termasuk nomor kursi.
-                        Cetak ulang denahnya setelah ini.
+                    <p class="text-[11px] rounded-lg px-3 py-2 border"
+                        :class="muatCukup
+                            ? 'text-gray-600 bg-gray-50 border-gray-200'
+                            : 'text-amber-800 bg-amber-50 border-amber-200 font-semibold'">
+                        {{ terpilihJml }} nama tercentang · daya tampung {{ dayaTujuan }} kursi{{ labelTujuan }}.
+                        <span v-if="!muatCukup">Kurang {{ terpilihJml - dayaTujuan }} kursi — sisanya tidak akan dapat tempat.</span>
+                        <span v-else>Cetak ulang denahnya setelah ini.</span>
                     </p>
 
                     <div class="flex justify-end gap-3">
                         <button @click="showSebar = false" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-gray-600 hover:bg-gray-100">Batal</button>
-                        <button @click="simpanSebar" :disabled="sibukSebar || !fSebar.kelas.length"
+                        <button @click="simpanSebar" :disabled="!bolehSebar"
                             class="px-5 py-2.5 rounded-xl bg-violet-600 text-white text-sm font-semibold disabled:opacity-50">
-                            {{ sibukSebar ? 'Menyebar…' : 'Sebar Sekarang' }}
+                            {{ sibukSebar ? 'Menempatkan…' : (fSebar.tujuan === 'satu' ? 'Tempatkan ke Ruang' : 'Sebar Sekarang') }}
                         </button>
                     </div>
                 </div>
@@ -558,7 +641,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
 import { confirm } from '@/composables/useConfirm'
@@ -592,14 +675,90 @@ const modeRuang   = ref('massal')
 
 const fRuang  = reactive({ nama: '', kapasitas: 20, lokasi: '' })
 const fMassal = reactive({ jumlah: 5, kapasitas: 20, awalan: 'Ruang' })
-const fSebar  = reactive({ kelas: [], pola: 'selang_kelas' })
+const fSebar  = reactive({ kelas: [], pola: 'selang_kelas', santri: [], tujuan: 'semua', ruangan: null })
 
-const totalDipilih = computed(() => props.opsiKelasRuang
-    .filter((k) => fSebar.kelas.includes(k.id))
-    .reduce((n, k) => n + (k.santri ?? 0), 0))
+// Daftar nama kelas terpilih. Diambil lewat JSON, bukan ikut prop halaman:
+// ratusan nama tidak perlu dikirim ulang setiap daftar paket dimuat.
+const calonPeserta  = ref([])
+const memuatPeserta = ref(false)
+const cariSantri    = ref('')
+let   mintaKe = 0
 
-const muatCukup = computed(() =>
-    totalDipilih.value <= (ujianAktif.value?.ruangan?.daya_tampung ?? 0))
+async function muatPeserta() {
+    if (!ujianAktif.value || !fSebar.kelas.length) { calonPeserta.value = []; fSebar.santri = []; return }
+
+    // Penanda permintaan: mengklik beberapa kelas cepat-cepat membuat
+    // beberapa permintaan berjalan bersamaan, dan yang datang terakhir belum
+    // tentu yang terbaru. Hanya jawaban permintaan termutakhir yang dipakai.
+    const milikku = ++mintaKe
+    memuatPeserta.value = true
+    try {
+        const q = fSebar.kelas.map((id) => `kelas[]=${id}`).join('&')
+        const res = await fetch(
+            `${route('admin.smart-education.ujian.calon-peserta', ujianAktif.value.id)}?${q}`,
+            { headers: { Accept: 'application/json' } })
+        const data = await res.json()
+        if (milikku !== mintaKe) return
+        calonPeserta.value = data?.data ?? []
+        fSebar.santri = calonPeserta.value.map((s) => s.id)   // bawaan: semua ikut
+    } catch {
+        if (milikku === mintaKe) calonPeserta.value = []
+    } finally {
+        if (milikku === mintaKe) memuatPeserta.value = false
+    }
+}
+
+watch(() => [...fSebar.kelas], muatPeserta)
+
+const terpilihJml = computed(() => fSebar.santri.length)
+
+const calonTersaring = computed(() => {
+    const q = cariSantri.value.trim().toLowerCase()
+    const grup = []
+    for (const s of calonPeserta.value) {
+        if (q && !`${s.nama} ${s.nisn ?? ''}`.toLowerCase().includes(q)) continue
+        let g = grup.find((x) => x.kelas === s.kelas)
+        if (!g) { g = { kelas: s.kelas, santri: [] }; grup.push(g) }
+        g.santri.push(s)
+    }
+    // `semua` dipakai tombol per-kelas untuk memilih label yang benar.
+    for (const g of grup) g.semua = g.santri.every((s) => fSebar.santri.includes(s.id))
+    return grup
+})
+
+function centangSemua(nyala) {
+    const tampak = calonTersaring.value.flatMap((g) => g.santri).map((s) => s.id)
+    fSebar.santri = nyala
+        ? [...new Set([...fSebar.santri, ...tampak])]
+        : fSebar.santri.filter((id) => !tampak.includes(id))
+}
+
+function centangKelas(grup) {
+    const ids = grup.santri.map((s) => s.id)
+    fSebar.santri = grup.semua
+        ? fSebar.santri.filter((id) => !ids.includes(id))
+        : [...new Set([...fSebar.santri, ...ids])]
+}
+
+const ruangTujuan = computed(() =>
+    (ujianAktif.value?.ruangan?.per_ruangan ?? []).find((r) => r.id === fSebar.ruangan))
+
+// Daya tampung yang relevan bergantung pada tujuan: seluruh paket, atau
+// kursi yang MASIH KOSONG di satu ruang.
+const dayaTujuan = computed(() => fSebar.tujuan === 'satu'
+    ? Math.max(0, (ruangTujuan.value?.kapasitas ?? 0) - (ruangTujuan.value?.terisi ?? 0))
+    : (ujianAktif.value?.ruangan?.daya_tampung ?? 0))
+
+const labelTujuan = computed(() => fSebar.tujuan === 'satu'
+    ? (ruangTujuan.value ? ` tersisa di ${ruangTujuan.value.nama}` : ' (ruang belum dipilih)')
+    : '')
+
+const muatCukup = computed(() => terpilihJml.value <= dayaTujuan.value)
+
+const bolehSebar = computed(() => !sibukSebar.value
+    && fSebar.kelas.length > 0
+    && terpilihJml.value > 0
+    && (fSebar.tujuan !== 'satu' || !!fSebar.ruangan))
 
 const tabRuang = (aktif) => [
     'px-3 py-1.5 rounded-lg font-semibold transition-colors',
@@ -636,6 +795,11 @@ function bukaSebar(u) {
     ujianAktif.value = u
     fSebar.kelas = []
     fSebar.pola = 'selang_kelas'
+    fSebar.santri = []
+    fSebar.tujuan = 'semua'
+    fSebar.ruangan = null
+    calonPeserta.value = []
+    cariSantri.value = ''
     showSebar.value = true
 }
 
@@ -646,9 +810,21 @@ const pilihKelas = (id) => {
 
 function simpanSebar() {
     sibukSebar.value = true
+    const opts = { preserveScroll: true, onFinish: () => { sibukSebar.value = false; showSebar.value = false } }
+
+    if (fSebar.tujuan === 'satu') {
+        router.post(route('admin.smart-education.ujian.ruangan.tempatkan', fSebar.ruangan),
+            { santri: fSebar.santri }, opts)
+        return
+    }
+
+    // `santri` dikirim hanya bila panitia benar-benar menyaring. Mengirim
+    // daftar lengkap pun sah, tapi membiarkannya kosong membuat maksudnya
+    // jelas di log: "seluruh anggota kelas", bukan "kebetulan semuanya".
+    const semuanya = fSebar.santri.length === calonPeserta.value.length
     router.post(route('admin.smart-education.ujian.sebar-peserta', ujianAktif.value.id),
-        { kelas: fSebar.kelas, pola: fSebar.pola },
-        { preserveScroll: true, onFinish: () => { sibukSebar.value = false; showSebar.value = false } })
+        { kelas: fSebar.kelas, pola: fSebar.pola, santri: semuanya ? null : fSebar.santri },
+        opts)
 }
 
 const inp = 'w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:border-indigo-500 bg-white'

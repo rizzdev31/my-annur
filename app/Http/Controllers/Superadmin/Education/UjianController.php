@@ -298,14 +298,22 @@ class UjianController extends Controller
     public function sebarPeserta(Request $request, Ujian $ujian)
     {
         $d = $request->validate([
-            'kelas'   => 'required|array|min:1',
-            'kelas.*' => 'integer|exists:kelas,id',
-            'pola'    => 'nullable|in:selang_kelas,acak,urut_nama',
+            'kelas'    => 'required|array|min:1',
+            'kelas.*'  => 'integer|exists:kelas,id',
+            'pola'     => 'nullable|in:selang_kelas,acak,urut_nama',
+            // Centang nama. Dikirim hanya bila panitia memang menyaring;
+            // tanpa kunci ini seluruh anggota kelas terpilih ikut disebar.
+            'santri'   => 'nullable|array',
+            'santri.*' => 'integer|exists:santri,id',
         ]);
 
         try {
-            $h = app(UjianRuanganService::class)
-                ->sebarPeserta($ujian, $d['kelas'], $d['pola'] ?? 'selang_kelas');
+            $h = app(UjianRuanganService::class)->sebarPeserta(
+                $ujian,
+                $d['kelas'],
+                $d['pola'] ?? 'selang_kelas',
+                $d['santri'] ?? null,
+            );
         } catch (\DomainException $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -320,6 +328,51 @@ class UjianController extends Controller
         }
 
         return back()->with('success', $pesan);
+    }
+
+    /**
+     * Daftar nama untuk layar centang. JSON, bukan prop halaman: ratusan nama
+     * tidak perlu ikut di setiap muat ulang daftar paket.
+     */
+    public function calonPeserta(Request $request, Ujian $ujian): JsonResponse
+    {
+        $d = $request->validate([
+            'kelas'   => 'required|array|min:1',
+            'kelas.*' => 'integer|exists:kelas,id',
+        ]);
+
+        return response()->json([
+            'data' => app(UjianRuanganService::class)->daftarSantri($ujian, $d['kelas']),
+        ]);
+    }
+
+    /** Tempatkan nama-nama yang dicentang ke satu ruang (tanpa mengacak ulang). */
+    public function tempatkanRuang(Request $request, UjianRuangan $ujianRuangan)
+    {
+        $d = $request->validate([
+            'santri'   => 'required|array|min:1',
+            'santri.*' => 'integer|exists:santri,id',
+        ]);
+
+        try {
+            $h = app(UjianRuanganService::class)->tempatkanKeRuang($ujianRuangan, $d['santri']);
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        $pesan = sprintf('%s kini berisi %d santri.', $ujianRuangan->nama, $h['terisi']);
+        if ($h['dipindah'] > 0) {
+            $pesan .= sprintf(' %d di antaranya dipindahkan dari ruang lain.', $h['dipindah']);
+        }
+        if ($h['ditolak'] > 0) {
+            // Disebut terang-terangan: santri yang tidak kebagian kursi tidak
+            // akan muncul di daftar hadir mana pun, dan diamnya mudah dikira
+            // sudah beres.
+            $pesan .= sprintf(' PERHATIAN: %d nama TIDAK tertampung karena ruang penuh'
+                . ' — besarkan kapasitasnya atau pakai ruang lain.', $h['ditolak']);
+        }
+
+        return back()->with($h['ditolak'] > 0 ? 'warning' : 'success', $pesan);
     }
 
     public function pindahPeserta(Request $request, UjianPeserta $ujianPeserta)
