@@ -45,6 +45,11 @@
                             <strong>Tindakan ini tidak dapat dibatalkan.</strong> Pastikan seluruh data sudah benar.
                         </p>
                     </div>
+
+                    <!-- Isian tambahan dari pemanggil (mis. centang kesadaran
+                         sebelum tindakan berisiko). Kosong secara bawaan, jadi
+                         dialog lain tidak berubah sama sekali. -->
+                    <slot />
                 </div>
 
                 <!-- Footer -->
@@ -53,7 +58,7 @@
                         class="px-4 py-2.5 rounded-xl text-sm font-semibold text-gray-600 hover:bg-gray-100 transition disabled:opacity-50">
                         {{ cancelLabel }}
                     </button>
-                    <button type="button" :disabled="loading" @click="$emit('confirm')"
+                    <button type="button" :disabled="loading || confirmDisabled" @click="$emit('confirm')"
                         :class="['px-5 py-2.5 rounded-xl text-sm font-semibold text-white shadow-sm transition flex items-center gap-2 disabled:opacity-60', accent.btn]">
                         <svg v-if="loading" class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none">
                             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
@@ -80,6 +85,9 @@ const props = defineProps({
     variant:      { type: String,  default: 'primary' }, // primary | success | danger
     irreversible: { type: Boolean, default: false },
     loading:      { type: Boolean, default: false },
+    // Menahan tombol konfirmasi sampai syarat pemanggil terpenuhi — mis.
+    // centang "saya paham" pada tindakan yang sulit dibatalkan.
+    confirmDisabled: { type: Boolean, default: false },
 })
 
 defineEmits(['confirm', 'cancel'])

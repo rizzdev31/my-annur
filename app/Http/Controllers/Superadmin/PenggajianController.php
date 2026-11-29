@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Superadmin;
 use App\Http\Controllers\Controller;
 use App\Models\PeriodePenggajian;
 use App\Models\Penggajian;
+use App\Models\DetailPenggajian;
 use App\Models\TenagaPendidik;
 use App\Services\KoreksiSlipService;
 use App\Services\PayrollCalculationService;
@@ -183,10 +184,32 @@ class PenggajianController extends Controller
         return back()->with('success', $pesan);
     }
 
-    public function generate(PeriodePenggajian $periode)
+    public function generate(PeriodePenggajian $periode, Request $request)
     {
         if ($periode->status === 'dibayar') {
             return back()->with('error', 'Periode sudah dikunci, tidak bisa di-generate ulang.');
+        }
+
+        // Periode yang BELUM berakhir tidak boleh digenerate tanpa disengaja.
+        //
+        // Terjadi beneran: 27 Nov 2026 pukul 10.39, periode Desember
+        // (26 Nov - 25 Des) digenerate saat baru berjalan dua hari. Slipnya
+        // jadi hampir kosong, dan yang lebih merepotkan: keberadaan satu slip
+        // saja membuat periodeTerkunci() menganggap seluruh Desember terkunci,
+        // sehingga setting libur dan koreksi pembelajaran ikut tertutup
+        // sebulan penuh.
+        //
+        // Bukan larangan mati — kadang admin memang perlu melihat angka
+        // sementara — tapi harus disengaja. Untuk sekadar melihat, ada Pratinjau
+        // yang tidak menulis apa pun.
+        if ($periode->tanggal_selesai && $periode->tanggal_selesai->isFuture()
+            && ! $request->boolean('konfirmasi_berjalan')) {
+            return back()->with('error', sprintf(
+                'Periode %s baru berakhir %s dan datanya belum lengkap. '
+                . 'Gunakan Pratinjau untuk melihat angka sementara. '
+                . 'Bila tetap ingin menerbitkan slip sekarang, centang konfirmasi pada dialog Generate.',
+                $periode->nama,
+                $periode->tanggal_selesai->locale('id')->isoFormat('D MMMM YYYY')));
         }
 
         // Guru aktif SAJA tidak cukup. Potongan & gaji pokok tetap mengalir
@@ -400,6 +423,87 @@ class PenggajianController extends Controller
     // ══════════════════════════════════════════════════════════════════════════
     // FINALISASI & KUNCI
     // ══════════════════════════════════════════════════════════════════════════
+
+    /**
+     * Hapus seluruh slip satu periode dan kembalikan keadaannya seperti
+     * sebelum digenerate.
+     *
+     * ── Kenapa ini perlu ada ────────────────────────────────────────────
+     * Sebelumnya tidak ada jalan pulang sama sekali: sekali Generate ditekan,
+     * slipnya tinggal selamanya. Dan karena periodeTerkunci() berbunyi
+     * `dikunci_pada !== null || penggajian()->exists()`, satu slip yang
+     * terlanjur terbit mengunci SELURUH periode itu — setting libur,
+     * koreksi pembelajaran, dan penyesuaian absensi ikut tertutup. Satu
+     * salah tekan pada 27 Nov 2026 membekukan Desember sebulan penuh.
+     *
+     * ── Yang ikut dibersihkan, dan kenapa ───────────────────────────────
+     * Menghapus baris `penggajian` saja TIDAK cukup. Saat menghitung, payroll
+     * menandai hari piket dan sesi ujian sebagai "sudah dibayar oleh periode
+     * ini" (`vakasi_dibayar` + `dibayar_periode_id`) supaya tidak terbayar
+     * dua kali. Bila tandanya tertinggal, item itu akan DILEWATI saat periode
+     * digenerate ulang nanti — gurunya kehilangan vakasi itu tanpa ada pesan
+     * galat satu pun. Karena itu tandanya dicabut dalam transaksi yang sama.
+     *
+     * ── Yang TIDAK boleh direset ────────────────────────────────────────
+     * Periode terkunci, dan slip yang sudah difinalisasi atau dibayar. Uang
+     * yang sudah keluar bukan draf.
+     */
+    public function reset(PeriodePenggajian $periode)
+    {
+        if ($periode->dikunci_pada || $periode->status === 'dibayar') {
+            return back()->with('error',
+                'Periode ini sudah dikunci. Buka kuncinya dulu bila memang perlu direset.');
+        }
+
+        $terkunci = Penggajian::where('periode_penggajian_id', $periode->id)
+            ->where(fn ($q) => $q->whereNotNull('difinalisasi_oleh')->orWhereNotNull('dibayar_pada'))
+            ->count();
+
+        if ($terkunci > 0) {
+            return back()->with('error', sprintf(
+                '%d slip pada periode ini sudah difinalisasi atau dibayar, jadi periode tidak bisa direset. '
+                . 'Batalkan finalisasinya lebih dulu bila memang keliru.', $terkunci));
+        }
+
+        $jumlahSlip = Penggajian::where('periode_penggajian_id', $periode->id)->count();
+        if ($jumlahSlip === 0) {
+            return back()->with('error', 'Belum ada slip pada periode ini — tidak ada yang perlu direset.');
+        }
+
+        $hasil = DB::transaction(function () use ($periode) {
+            $slipIds = Penggajian::where('periode_penggajian_id', $periode->id)->pluck('id');
+
+            $detail = DetailPenggajian::whereIn('penggajian_id', $slipIds)->delete();
+            $slip   = Penggajian::whereIn('id', $slipIds)->delete();
+
+            // Lepaskan penanda "sudah dibayar periode ini" — lihat docblock.
+            $piket = \App\Models\PiketJadwal::where('dibayar_periode_id', $periode->id)
+                ->update(['vakasi_dibayar' => false, 'dibayar_periode_id' => null]);
+            $ujian = \App\Models\UjianSesi::where('dibayar_periode_id', $periode->id)
+                ->update(['vakasi_dibayar' => false, 'dibayar_periode_id' => null]);
+
+            return compact('slip', 'detail', 'piket', 'ujian');
+        });
+
+        Log::warning('[Penggajian] Periode direset', [
+            'periode_id' => $periode->id,
+            'periode'    => $periode->nama,
+            'oleh'       => Auth::id(),
+        ] + $hasil);
+
+        $pesan = sprintf('Periode %s direset: %d slip dan %d baris rincian dihapus.',
+            $periode->nama, $hasil['slip'], $hasil['detail']);
+
+        if ($hasil['piket'] || $hasil['ujian']) {
+            $pesan .= sprintf(' Penanda vakasi dilepas: %d hari piket, %d sesi ujian — '
+                . 'keduanya akan terhitung lagi saat periode ini digenerate nanti.',
+                $hasil['piket'], $hasil['ujian']);
+        }
+
+        $pesan .= ' Periode ini kembali terbuka untuk setting libur dan koreksi pembelajaran.';
+
+        return back()->with('success', $pesan);
+    }
 
     public function finalisasi(Penggajian $penggajian)
     {

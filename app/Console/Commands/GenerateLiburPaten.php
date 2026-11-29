@@ -53,6 +53,19 @@ class GenerateLiburPaten extends Command
             if ($hariIni->lt($batas)) $hariIni = $batas->copy();
         }
 
+        // ── Cabut dulu yang sudah tidak cocok ────────────────────────────
+        // Perintah ini dulu hanya MENAMBAH. Begitu hari paten seorang guru
+        // diubah atau dikosongkan, baris masa depan yang terlanjur terbit
+        // tetap hidup — dan gurunya terus "libur" pada hari lamanya sampai
+        // baris itu habis sendiri berbulan-bulan kemudian.
+        //
+        // Terjadi beneran: 2 Okt 2026 empat guru asrama digenerate libur
+        // Jumat sampai Januari 2027. Tiga di antaranya kemudian beralih ke
+        // mode pengajuan (hari_libur_paten dikosongkan), tetapi baris
+        // Jumatnya tidak ikut dicabut — pada 20 Nov mereka masih tercatat
+        // libur, padahal libur Daffa semestinya Kamis dari jam kerjanya.
+        $dicabut = $this->cabutYangTakCocok($hariIni, $simulasi);
+
         $guru = TenagaPendidik::aktif()
             ->whereNotNull('hari_libur_paten')
             ->with('user')
@@ -103,9 +116,58 @@ class GenerateLiburPaten extends Command
                 $milikDia ? implode(', ', $milikDia) : '(sudah lengkap)'));
         }
 
-        $this->info(sprintf('%s %d baris, %d tanggal dilewati (sudah libur).',
-            $simulasi ? 'Akan dibuat' : 'Dibuat', $dibuat, $dilewati));
+        $this->info(sprintf('%s %d baris, %d tanggal dilewati (sudah libur), %d baris basi %s.',
+            $simulasi ? 'Akan dibuat' : 'Dibuat', $dibuat, $dilewati, $dicabut,
+            $simulasi ? 'akan dicabut' : 'dicabut'));
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Cabut libur rutin MASA DEPAN yang tidak lagi sesuai setelan guru.
+     *
+     * Yang dicabut hanya baris bertipe `rutin` — baris itu memang milik
+     * perintah ini. Libur hasil PENGAJUAN guru (tipe `pekanan`) tidak pernah
+     * disentuh: itu keputusan orang, bukan keluaran generator.
+     *
+     * Masa lalu juga tidak disentuh sama sekali. Libur yang sudah lewat
+     * sudah ikut terhitung di absensi, kinerja, dan kemungkinan slip gaji;
+     * mencabutnya surut berarti mengubah angka yang sudah diterima orang.
+     * Hari ini pun dibiarkan: guru yang pagi ini tidak datang karena
+     * aplikasinya bilang libur tidak boleh mendadak jadi alpa.
+     */
+    private function cabutYangTakCocok(Carbon $hariIni, bool $simulasi): int
+    {
+        $mulai = $hariIni->copy()->addDay()->toDateString();   // besok, bukan hari ini
+
+        $baris = LiburTendik::where('tipe', 'rutin')
+            ->whereDate('tanggal', '>=', $mulai)
+            ->with('tenagaPendidik')
+            ->get();
+
+        $buang = $baris->filter(function ($l) {
+            $g = $l->tenagaPendidik;
+
+            // Gurunya hilang/nonaktif, atau tidak lagi berlibur paten.
+            if (! $g || ! $g->is_aktif || ! $g->hari_libur_paten) return true;
+
+            // Harinya bergeser dari setelan sekarang.
+            return Carbon::parse($l->tanggal)->dayOfWeekIso !== (int) $g->hari_libur_paten;
+        });
+
+        if ($buang->isEmpty()) return 0;
+
+        foreach ($buang->groupBy('tenaga_pendidik_id') as $tpId => $milik) {
+            $nama = $milik->first()->tenagaPendidik?->user?->name ?? ('Guru #' . $tpId);
+            $this->line(sprintf('  cabut %-28s %d baris (%s s/d %s)',
+                mb_strimwidth($nama, 0, 26, '..'), $milik->count(),
+                $milik->min('tanggal'), $milik->max('tanggal')));
+        }
+
+        if (! $simulasi) {
+            LiburTendik::whereIn('id', $buang->pluck('id'))->delete();
+        }
+
+        return $buang->count();
     }
 }

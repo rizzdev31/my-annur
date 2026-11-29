@@ -33,6 +33,13 @@
                     </svg>
                     {{ generating ? 'Generate...' : 'Generate Gaji' }}
                 </button>
+
+                <!-- Jalan pulang setelah salah tekan Generate. Hanya muncul
+                     bila memang ada slip, dan hanya untuk superadmin. -->
+                <button v-if="bolehReset" @click="showReset = true" :disabled="resetting"
+                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50">
+                    {{ resetting ? 'Mereset...' : 'Reset Periode' }}
+                </button>
                 <button v-if="stats.total_draft > 0" @click="finalisasiSemua"
                     class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors">
                     Finalisasi Semua
@@ -259,24 +266,55 @@
         <!-- Konfirmasi: Generate Gaji -->
         <ConfirmDialog
             :show="showGenerate"
-            variant="primary"
-            title="Generate Gaji Semua Guru?"
-            message="Sistem akan menghitung gaji seluruh guru aktif untuk periode ini."
-            :details="[
-                'Gaji dihitung otomatis dari absensi, mengajar, tugas, dan potongan',
-                'Data draft yang sudah ada akan diperbarui (dihitung ulang)',
-                'Penyesuaian liburan manual tetap dipertahankan',
-            ]"
-            confirm-label="Ya, Generate Sekarang"
+            :variant="periodeBerjalan ? 'danger' : 'primary'"
+            :title="periodeBerjalan ? 'Periode ini BELUM berakhir' : 'Generate Gaji Semua Guru?'"
+            :message="periodeBerjalan
+                ? `Periode ini baru berakhir ${periode.tanggal_selesai_teks || 'nanti'}. Datanya belum lengkap, dan menerbitkan slip sekarang akan MENGUNCI seluruh periode: setting libur dan koreksi pembelajaran ikut tertutup.`
+                : 'Sistem akan menghitung gaji seluruh guru aktif untuk periode ini.'"
+            :details="periodeBerjalan
+                ? [
+                    'Untuk sekadar melihat angka sementara, gunakan Pratinjau — tidak menulis apa pun',
+                    'Slip yang terlanjur terbit bisa dibatalkan lewat tombol Reset Periode',
+                ]
+                : [
+                    'Gaji dihitung otomatis dari absensi, mengajar, tugas, dan potongan',
+                    'Data draft yang sudah ada akan diperbarui (dihitung ulang)',
+                    'Penyesuaian liburan manual tetap dipertahankan',
+                ]"
+            :confirm-label="periodeBerjalan ? 'Tetap Generate Sekarang' : 'Ya, Generate Sekarang'"
             :loading="generating"
+            :confirm-disabled="periodeBerjalan && !sadarPeriodeBerjalan"
             @confirm="confirmGenerate"
-            @cancel="showGenerate = false" />
+            @cancel="showGenerate = false">
+            <label v-if="periodeBerjalan" class="flex items-start gap-2.5 mt-3 px-3 py-2.5 rounded-xl bg-red-50 border border-red-200 cursor-pointer">
+                <input type="checkbox" v-model="sadarPeriodeBerjalan" class="mt-0.5 w-4 h-4 rounded text-red-600" />
+                <span class="text-sm text-red-900">
+                    Saya paham periode ini belum berakhir dan tetap ingin menerbitkan slipnya sekarang.
+                </span>
+            </label>
+        </ConfirmDialog>
+
+        <!-- Konfirmasi: Reset Periode -->
+        <ConfirmDialog
+            :show="showReset"
+            variant="danger"
+            title="Reset seluruh slip periode ini?"
+            :message="`${stats.total_slip || penggajian.data.length} slip beserta rinciannya akan DIHAPUS. Tindakan ini tidak bisa dibatalkan.`"
+            :details="[
+                'Penanda vakasi piket & sesi ujian ikut dilepas agar terhitung lagi saat digenerate ulang',
+                'Slip yang sudah difinalisasi atau dibayar tidak akan tersentuh — resetnya ditolak bila ada',
+                'Setelah direset, setting libur dan koreksi pembelajaran periode ini terbuka kembali',
+            ]"
+            confirm-label="Ya, Reset Periode"
+            :loading="resetting"
+            @confirm="confirmReset"
+            @cancel="showReset = false" />
     </AdminLayout>
 </template>
 
 <script setup>
-import { ref } from 'vue'
-import { Head, Link, router } from '@inertiajs/vue3'
+import { ref, computed } from 'vue'
+import { Head, Link, router, usePage } from '@inertiajs/vue3'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
 import ConfirmDialog from '@/Components/ConfirmDialog.vue'
 
@@ -288,10 +326,31 @@ const props = defineProps({
     belumGenerate: { type: Array, default: () => [] },
 })
 
+const page = usePage()
 const generating    = ref(false)
 const showFinalisasi = ref(false)
 const finalizing     = ref(false)
 const showGenerate   = ref(false)
+const showReset      = ref(false)
+const resetting      = ref(false)
+const sadarPeriodeBerjalan = ref(false)
+
+/* Periode yang tanggal_selesai-nya masih di depan. Dibandingkan pada
+   tanggal saja, bukan waktu: periode berakhir pada AKHIR tanggal itu, jadi
+   menggenerate di hari terakhirnya masih wajar. */
+const periodeBerjalan = computed(() => {
+    if (!props.periode?.tanggal_selesai) return false
+    const akhir = new Date(props.periode.tanggal_selesai)
+    akhir.setHours(23, 59, 59, 999)
+    return akhir > new Date()
+})
+
+/* Reset hanya berguna bila ada slip, dan hanya boleh superadmin — rutenya
+   sendiri yang menegakkan; ini hanya menyembunyikan tombol yang akan ditolak. */
+const bolehReset = computed(() =>
+    (props.penggajian?.data?.length ?? 0) > 0
+    && page.props.auth?.user?.role === 'super_admin'
+    && props.periode?.status !== 'dibayar')
 
 function badgeStatus(s) {
     return {
@@ -334,8 +393,20 @@ function generate() {
 }
 function confirmGenerate() {
     generating.value = true
-    router.post(route('admin.smart-payroll.penggajian.generate', props.periode.id), {}, {
-        onFinish: () => { generating.value = false; showGenerate.value = false },
+    router.post(route('admin.smart-payroll.penggajian.generate', props.periode.id),
+        { konfirmasi_berjalan: sadarPeriodeBerjalan.value }, {
+            onFinish: () => {
+                generating.value = false
+                showGenerate.value = false
+                sadarPeriodeBerjalan.value = false
+            },
+        })
+}
+
+function confirmReset() {
+    resetting.value = true
+    router.delete(route('admin.smart-payroll.penggajian.reset', props.periode.id), {
+        onFinish: () => { resetting.value = false; showReset.value = false },
     })
 }
 

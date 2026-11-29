@@ -564,6 +564,11 @@ Route::prefix('admin')
                 Route::post('/{periode}/generate',          [PenggajianController::class, 'generate'])->name('generate');
                 Route::post('/{periode}/generate/{guru}',   [PenggajianController::class, 'generateSatu'])->name('generate-satu');
                 Route::patch('/{periode}/finalisasi-semua', [PenggajianController::class, 'finalisasiSemua'])->name('finalisasi-semua');
+                // Reset periode: hapus seluruh slip + lepas penanda vakasi.
+                // Dibatasi superadmin — ini satu-satunya jalan pulang setelah
+                // Generate ditekan, dan menyentuh seluruh slip sekaligus.
+                Route::delete('/{periode}/reset', [PenggajianController::class, 'reset'])
+                    ->middleware('role:super_admin')->name('reset');
                 Route::get('/{periode}/export',             [PenggajianController::class, 'export'])->name('export');
                 Route::get('/{periode}/preview',            [PenggajianController::class, 'preview'])->name('preview');
                 Route::get('/{periode}',                    [PenggajianController::class, 'detail'])->name('detail');
