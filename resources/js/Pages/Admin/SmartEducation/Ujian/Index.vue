@@ -79,6 +79,47 @@
                 </div>
             </div>
 
+            <!-- ══ Ruangan & penempatan peserta ══
+                 Satuan ujian adalah RUANG, bukan kelas: satu ruang berisi
+                 campuran santri beberapa kelas yang diselang-seling supaya
+                 tidak duduk bersebelahan dengan teman sekelasnya. -->
+            <div v-if="!u.is_dibatalkan" class="px-5 py-3 border-t border-gray-100 bg-slate-50/60">
+                <div class="flex items-center justify-between gap-3 flex-wrap mb-2">
+                    <p class="text-xs font-bold text-gray-600">
+                        RUANGAN
+                        <span class="font-normal text-gray-400">
+                            {{ u.ruangan.ruangan }} ruang · {{ u.ruangan.ditempatkan }}/{{ u.ruangan.daya_tampung }} kursi terisi
+                            <span v-if="u.ruangan.kelas_terlibat"> · {{ u.ruangan.kelas_terlibat }} kelas</span>
+                        </span>
+                    </p>
+                    <div class="flex gap-2">
+                        <button @click="bukaRuangan(u)" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">
+                            + Ruang
+                        </button>
+                        <button @click="bukaSebar(u)" :disabled="!u.ruangan.ruangan"
+                            class="px-3 py-1.5 rounded-lg bg-violet-50 text-violet-700 text-xs font-semibold disabled:opacity-40">
+                            Sebar Peserta
+                        </button>
+                    </div>
+                </div>
+
+                <div v-if="u.ruangan.per_ruangan.length" class="flex flex-wrap gap-1.5">
+                    <div v-for="r in u.ruangan.per_ruangan" :key="r.id"
+                        class="inline-flex items-center gap-2 pl-3 pr-1.5 py-1 rounded-lg bg-white border border-gray-200">
+                        <span class="text-xs font-semibold text-gray-700">{{ r.nama }}</span>
+                        <span class="text-[11px]" :class="r.terisi ? 'text-gray-500' : 'text-amber-600 font-semibold'">
+                            {{ r.terisi }}/{{ r.kapasitas }}
+                        </span>
+                        <Link :href="route('admin.smart-education.ujian.ruangan.denah', r.id)"
+                            class="text-[11px] font-semibold text-indigo-600 hover:underline">denah</Link>
+                        <button @click="hapusRuangan(r)" class="px-1 text-gray-300 hover:text-red-500 text-xs">✕</button>
+                    </div>
+                </div>
+                <p v-else class="text-xs text-gray-400">
+                    Belum ada ruang. Tambahkan ruang dulu, lalu sebar santrinya.
+                </p>
+            </div>
+
             <div v-if="!u.sesi.length" class="px-5 py-8 text-center text-sm text-gray-400">
                 Belum ada sesi. Pakai <b>+ Sesi</b> untuk satu-satu, atau <b>Susun Massal</b> untuk banyak kelas sekaligus.
             </div>
@@ -339,12 +380,128 @@
             </div>
         </div>
 
+        <!-- ══ Dialog: tambah ruang ══ -->
+        <Transition name="modal">
+            <div v-if="showRuangan" class="fixed inset-0 z-50 flex items-center justify-center p-4">
+                <div class="absolute inset-0 bg-black/40" @click="showRuangan = false"></div>
+                <div class="relative bg-white w-full max-w-md rounded-2xl p-6 space-y-4">
+                    <h2 class="font-bold text-gray-800">Tambah Ruang — {{ ujianAktif?.nama }}</h2>
+
+                    <div class="flex gap-2 text-xs">
+                        <button @click="modeRuang = 'satu'" :class="tabRuang(modeRuang === 'satu')">Satu ruang</button>
+                        <button @click="modeRuang = 'massal'" :class="tabRuang(modeRuang === 'massal')">Beberapa sekaligus</button>
+                    </div>
+
+                    <template v-if="modeRuang === 'satu'">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1.5">Nama ruang</label>
+                            <input v-model="fRuang.nama" type="text" placeholder="Ruang 1 / Lab IPA" :class="inp" />
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1.5">Kapasitas</label>
+                                <input v-model.number="fRuang.kapasitas" type="number" min="1" :class="inp" />
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1.5">Lokasi</label>
+                                <input v-model="fRuang.lokasi" type="text" placeholder="Gedung A" :class="inp" />
+                            </div>
+                        </div>
+                    </template>
+
+                    <template v-else>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1.5">Berapa ruang</label>
+                                <input v-model.number="fMassal.jumlah" type="number" min="1" max="50" :class="inp" />
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1.5">Kapasitas per ruang</label>
+                                <input v-model.number="fMassal.kapasitas" type="number" min="1" :class="inp" />
+                            </div>
+                        </div>
+                        <p class="text-[11px] text-gray-500">
+                            Akan dibuat "{{ fMassal.awalan }} 1" sampai "{{ fMassal.awalan }} {{ fMassal.jumlah }}",
+                            melanjutkan penomoran ruang yang sudah ada.
+                        </p>
+                    </template>
+
+                    <div class="flex justify-end gap-3 pt-2">
+                        <button @click="showRuangan = false" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-gray-600 hover:bg-gray-100">Batal</button>
+                        <button @click="simpanRuangan" :disabled="sibukRuang"
+                            class="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold disabled:opacity-60">
+                            {{ sibukRuang ? 'Menyimpan…' : 'Simpan' }}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </Transition>
+
+        <!-- ══ Dialog: sebar peserta ══ -->
+        <Transition name="modal">
+            <div v-if="showSebar" class="fixed inset-0 z-50 flex items-center justify-center p-4">
+                <div class="absolute inset-0 bg-black/40" @click="showSebar = false"></div>
+                <div class="relative bg-white w-full max-w-lg rounded-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+                    <div>
+                        <h2 class="font-bold text-gray-800">Sebar Peserta — {{ ujianAktif?.nama }}</h2>
+                        <p class="text-xs text-gray-500 mt-0.5">
+                            Santri kelas terpilih dibagi ke {{ ujianAktif?.ruangan.ruangan }} ruang
+                            ({{ ujianAktif?.ruangan.daya_tampung }} kursi).
+                        </p>
+                    </div>
+
+                    <div>
+                        <p class="text-sm font-medium text-gray-700 mb-1.5">Kelas yang ikut ujian</p>
+                        <div class="flex flex-wrap gap-1.5">
+                            <button v-for="k in opsiKelasRuang" :key="k.id" type="button"
+                                @click="pilihKelas(k.id)"
+                                :class="['px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors',
+                                    fSebar.kelas.includes(k.id)
+                                        ? 'bg-indigo-600 border-indigo-600 text-white'
+                                        : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50']">
+                                {{ k.nama }} <span class="opacity-60">· {{ k.santri }}</span>
+                            </button>
+                        </div>
+                        <p class="text-[11px] mt-1.5" :class="muatCukup ? 'text-gray-500' : 'text-amber-700 font-semibold'">
+                            {{ totalDipilih }} santri dipilih · daya tampung {{ ujianAktif?.ruangan.daya_tampung }}
+                            <span v-if="!muatCukup"> — kurang {{ totalDipilih - (ujianAktif?.ruangan.daya_tampung ?? 0) }} kursi</span>
+                        </p>
+                    </div>
+
+                    <div>
+                        <p class="text-sm font-medium text-gray-700 mb-1.5">Pola penempatan</p>
+                        <label v-for="p in POLA" :key="p.nilai"
+                            class="flex items-start gap-2.5 px-3 py-2 rounded-lg border cursor-pointer mb-1.5"
+                            :class="fSebar.pola === p.nilai ? 'border-indigo-300 bg-indigo-50' : 'border-gray-200'">
+                            <input type="radio" :value="p.nilai" v-model="fSebar.pola" class="mt-0.5 w-4 h-4 text-indigo-600" />
+                            <span>
+                                <span class="block text-sm font-medium text-gray-800">{{ p.label }}</span>
+                                <span class="block text-[11px] text-gray-500 leading-snug">{{ p.ket }}</span>
+                            </span>
+                        </label>
+                    </div>
+
+                    <p class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                        Menyebar akan <b>menulis ulang seluruh penempatan</b> paket ujian ini, termasuk nomor kursi.
+                        Cetak ulang denahnya setelah ini.
+                    </p>
+
+                    <div class="flex justify-end gap-3">
+                        <button @click="showSebar = false" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-gray-600 hover:bg-gray-100">Batal</button>
+                        <button @click="simpanSebar" :disabled="sibukSebar || !fSebar.kelas.length"
+                            class="px-5 py-2.5 rounded-xl bg-violet-600 text-white text-sm font-semibold disabled:opacity-50">
+                            {{ sibukSebar ? 'Menyebar…' : 'Sebar Sekarang' }}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </Transition>
     </AdminLayout>
 </template>
 
 <script setup>
 import { ref, reactive, computed } from 'vue'
-import { Head, router } from '@inertiajs/vue3'
+import { Head, Link, router } from '@inertiajs/vue3'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
 import { confirm } from '@/composables/useConfirm'
 
@@ -354,7 +511,86 @@ const props = defineProps({
     kelasOpsi: { type: Array, default: () => [] },
     mapelOpsi: { type: Array, default: () => [] },
     summary: { type: Object, default: () => ({}) },
+    opsiKelasRuang: { type: Array, default: () => [] },
 })
+
+// ── Ruangan & penempatan peserta ────────────────────────────────────────
+const POLA = [
+    { nilai: 'selang_kelas', label: 'Selang-seling kelas (disarankan)',
+      ket: 'Santri diacak di dalam kelasnya, lalu diambil bergiliran antar kelas — kursi bersebelahan hampir tidak pernah sekelas.' },
+    { nilai: 'acak', label: 'Acak penuh',
+      ket: 'Semua dikocok bersama. Kadang menaruh beberapa anak sekelas berurutan.' },
+    { nilai: 'urut_nama', label: 'Urut nama per kelas',
+      ket: 'Tidak dicampur — satu kelas mengisi ruang berurutan. Untuk ujian yang memang tidak perlu diacak.' },
+]
+
+const showRuangan = ref(false)
+const showSebar   = ref(false)
+const sibukRuang  = ref(false)
+const sibukSebar  = ref(false)
+const ujianAktif  = ref(null)
+const modeRuang   = ref('massal')
+
+const fRuang  = reactive({ nama: '', kapasitas: 20, lokasi: '' })
+const fMassal = reactive({ jumlah: 5, kapasitas: 20, awalan: 'Ruang' })
+const fSebar  = reactive({ kelas: [], pola: 'selang_kelas' })
+
+const totalDipilih = computed(() => props.opsiKelasRuang
+    .filter((k) => fSebar.kelas.includes(k.id))
+    .reduce((n, k) => n + (k.santri ?? 0), 0))
+
+const muatCukup = computed(() =>
+    totalDipilih.value <= (ujianAktif.value?.ruangan?.daya_tampung ?? 0))
+
+const tabRuang = (aktif) => [
+    'px-3 py-1.5 rounded-lg font-semibold transition-colors',
+    aktif ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200',
+]
+
+function bukaRuangan(u) {
+    ujianAktif.value = u
+    modeRuang.value = u.ruangan.ruangan ? 'satu' : 'massal'
+    fRuang.nama = ''; fRuang.kapasitas = 20; fRuang.lokasi = ''
+    showRuangan.value = true
+}
+
+function simpanRuangan() {
+    const u = ujianAktif.value
+    sibukRuang.value = true
+    const opts = { preserveScroll: true, onFinish: () => { sibukRuang.value = false; showRuangan.value = false } }
+
+    modeRuang.value === 'massal'
+        ? router.post(route('admin.smart-education.ujian.ruangan.massal', u.id), { ...fMassal }, opts)
+        : router.post(route('admin.smart-education.ujian.ruangan.store', u.id), { ...fRuang }, opts)
+}
+
+async function hapusRuangan(r) {
+    if (!(await confirm({
+        title: `Hapus ${r.nama}?`,
+        body: 'Penempatan santri di ruang ini ikut terhapus. Ruang yang sudah dipakai sesi tidak bisa dihapus.',
+        variant: 'danger', confirmLabel: 'Ya, hapus',
+    }))) return
+    router.delete(route('admin.smart-education.ujian.ruangan.destroy', r.id), { preserveScroll: true })
+}
+
+function bukaSebar(u) {
+    ujianAktif.value = u
+    fSebar.kelas = []
+    fSebar.pola = 'selang_kelas'
+    showSebar.value = true
+}
+
+const pilihKelas = (id) => {
+    const i = fSebar.kelas.indexOf(id)
+    i === -1 ? fSebar.kelas.push(id) : fSebar.kelas.splice(i, 1)
+}
+
+function simpanSebar() {
+    sibukSebar.value = true
+    router.post(route('admin.smart-education.ujian.sebar-peserta', ujianAktif.value.id),
+        { kelas: fSebar.kelas, pola: fSebar.pola },
+        { preserveScroll: true, onFinish: () => { sibukSebar.value = false; showSebar.value = false } })
+}
 
 const inp = 'w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:border-indigo-500 bg-white'
 const busy = ref(false)

@@ -757,6 +757,20 @@ Route::prefix('admin')
             Route::post('ujian/{ujian}/sesi/generate', [UjianController::class, 'generateSesi'])->name('ujian.sesi.generate');
             Route::post('ujian/{ujian}/sebar-penjaga', [UjianController::class, 'sebarPenjaga'])->name('ujian.sebar-penjaga');
             Route::delete('ujian/sesi/{ujianSesi}',    [UjianController::class, 'destroySesi'])->name('ujian.sesi.destroy');
+
+            // ── Ruangan & penempatan peserta ──────────────────────────
+            // Satuan ujian adalah RUANG, bukan kelas: satu ruang berisi
+            // campuran santri beberapa kelas yang diselang-seling.
+            Route::post('ujian/{ujian}/ruangan',        [UjianController::class, 'storeRuangan'])->name('ujian.ruangan.store');
+            Route::post('ujian/{ujian}/ruangan/massal', [UjianController::class, 'ruanganMassal'])->name('ujian.ruangan.massal');
+            Route::delete('ujian/ruangan/{ujianRuangan}', [UjianController::class, 'destroyRuangan'])->name('ujian.ruangan.destroy');
+            Route::get('ujian/ruangan/{ujianRuangan}/denah', [UjianController::class, 'denah'])->name('ujian.ruangan.denah');
+            Route::post('ujian/{ujian}/sebar-peserta',  [UjianController::class, 'sebarPeserta'])->name('ujian.sebar-peserta');
+            Route::post('ujian/peserta/{ujianPeserta}/pindah', [UjianController::class, 'pindahPeserta'])->name('ujian.peserta.pindah');
+
+            // Penjaga pendamping — satu ruang boleh dijaga lebih dari satu guru.
+            Route::post('ujian/sesi/{ujianSesi}/pendamping',       [UjianController::class, 'tambahPendamping'])->name('ujian.sesi.pendamping');
+            Route::post('ujian/sesi/{ujianSesi}/lepas-pendamping', [UjianController::class, 'lepasPendamping'])->name('ujian.sesi.lepas-pendamping');
             Route::get('ujian/sesi/{ujianSesi}/calon-penjaga', [UjianController::class, 'calonPenjaga'])->name('ujian.sesi.calon-penjaga');
             Route::post('ujian/sesi/{ujianSesi}/penjaga',       [UjianController::class, 'tunjukPenjaga'])->name('ujian.sesi.penjaga');
             Route::post('ujian/sesi/{ujianSesi}/lepas-penjaga', [UjianController::class, 'lepasPenjaga'])->name('ujian.sesi.lepas-penjaga');

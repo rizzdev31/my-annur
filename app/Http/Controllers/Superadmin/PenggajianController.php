@@ -481,6 +481,10 @@ class PenggajianController extends Controller
                 ->update(['vakasi_dibayar' => false, 'dibayar_periode_id' => null]);
             $ujian = \App\Models\UjianSesi::where('dibayar_periode_id', $periode->id)
                 ->update(['vakasi_dibayar' => false, 'dibayar_periode_id' => null]);
+            // Penjaga pendamping punya buku-besarnya sendiri; tanpa ini
+            // vakasi mereka ikut hangus saat periode digenerate ulang.
+            $ujian += \App\Models\UjianSesiPenjaga::where('dibayar_periode_id', $periode->id)
+                ->update(['vakasi_dibayar' => false, 'dibayar_periode_id' => null]);
 
             return compact('slip', 'detail', 'piket', 'ujian');
         });

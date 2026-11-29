@@ -171,7 +171,26 @@ class UjianService
             throw new \DomainException('Jam selesai harus setelah jam mulai.');
         }
 
-        if ($bentrok = $this->sesiKelasBentrok($ujian, (int) $d['kelas_id'], $tanggal, $jamMulai, $jamSelesai)) {
+        // Satuan sesi adalah RUANG. Kelas tetap diterima untuk pola lama
+        // (satu kelas utuh satu sesi), tapi ruang yang diutamakan: satu ruang
+        // berisi campuran beberapa kelas, dan kelas_id-nya memang kosong.
+        $ruanganId = isset($d['ujian_ruangan_id']) ? (int) $d['ujian_ruangan_id'] : null;
+        $kelasId   = isset($d['kelas_id']) && $d['kelas_id'] ? (int) $d['kelas_id'] : null;
+
+        if (!$ruanganId && !$kelasId) {
+            throw new \DomainException('Sesi harus menyebut ruang ujian atau kelas.');
+        }
+
+        if ($ruanganId) {
+            $ruang = \App\Models\UjianRuangan::find($ruanganId);
+            if (!$ruang || $ruang->ujian_id !== $ujian->id) {
+                throw new \DomainException('Ruang itu bukan milik paket ujian ini.');
+            }
+            if ($bentrok = $this->sesiRuangBentrok($ruanganId, $tanggal, $jamMulai, $jamSelesai)) {
+                throw new \DomainException(
+                    "Ruang {$ruang->nama} sudah dipakai sesi {$bentrok->jamLabel()} pada tanggal itu.");
+            }
+        } elseif ($bentrok = $this->sesiKelasBentrok($ujian, $kelasId, $tanggal, $jamMulai, $jamSelesai)) {
             throw new \DomainException("Kelas ini sudah punya sesi ujian {$bentrok->jamLabel()} pada tanggal itu.");
         }
 
@@ -182,9 +201,10 @@ class UjianService
             'tanggal'           => $tanggal,
             'jam_mulai'         => $jamMulai,
             'jam_selesai'       => $jamSelesai,
-            'kelas_id'          => (int) $d['kelas_id'],
+            'ujian_ruangan_id'  => $ruanganId,
+            'kelas_id'          => $kelasId,
             'mata_pelajaran_id' => (int) $d['mata_pelajaran_id'],
-            'ruangan'           => $d['ruangan'] ?? null,
+            'ruangan'           => $d['ruangan'] ?? ($ruanganId ? \App\Models\UjianRuangan::find($ruanganId)?->nama : null),
             // JP hanya catatan; vakasi penjaga tetap per sesi.
             'jumlah_jp'         => max(1, (int) round($menit / 45)),
             'catatan'           => $d['catatan'] ?? null,
@@ -206,16 +226,39 @@ class UjianService
      */
     public function generate(Ujian $ujian, array $slot, array $kelasIds): array
     {
+        return $this->generateSesi($ujian, $slot, ['kelas' => $kelasIds]);
+    }
+
+    /**
+     * Susun banyak sesi sekaligus: tiap slot jam × tiap SASARAN.
+     *
+     * Sasarannya bisa ruang (`['ruangan' => [id,...]]`) atau kelas
+     * (`['kelas' => [id,...]]`). Ruang adalah pola yang dipakai sekarang:
+     * satu slot jam menghasilkan satu sesi per ruang, dan tiap ruang sudah
+     * berisi campuran santri hasil penyebaran.
+     *
+     * Bentrok dan tanggal terkunci DILEWATI dan dilaporkan, bukan
+     * menggagalkan seluruh penyusunan — panitia biasanya menyusun ulang
+     * berkali-kali, dan satu tabrakan tidak boleh membuang sisanya.
+     */
+    public function generateSesi(Ujian $ujian, array $slot, array $sasaran): array
+    {
         $hasil = ['dibuat' => 0, 'dilewati' => 0, 'alasan' => []];
 
+        $pakaiRuang = !empty($sasaran['ruangan']);
+        $daftar = $pakaiRuang ? $sasaran['ruangan'] : ($sasaran['kelas'] ?? []);
+
         foreach ($slot as $s) {
-            foreach ($kelasIds as $kelasId) {
+            foreach ($daftar as $id) {
+                $kunci = $pakaiRuang ? ['ujian_ruangan_id' => $id] : ['kelas_id' => $id];
                 try {
-                    $this->tambahSesi($ujian, $s + ['kelas_id' => $kelasId]);
+                    $this->tambahSesi($ujian, $s + $kunci);
                     $hasil['dibuat']++;
                 } catch (\DomainException $e) {
                     $hasil['dilewati']++;
-                    $nama = Kelas::find($kelasId)?->nama ?? "kelas #{$kelasId}";
+                    $nama = $pakaiRuang
+                        ? (\App\Models\UjianRuangan::find($id)?->nama ?? "ruang #{$id}")
+                        : (Kelas::find($id)?->nama ?? "kelas #{$id}");
                     $hasil['alasan'][] = "{$s['tanggal']} {$nama}: " . $e->getMessage();
                 }
             }
@@ -264,19 +307,102 @@ class UjianService
                 AbsensiMengajar::where('jadwal_mengajar_id', $lamaJadwal->id)->delete();
             }
 
+            $penjagaLama = $sesi->penjaga_id;
+            $nominal = $sesi->vakasi_dibayar ? $sesi->nominal_vakasi : $this->nominalVakasi($penjagaId);
+
             $sesi->update([
                 'penjaga_id'     => $penjagaId,
                 // Snapshot nominal: tarif boleh berubah tanpa mengubah slip terbit.
-                'nominal_vakasi' => $sesi->vakasi_dibayar
-                    ? $sesi->nominal_vakasi
-                    : $this->nominalVakasi($penjagaId),
+                'nominal_vakasi' => $nominal,
             ]);
 
-            $this->pastikanJadwal($sesi->fresh());
+            // Pivot penjaga: yang utama dicatat juga di sana supaya seluruh
+            // penjaga satu sesi bisa dibaca dari satu tempat.
+            if ($penjagaLama && $penjagaLama !== $penjagaId) {
+                \App\Models\UjianSesiPenjaga::where('ujian_sesi_id', $sesi->id)
+                    ->where('tenaga_pendidik_id', $penjagaLama)->where('is_utama', true)->delete();
+                $this->hapusJadwalPenjaga($sesi, $penjagaLama);
+            }
+
+            \App\Models\UjianSesiPenjaga::updateOrCreate(
+                ['ujian_sesi_id' => $sesi->id, 'tenaga_pendidik_id' => $penjagaId],
+                ['is_utama' => true, 'nominal_vakasi' => $nominal],
+            );
+
+            $this->pastikanJadwal($sesi->fresh(), $penjagaId, true);
             LiburMengajarService::lupakanPeta();
 
             return $sesi->fresh();
         });
+    }
+
+    /**
+     * Tambahkan penjaga PENDAMPING pada sesi yang sudah punya penjaga utama.
+     *
+     * Pendamping mendapat jadwalnya sendiri — jadi absensi mengajar, JP, dan
+     * vakasinya terhitung seperti penjaga utama — tetapi jadwalnya TIDAK
+     * membawa daftar santri. Kalau dibawa, satu santri akan terabsen dua kali
+     * untuk ruang yang sama.
+     */
+    public function tambahPendamping(UjianSesi $sesi, int $tpId): \App\Models\UjianSesiPenjaga
+    {
+        if (!$sesi->penjaga_id) {
+            throw new \DomainException('Tunjuk penjaga utamanya dulu sebelum menambah pendamping.');
+        }
+        if ((int) $sesi->penjaga_id === $tpId) {
+            throw new \DomainException('Guru ini sudah menjadi penjaga utama sesi tersebut.');
+        }
+        if ($alasan = $this->alasanTakBolehJaga($sesi, $tpId)) {
+            throw new \DomainException($alasan);
+        }
+
+        return DB::transaction(function () use ($sesi, $tpId) {
+            $baris = \App\Models\UjianSesiPenjaga::updateOrCreate(
+                ['ujian_sesi_id' => $sesi->id, 'tenaga_pendidik_id' => $tpId],
+                ['is_utama' => false, 'nominal_vakasi' => $this->nominalVakasi($tpId)],
+            );
+
+            $this->pastikanJadwal($sesi, $tpId, false);
+            LiburMengajarService::lupakanPeta();
+
+            return $baris;
+        });
+    }
+
+    /** Lepas satu pendamping (penjaga utama dilepas lewat lepasPenjaga). */
+    public function lepasPendamping(UjianSesi $sesi, int $tpId): void
+    {
+        $baris = \App\Models\UjianSesiPenjaga::where('ujian_sesi_id', $sesi->id)
+            ->where('tenaga_pendidik_id', $tpId)->first();
+
+        if (!$baris) return;
+        if ($baris->is_utama) {
+            throw new \DomainException('Itu penjaga utama — lepaskan lewat tombol lepas penjaga.');
+        }
+        if ($baris->vakasi_dibayar) {
+            throw new \DomainException('Vakasi pendamping ini sudah dibayar, tidak dapat dilepas.');
+        }
+
+        DB::transaction(function () use ($sesi, $tpId, $baris) {
+            $this->hapusJadwalPenjaga($sesi, $tpId);
+            $baris->delete();
+        });
+        LiburMengajarService::lupakanPeta();
+    }
+
+    /** Hapus jadwal (dan absensinya) milik SATU penjaga pada sesi ini. */
+    private function hapusJadwalPenjaga(UjianSesi $sesi, int $tpId): int
+    {
+        $jadwal = JadwalMengajar::where('ujian_sesi_id', $sesi->id)
+            ->where('tenaga_pendidik_id', $tpId)->get();
+
+        $n = 0;
+        foreach ($jadwal as $j) {
+            $n += AbsensiMengajar::where('jadwal_mengajar_id', $j->id)->delete();
+            $j->delete();
+        }
+
+        return $n;
     }
 
     /** Lepas penjaga (sesi kembali "belum ada penjaga") beserta jadwalnya. */
@@ -499,49 +625,69 @@ class UjianService
     // ══════════════════════════════════════════════════════════════════════
 
     /** Buat/perbarui jadwal sehari milik sesi ini. */
-    private function pastikanJadwal(UjianSesi $sesi): JadwalMengajar
+    /**
+     * Pastikan ada baris jadwal untuk SATU penjaga pada sesi ini.
+     *
+     * Dulu satu sesi = satu jadwal. Sejak satu ruang boleh dijaga lebih dari
+     * satu guru, jadwalnya satu PER PENJAGA — supaya tiap penjaga punya
+     * absensi mengajar, JP, dan vakasinya sendiri.
+     *
+     * Hanya jadwal `$bawaRoster` yang memuat daftar santri. Kalau semua
+     * membawanya, satu santri akan terabsen sekali oleh tiap penjaga di ruang
+     * yang sama.
+     *
+     * `kelas_id` sengaja dibiarkan null untuk sesi berbasis ruang: ruangnya
+     * campuran, dan memaksakan satu kelas ke sana akan membuat laporan
+     * kehadiran mengarang kelas yang tidak sesuai.
+     */
+    private function pastikanJadwal(UjianSesi $sesi, ?int $tpId = null, bool $bawaRoster = true): JadwalMengajar
     {
-        $kelas = Kelas::find($sesi->kelas_id);
+        $tpId ??= (int) $sesi->penjaga_id;
+
+        $kelas = $sesi->kelas_id ? Kelas::find($sesi->kelas_id) : null;
+        $ruang = $sesi->ujian_ruangan_id ? \App\Models\UjianRuangan::find($sesi->ujian_ruangan_id) : null;
         $ta    = TahunAjaran::where('is_aktif', true)->first()
             ?? TahunAjaran::orderByDesc('id')->first();
         $tanggal = $sesi->tanggal->toDateString();
 
-        $jadwal = JadwalMengajar::updateOrCreate(
-            ['ujian_sesi_id' => $sesi->id],
+        return JadwalMengajar::updateOrCreate(
+            ['ujian_sesi_id' => $sesi->id, 'tenaga_pendidik_id' => $tpId],
             [
                 'tahun_ajaran_id'    => $ta?->id,
-                'tenaga_pendidik_id' => $sesi->penjaga_id,
                 'mata_pelajaran_id'  => $sesi->mata_pelajaran_id,
                 'kelas_id'           => $sesi->kelas_id,
-                'kelas'              => $kelas?->nama ?? '—',
+                // Label yang dibaca manusia: nama ruang bila berbasis ruang.
+                'kelas'              => $ruang?->nama ?? $kelas?->nama ?? '—',
                 'hari'               => TimezoneHelper::namaHariDB($sesi->tanggal),
                 'jam_mulai'          => $sesi->jam_mulai,
                 'jam_selesai'        => $sesi->jam_selesai,
                 'jumlah_jp'          => $sesi->jumlah_jp,
-                'ruangan'            => $sesi->ruangan,
+                'ruangan'            => $ruang?->nama ?? $sesi->ruangan,
                 'is_aktif'           => true,
+                'ujian_bawa_roster'  => $bawaRoster,
                 // Hanya berlaku pada tanggalnya — inilah yang mencegah sesi ujian
                 // muncul lagi setiap pekan di hari yang sama.
                 'berlaku_mulai'      => $tanggal,
                 'berlaku_selesai'    => $tanggal,
             ]
         );
-
-        return $jadwal;
     }
 
     /** Hapus jadwal sesi + absensinya. Return jumlah absensi yang terhapus. */
     private function hapusJadwalSesi(UjianSesi $sesi): int
     {
-        $jadwal = $sesi->jadwal;
-        if (!$jadwal) return 0;
+        // SELURUH jadwal sesi, bukan hanya milik penjaga utama: sejak satu
+        // ruang boleh dijaga berdua, jadwal pendamping akan tertinggal yatim
+        // bila yang dibuang cuma satu.
+        $jadwal = $sesi->semuaJadwal()->get();
+        if ($jadwal->isEmpty()) return 0;
 
-        $idAbsensi = AbsensiMengajar::where('jadwal_mengajar_id', $jadwal->id)->pluck('id');
+        $idAbsensi = AbsensiMengajar::whereIn('jadwal_mengajar_id', $jadwal->pluck('id'))->pluck('id');
         $n = $idAbsensi->count();
         // Log koreksi ber-FK tanpa cascade — rujukannya dilepas dulu.
         app(KoreksiPembelajaranService::class)->lepaskanJejakAbsensi($idAbsensi->all());
         AbsensiMengajar::whereIn('id', $idAbsensi)->delete();  // roster ikut (cascade)
-        $jadwal->delete();
+        JadwalMengajar::whereIn('id', $jadwal->pluck('id'))->delete();
 
         return $n;
     }
@@ -566,6 +712,22 @@ class UjianService
             });
 
         return (float) ($setting->nominal ?? 0);
+    }
+
+    /**
+     * Sesi lain yang memakai ruang yang sama dan jamnya beririsan.
+     *
+     * Dicari lintas PAKET ujian, bukan hanya dalam paket ini: ruang fisik
+     * yang sama tidak bisa dipakai ujian SMP dan MA sekaligus, sekalipun
+     * keduanya disusun sebagai paket terpisah.
+     */
+    private function sesiRuangBentrok(int $ruanganId, string $tanggal, string $jamMulai, string $jamSelesai): ?UjianSesi
+    {
+        return UjianSesi::where('ujian_ruangan_id', $ruanganId)
+            ->whereDate('tanggal', $tanggal)
+            ->where('jam_mulai', '<', $jamSelesai)
+            ->where('jam_selesai', '>', $jamMulai)
+            ->first();
     }
 
     private function sesiKelasBentrok(Ujian $ujian, int $kelasId, string $tanggal, string $jamMulai, string $jamSelesai): ?UjianSesi

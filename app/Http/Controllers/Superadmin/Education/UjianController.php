@@ -7,7 +7,10 @@ use App\Models\Kelas;
 use App\Models\MataPelajaran;
 use App\Models\Ujian;
 use App\Models\UjianSesi;
+use App\Models\UjianRuangan;
+use App\Models\UjianPeserta;
 use App\Services\UjianService;
+use App\Services\UjianRuanganService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -27,7 +30,9 @@ class UjianController extends Controller
         $tahun = (int) ($request->tahun ?: now()->year);
 
         $daftar = Ujian::with(['sesi.kelas:id,nama', 'sesi.mataPelajaran:id,nama',
-                'sesi.penjaga.user:id,name', 'sesi.jadwal:id,ujian_sesi_id', 'dibuatOleh:id,name'])
+                'sesi.penjaga.user:id,name', 'sesi.jadwal:id,ujian_sesi_id',
+                'sesi.ruangan:id,nama', 'sesi.penjagaSesi.tenagaPendidik.user:id,name',
+                'ruangan', 'dibuatOleh:id,name'])
             ->whereYear('tanggal_mulai', $tahun)
             ->orderByDesc('tanggal_mulai')->get()
             ->map(fn ($u) => $this->paketPayload($u));
@@ -35,6 +40,7 @@ class UjianController extends Controller
         return Inertia::render('Admin/SmartEducation/Ujian/Index', [
             'ujian'      => $daftar,
             'tahun'      => $tahun,
+            'opsiKelasRuang' => app(UjianRuanganService::class)->opsiKelas(),
             'kelasOpsi'  => Kelas::aktif()->reguler()->orderBy('nama')
                 ->get(['id', 'nama', 'jenis'])
                 ->map(fn ($k) => ['id' => $k->id, 'nama' => $k->nama, 'jenis' => $k->jenis]),
@@ -94,6 +100,10 @@ class UjianController extends Controller
             'libur_aktif'     => $u->liburPembelajaran && !$u->liburPembelajaran->is_dibatalkan,
             'dibuat_oleh'     => $u->dibuatOleh?->name,
             'sesi'            => $sesi,
+            // Ruangan + ringkasan penempatan. Satuan ujian sekarang RUANG,
+            // jadi layar perlu tahu daya tampung dan berapa yang sudah duduk
+            // sebelum panitia menyusun jadwal sesi.
+            'ruangan'         => app(UjianRuanganService::class)->ringkas($u),
             'belum_penjaga'   => $sesi->whereNull('penjaga_id')->count(),
             'belum_diabsen'   => $sesi->where('sudah_dijaga', false)->whereNotNull('penjaga_id')->count(),
             'tanggal_cakupan' => $u->tanggalCakupan(),
@@ -222,6 +232,158 @@ class UjianController extends Controller
     // ══════════════════════════════════════════════════════════════════════
 
     /** Kandidat penjaga + alasan bila tidak bisa (JSON). */
+    // ═══════════════════════════════════════════════════════════════════
+    // Ruangan & penempatan peserta
+    // ═══════════════════════════════════════════════════════════════════
+
+    public function storeRuangan(Request $request, Ujian $ujian)
+    {
+        $d = $request->validate([
+            'nama'      => 'required|string|max:60',
+            'kapasitas' => 'nullable|integer|min:1|max:200',
+            'lokasi'    => 'nullable|string|max:100',
+            'urutan'    => 'nullable|integer|min:0|max:999',
+        ]);
+
+        app(UjianRuanganService::class)->simpanRuangan($ujian, $d);
+
+        return back()->with('success', "Ruang {$d['nama']} ditambahkan.");
+    }
+
+    /** Buat "Ruang 1".."Ruang N" sekaligus — mengetik sepuluh ruang itu kerja sia-sia. */
+    public function ruanganMassal(Request $request, Ujian $ujian)
+    {
+        $d = $request->validate([
+            'jumlah'    => 'required|integer|min:1|max:50',
+            'kapasitas' => 'required|integer|min:1|max:200',
+            'awalan'    => 'nullable|string|max:20',
+        ]);
+
+        $n = app(UjianRuanganService::class)
+            ->buatRuanganMassal($ujian, $d['jumlah'], $d['kapasitas'], $d['awalan'] ?: 'Ruang');
+
+        return back()->with('success', "{$n} ruang dibuat.");
+    }
+
+    public function destroyRuangan(UjianRuangan $ujianRuangan)
+    {
+        try {
+            app(UjianRuanganService::class)->hapusRuangan($ujianRuangan);
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Ruang dihapus.');
+    }
+
+    /**
+     * Sebar santri kelas terpilih ke seluruh ruang.
+     *
+     * Selalu menulis ulang penempatan paket ini — menambal sebagian
+     * menghasilkan denah separuh lama separuh baru dengan nomor kursi yang
+     * bentrok, lebih buruk daripada mengacak dan mencetak ulang.
+     */
+    public function sebarPeserta(Request $request, Ujian $ujian)
+    {
+        $d = $request->validate([
+            'kelas'   => 'required|array|min:1',
+            'kelas.*' => 'integer|exists:kelas,id',
+            'pola'    => 'nullable|in:selang_kelas,acak,urut_nama',
+        ]);
+
+        try {
+            $h = app(UjianRuanganService::class)
+                ->sebarPeserta($ujian, $d['kelas'], $d['pola'] ?? 'selang_kelas');
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        $pesan = sprintf('%d santri ditempatkan ke %d ruang.', $h['ditempatkan'], $h['ruangan']);
+        if ($h['tak_tertampung'] > 0) {
+            // Diberitahukan terang-terangan: santri yang tidak kebagian kursi
+            // tidak akan muncul di daftar hadir mana pun, dan diamnya mudah
+            // dikira sudah beres.
+            $pesan .= sprintf(' PERHATIAN: %d santri TIDAK tertampung — tambah ruang atau besarkan kapasitas,'
+                . ' lalu sebar ulang.', $h['tak_tertampung']);
+        }
+
+        return back()->with('success', $pesan);
+    }
+
+    public function pindahPeserta(Request $request, UjianPeserta $ujianPeserta)
+    {
+        $d = $request->validate(['ujian_ruangan_id' => 'required|integer|exists:ujian_ruangan,id']);
+
+        try {
+            app(UjianRuanganService::class)
+                ->pindahPeserta($ujianPeserta, UjianRuangan::findOrFail($d['ujian_ruangan_id']));
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Peserta dipindahkan.');
+    }
+
+    /** Denah tempat duduk satu ruang — untuk dicetak dan ditempel di pintu. */
+    public function denah(UjianRuangan $ujianRuangan)
+    {
+        $ujianRuangan->load(['ujian:id,nama,tanggal_mulai,tanggal_selesai']);
+
+        return Inertia::render('Admin/SmartEducation/Ujian/Denah', [
+            'ruangan' => [
+                'id'        => $ujianRuangan->id,
+                'nama'      => $ujianRuangan->nama,
+                'lokasi'    => $ujianRuangan->lokasi,
+                'kapasitas' => $ujianRuangan->kapasitas,
+                'ujian'     => $ujianRuangan->ujian?->nama,
+            ],
+            'peserta' => $ujianRuangan->peserta()->with(['santri:id,nama_lengkap,nip', 'kelas:id,nama'])
+                ->get()->map(fn ($p) => [
+                    'kursi' => $p->nomor_kursi,
+                    'nama'  => $p->santri?->nama_lengkap ?? '—',
+                    'nisn'  => $p->santri?->nip,
+                    'kelas' => $p->kelas?->nama ?? '—',
+                ]),
+            'sesi' => $ujianRuangan->sesi()->with('mataPelajaran:id,nama')
+                ->orderBy('tanggal')->orderBy('jam_mulai')->get()
+                ->map(fn ($x) => [
+                    'tanggal' => $x->tanggal?->locale('id')->isoFormat('ddd, D MMM'),
+                    'jam'     => $x->jamLabel(),
+                    'mapel'   => $x->mataPelajaran?->nama ?? '—',
+                ]),
+        ]);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════
+    // Penjaga pendamping
+    // ═══════════════════════════════════════════════════════════════════
+
+    public function tambahPendamping(Request $request, UjianSesi $ujianSesi)
+    {
+        $d = $request->validate(['tenaga_pendidik_id' => 'required|integer|exists:tenaga_pendidik,id']);
+
+        try {
+            app(UjianService::class)->tambahPendamping($ujianSesi, (int) $d['tenaga_pendidik_id']);
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Penjaga pendamping ditambahkan.');
+    }
+
+    public function lepasPendamping(Request $request, UjianSesi $ujianSesi)
+    {
+        $d = $request->validate(['tenaga_pendidik_id' => 'required|integer']);
+
+        try {
+            app(UjianService::class)->lepasPendamping($ujianSesi, (int) $d['tenaga_pendidik_id']);
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Pendamping dilepas.');
+    }
+
     public function calonPenjaga(UjianSesi $ujianSesi): JsonResponse
     {
         return response()->json(['success' => true, 'data' => [

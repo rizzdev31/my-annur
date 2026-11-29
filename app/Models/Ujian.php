@@ -38,6 +38,17 @@ class Ujian extends Model
         return $this->hasMany(UjianSesi::class)->orderBy('tanggal')->orderBy('jam_mulai');
     }
 
+    public function ruangan()
+    {
+        return $this->hasMany(UjianRuangan::class)->orderBy('urutan')->orderBy('nama');
+    }
+
+    /** Penempatan santri ke ruang — berlaku untuk seluruh paket ujian. */
+    public function peserta()
+    {
+        return $this->hasMany(UjianPeserta::class);
+    }
+
     public function liburPembelajaran()
     {
         return $this->belongsTo(LiburPembelajaran::class, 'libur_pembelajaran_id');

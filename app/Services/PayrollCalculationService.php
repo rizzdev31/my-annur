@@ -723,6 +723,62 @@ class PayrollCalculationService
             ];
         }
 
+        // ── Penjaga PENDAMPING ───────────────────────────────────────────
+        // Satu ruang boleh dijaga lebih dari satu guru. Penjaga utama dibayar
+        // lewat `ujian_sesi` di atas (jalur lama, sekaligus jalur inval);
+        // pendamping punya barisnya sendiri di `ujian_sesi_penjaga` dengan
+        // nominal yang di-snapshot saat ditunjuk.
+        //
+        // Buktinya tetap kehadiran: pendamping dibayar hanya bila jadwalnya
+        // sendiri punya absensi mengajar. Tidak ada bukti hadir, tidak ada
+        // vakasi — aturan yang sama dengan penjaga utama.
+        $pendamping = \App\Models\UjianSesiPenjaga::with(['sesi.ujian:id,nama,dibatalkan_pada',
+                'sesi.mataPelajaran:id,nama', 'sesi.ruangan:id,nama'])
+            ->where('tenaga_pendidik_id', $guru->id)
+            ->where('is_utama', false)
+            ->whereHas('sesi', fn ($q) => $q
+                ->whereBetween('tanggal', [$mulai->toDateString(), $selesai->toDateString()])
+                ->whereHas('ujian', fn ($u) => $u->whereNull('dibatalkan_pada')))
+            ->get();
+
+        $idPendamping = [];
+
+        foreach ($pendamping as $p) {
+            $sesiP = $p->sesi;
+            if (!$sesiP) continue;
+
+            $hadir = \App\Models\AbsensiMengajar::whereIn(
+                'jadwal_mengajar_id',
+                \App\Models\JadwalMengajar::where('ujian_sesi_id', $sesiP->id)
+                    ->where('tenaga_pendidik_id', $guru->id)->pluck('id')
+            )->exists();
+            if (!$hadir) continue;
+
+            $nominal = (float) $p->nominal_vakasi;
+            $total  += $nominal;
+            $idPendamping[] = $p->id;
+
+            $details[] = [
+                'tipe'             => 'vakasi_jaga_ujian',
+                'keterangan'       => 'Jaga ujian (pendamping) '
+                    . ($sesiP->ruangan?->nama ?? $sesiP->ruangan ?? '—') . ' — '
+                    . ($sesiP->mataPelajaran?->nama ?? '—') . ' · '
+                    . $sesiP->tanggal->toDateString() . ' ' . $sesiP->jamLabel(),
+                'jumlah_satuan'    => 1,
+                'satuan'           => 'sesi',
+                'nilai_per_satuan' => $nominal,
+                'subtotal'         => $nominal,
+                'referensi_ids'    => [],
+            ];
+        }
+
+        if ($periodeId && $idPendamping) {
+            \App\Models\UjianSesiPenjaga::whereIn('id', $idPendamping)->update([
+                'vakasi_dibayar'     => true,
+                'dibayar_periode_id' => $periodeId,
+            ]);
+        }
+
         // Tandai terbayar agar sesi tidak dibayar ulang bila periode digenerate lagi.
         if ($periodeId && $ids) {
             \App\Models\UjianSesi::whereIn('id', $ids)->update([

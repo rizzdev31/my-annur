@@ -1,0 +1,346 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Kelas;
+use App\Models\Santri;
+use App\Models\Ujian;
+use App\Models\UjianPeserta;
+use App\Models\UjianRuangan;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Ruangan ujian dan penyebaran santri ke dalamnya.
+ *
+ * ── Kenapa berbasis ruang, bukan kelas ──────────────────────────────────
+ * Rancangan awal menjadikan kelas sebagai satuan sesi, dan `ruangan` hanya
+ * label teks. Pola ujian yang paling lazim tidak bisa diungkapkan dengan itu:
+ * satu ruang berisi campuran santri dari beberapa kelas, diselang-seling
+ * supaya tidak duduk bersebelahan dengan teman sekelasnya.
+ *
+ * ── Cara menyebarnya ────────────────────────────────────────────────────
+ * Bukan acak murni. Acak murni kerap menaruh empat anak sekelas berurutan,
+ * yang justru menghilangkan alasan mencampur. Yang dipakai: santri
+ * dikelompokkan per kelas, tiap kelompok diacak, lalu diambil BERGILIRAN
+ * satu per satu dari kelompok terbesar ke terkecil. Hasilnya kursi 1, 2, 3
+ * hampir selalu berasal dari kelas berbeda, dan kelas besar tidak menumpuk
+ * di ruang terakhir.
+ */
+class UjianRuanganService
+{
+    /** Kapasitas bawaan satu ruang bila admin tidak menentukan. */
+    public const KAPASITAS_BAWAAN = 20;
+
+    // ═════════════════════════════════════════════════════════════════════
+    // Ruangan
+    // ═════════════════════════════════════════════════════════════════════
+
+    public function simpanRuangan(Ujian $ujian, array $d, ?UjianRuangan $ruangan = null): UjianRuangan
+    {
+        $data = [
+            'ujian_id'  => $ujian->id,
+            'nama'      => trim($d['nama']),
+            'kapasitas' => max(1, (int) ($d['kapasitas'] ?? self::KAPASITAS_BAWAAN)),
+            'lokasi'    => $d['lokasi'] ?? null,
+            'urutan'    => (int) ($d['urutan'] ?? 0),
+        ];
+
+        if ($ruangan) {
+            $ruangan->update($data);
+
+            return $ruangan->refresh();
+        }
+
+        return UjianRuangan::create($data);
+    }
+
+    /**
+     * Buat beberapa ruang sekaligus: "Ruang 1".."Ruang N".
+     *
+     * Dipakai saat menyiapkan ujian dari nol — mengetik sepuluh ruang satu
+     * per satu adalah pekerjaan yang tidak perlu ada.
+     */
+    public function buatRuanganMassal(Ujian $ujian, int $jumlah, int $kapasitas, string $awalan = 'Ruang'): int
+    {
+        $jumlah = max(1, min(50, $jumlah));
+        $mulai  = (int) UjianRuangan::where('ujian_id', $ujian->id)->count();
+        $dibuat = 0;
+
+        for ($i = 1; $i <= $jumlah; $i++) {
+            $nama = sprintf('%s %d', $awalan, $mulai + $i);
+            if (UjianRuangan::where('ujian_id', $ujian->id)->where('nama', $nama)->exists()) {
+                continue;
+            }
+            UjianRuangan::create([
+                'ujian_id'  => $ujian->id,
+                'nama'      => $nama,
+                'kapasitas' => max(1, $kapasitas),
+                'urutan'    => $mulai + $i,
+            ]);
+            $dibuat++;
+        }
+
+        return $dibuat;
+    }
+
+    /**
+     * Hapus ruang. Ditolak bila sudah dipakai sesi — menghapusnya akan
+     * menyeret sesi beserta jadwal dan absensinya lewat cascade.
+     */
+    public function hapusRuangan(UjianRuangan $ruangan): void
+    {
+        if ($ruangan->sesi()->exists()) {
+            throw new \DomainException(
+                'Ruang ini sudah dipakai pada jadwal sesi ujian. Hapus sesinya dulu.');
+        }
+
+        $ruangan->peserta()->delete();
+        $ruangan->delete();
+    }
+
+    // ═════════════════════════════════════════════════════════════════════
+    // Penyebaran peserta
+    // ═════════════════════════════════════════════════════════════════════
+
+    /**
+     * Sebar santri dari kelas terpilih ke seluruh ruang paket ujian ini.
+     *
+     * @param array $kelasIds kelas yang ikut ujian
+     * @param string $pola    'selang_kelas' (bergiliran antar kelas) | 'acak' | 'urut_nama'
+     *
+     * Penyebaran selalu MENULIS ULANG seluruh penempatan paket ini. Menambal
+     * sebagian terdengar lebih sopan, tetapi menghasilkan denah yang separuh
+     * lama separuh baru dan nomor kursi yang bentrok — lebih buruk daripada
+     * mengacak ulang dan mencetak ulang denahnya.
+     *
+     * @return array{ditempatkan:int, ruangan:int, tak_tertampung:int, per_ruangan:array}
+     */
+    public function sebarPeserta(Ujian $ujian, array $kelasIds, string $pola = 'selang_kelas'): array
+    {
+        $ruangan = $ujian->ruangan()->get();
+        if ($ruangan->isEmpty()) {
+            throw new \DomainException('Belum ada ruang pada paket ujian ini. Buat ruangnya dulu.');
+        }
+
+        $kelasIds = array_values(array_filter($kelasIds));
+        if (!$kelasIds) {
+            throw new \DomainException('Pilih minimal satu kelas yang mengikuti ujian.');
+        }
+
+        $urutan = $this->susunUrutan($kelasIds, $pola);
+        if (!$urutan) {
+            throw new \DomainException('Tidak ada santri aktif pada kelas yang dipilih.');
+        }
+
+        $dayaTampung = (int) $ruangan->sum('kapasitas');
+
+        $hasil = DB::transaction(function () use ($ujian, $ruangan, $urutan) {
+            UjianPeserta::where('ujian_id', $ujian->id)->delete();
+
+            $baris = [];
+            $perRuangan = [];
+            $now = now();
+            $i = 0;
+
+            // Jatah per ruang DIRATAKAN, bukan diisi berurutan sampai penuh.
+            // Pengisian berurutan menghasilkan ruang terakhir berisi sisa:
+            // terukur 121 santri di 7 ruang berkapasitas 20 menjadi
+            // 20-20-20-20-20-20-1. Ruang ujian berisi satu orang itu janggal
+            // dan boros pengawas. Yang ini membaginya 18-18-17-17-17-17-17.
+            $jatah = $this->ratakan($ruangan->pluck('kapasitas')->all(), count($urutan));
+
+            foreach ($ruangan as $idx => $r) {
+                $kursi = 1;
+                $batas = $jatah[$idx] ?? 0;
+                while ($kursi <= $batas && $i < count($urutan)) {
+                    $s = $urutan[$i];
+                    $baris[] = [
+                        'ujian_id'         => $ujian->id,
+                        'ujian_ruangan_id' => $r->id,
+                        'santri_id'        => $s['id'],
+                        'kelas_id'         => $s['kelas_id'],
+                        'nomor_kursi'      => $kursi,
+                        'created_at'       => $now,
+                        'updated_at'       => $now,
+                    ];
+                    $kursi++;
+                    $i++;
+                }
+                $perRuangan[$r->nama] = $kursi - 1;
+            }
+
+            foreach (array_chunk($baris, 300) as $bagian) {
+                DB::table('ujian_peserta')->insert($bagian);
+            }
+
+            return ['ditempatkan' => count($baris), 'per_ruangan' => $perRuangan];
+        });
+
+        return $hasil + [
+            'ruangan'        => $ruangan->count(),
+            'daya_tampung'   => $dayaTampung,
+            'tak_tertampung' => max(0, count($urutan) - $hasil['ditempatkan']),
+        ];
+    }
+
+    /**
+     * Bagi $jumlah orang ke sederet ruang seimbang, tanpa melewati kapasitas.
+     *
+     * Tiap ruang mengambil porsi dari sisa yang dibagi sisa ruang, dibulatkan
+     * ke atas, lalu dipotong kapasitasnya. Ruang yang kapasitasnya kecil
+     * otomatis menyerahkan kelebihannya ke ruang berikutnya.
+     */
+    private function ratakan(array $kapasitas, int $jumlah): array
+    {
+        $n = count($kapasitas);
+        $jatah = [];
+        $sisa = $jumlah;
+
+        foreach ($kapasitas as $idx => $kap) {
+            $ruangSisa = $n - $idx;
+            $porsi = $ruangSisa > 0 ? (int) ceil($sisa / $ruangSisa) : 0;
+            $ambil = max(0, min((int) $kap, $porsi, $sisa));
+            $jatah[$idx] = $ambil;
+            $sisa -= $ambil;
+        }
+
+        return $jatah;
+    }
+
+    /**
+     * Susun urutan santri sesuai pola.
+     *
+     * 'selang_kelas' mengambil bergiliran dari tiap kelas sehingga kursi
+     * berdampingan hampir selalu beda kelas. Kelompok diurutkan dari yang
+     * TERBANYAK supaya kelas besar habis merata, bukan menumpuk di ekor.
+     */
+    private function susunUrutan(array $kelasIds, string $pola): array
+    {
+        $perKelas = [];
+
+        foreach ($kelasIds as $kelasId) {
+            // anggotaKelas(): hanya keanggotaan yang masih berjalan. Tanpa itu
+            // santri yang pernah pindah kelas ikut terbawa dari kelas lamanya.
+            $daftar = Santri::where('is_aktif', true)
+                ->anggotaKelas((int) $kelasId)
+                ->orderBy('nama_lengkap')
+                ->get(['santri.id', 'santri.nama_lengkap'])
+                ->map(fn ($s) => ['id' => $s->id, 'kelas_id' => (int) $kelasId])
+                ->all();
+
+            if ($daftar) $perKelas[] = $daftar;
+        }
+
+        if (!$perKelas) return [];
+
+        if ($pola === 'urut_nama') {
+            return array_merge(...$perKelas);
+        }
+
+        if ($pola === 'acak') {
+            $semua = array_merge(...$perKelas);
+            shuffle($semua);
+
+            return $semua;
+        }
+
+        // selang_kelas: acak di dalam kelas, lalu ambil bergiliran.
+        foreach ($perKelas as &$g) shuffle($g);
+        unset($g);
+        usort($perKelas, fn ($a, $b) => count($b) <=> count($a));
+
+        $out = [];
+        $terbesar = max(array_map('count', $perKelas));
+        for ($i = 0; $i < $terbesar; $i++) {
+            foreach ($perKelas as $g) {
+                if (isset($g[$i])) $out[] = $g[$i];
+            }
+        }
+
+        return $out;
+    }
+
+    /** Pindahkan satu santri ke ruang lain (koreksi manual setelah diacak). */
+    public function pindahPeserta(UjianPeserta $peserta, UjianRuangan $tujuan): UjianPeserta
+    {
+        if ($tujuan->ujian_id !== $peserta->ujian_id) {
+            throw new \DomainException('Ruang tujuan bukan milik paket ujian yang sama.');
+        }
+        if ($tujuan->sisaKursi() <= 0) {
+            throw new \DomainException("Ruang {$tujuan->nama} sudah penuh.");
+        }
+
+        $kursi = (int) UjianPeserta::where('ujian_ruangan_id', $tujuan->id)->max('nomor_kursi');
+        $peserta->update(['ujian_ruangan_id' => $tujuan->id, 'nomor_kursi' => $kursi + 1]);
+
+        return $peserta->refresh();
+    }
+
+    /**
+     * Daftar santri untuk sebuah jadwal, SADAR UJIAN.
+     *
+     * Jadwal biasa mengambil daftarnya dari keanggotaan kelas. Jadwal sesi
+     * ujian berbasis ruang tidak bisa: ruangnya berisi campuran beberapa
+     * kelas, dan `jadwal_mengajar.kelas_id` bahkan kosong. Fungsi ini satu-
+     * satunya tempat perbedaan itu diputuskan, supaya pemanggilnya tidak
+     * perlu tahu apa-apa soal ujian.
+     *
+     * Mengembalikan null bila jadwal ini bukan sesi ujian berbasis ruang —
+     * pemanggil lalu memakai jalur kelas seperti biasa.
+     */
+    public function santriJadwal(\App\Models\JadwalMengajar $jadwal): ?\Illuminate\Support\Collection
+    {
+        if (!$jadwal->ujian_sesi_id) return null;
+
+        $sesi = \App\Models\UjianSesi::find($jadwal->ujian_sesi_id);
+        if (!$sesi || !$sesi->ujian_ruangan_id) return null;
+
+        // Penjaga tambahan TIDAK membawa roster: satu ruang dijaga dua orang
+        // tidak boleh menghasilkan dua set absensi untuk santri yang sama.
+        if (! $jadwal->ujian_bawa_roster) return collect();
+
+        return UjianPeserta::where('ujian_ruangan_id', $sesi->ujian_ruangan_id)
+            ->with('santri:id,nama_lengkap,nip')
+            ->orderBy('nomor_kursi')
+            ->get()
+            ->map(fn ($p) => $p->santri)
+            ->filter()
+            ->values();
+    }
+
+    /** Ringkasan untuk layar admin. */
+    public function ringkas(Ujian $ujian): array
+    {
+        $ruangan = $ujian->ruangan()->withCount('peserta')->get();
+
+        return [
+            'ruangan'      => $ruangan->count(),
+            'daya_tampung' => (int) $ruangan->sum('kapasitas'),
+            'ditempatkan'  => (int) $ruangan->sum('peserta_count'),
+            'kelas_terlibat' => UjianPeserta::where('ujian_id', $ujian->id)
+                ->distinct()->count('kelas_id'),
+            'per_ruangan'  => $ruangan->map(fn ($r) => [
+                'id'        => $r->id,
+                'nama'      => $r->nama,
+                'kapasitas' => $r->kapasitas,
+                'terisi'    => $r->peserta_count,
+                'lokasi'    => $r->lokasi,
+            ])->values()->all(),
+        ];
+    }
+
+    /** Kelas sekolah yang bisa dipilih, berikut jumlah santri aktifnya. */
+    public function opsiKelas(): array
+    {
+        return Kelas::where('is_aktif', true)->where('jenis', 'sekolah')
+            ->orderByRaw('CAST(tingkat AS UNSIGNED)')->orderBy('nama')
+            ->get(['id', 'nama', 'tingkat'])
+            ->map(fn ($k) => [
+                'id'      => $k->id,
+                'nama'    => $k->nama,
+                'tingkat' => (int) $k->tingkat,
+                'jenjang' => (int) $k->tingkat >= SasaranSantriService::TINGKAT_MA ? 'MA' : 'SMP',
+                'santri'  => Santri::where('is_aktif', true)->anggotaKelas($k->id)->count(),
+            ])->all();
+    }
+}

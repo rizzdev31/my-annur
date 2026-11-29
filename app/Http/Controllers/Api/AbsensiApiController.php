@@ -1858,9 +1858,15 @@ class AbsensiApiController extends Controller
                 ->pluck('status', 'santri_id')
             : collect();
 
-        $santri = \App\Models\Santri::aktif()
-            ->anggotaKelas($jadwal->kelas_id)
-            ->orderBy('nama_lengkap')->get();
+        // Sesi ujian berbasis RUANG mengambil daftarnya dari penempatan
+        // peserta, bukan dari keanggotaan kelas: satu ruang berisi campuran
+        // beberapa kelas, dan kelas_id jadwalnya bahkan kosong. Keputusan itu
+        // dipusatkan di UjianRuanganService::santriJadwal() supaya pembaca
+        // roster tidak perlu tahu apa-apa soal ujian.
+        $santri = app(\App\Services\UjianRuanganService::class)->santriJadwal($jadwal)
+            ?? \App\Models\Santri::aktif()
+                ->anggotaKelas($jadwal->kelas_id)
+                ->orderBy('nama_lengkap')->get();
 
         $santriIds = $santri->pluck('id');
 

@@ -23,6 +23,12 @@ class JadwalMengajar extends Model
         'berlaku_mulai',    // masa berlaku; dipakai jadwal sekali-pakai (sesi ujian)
         'berlaku_selesai',
         'ujian_sesi_id',    // terisi = jadwal ini sesi UJIAN, bukan pembelajaran reguler
+        // WAJIB terdaftar. Satu ruang ujian boleh dijaga lebih dari satu guru,
+        // dan hanya jadwal yang menyandang penanda ini yang membawa daftar
+        // santri — kalau tidak, satu santri terabsen dua kali. Kolom yang lupa
+        // di-$fillable dibuang Eloquent TANPA galat: penanda ini sempat selalu
+        // false, dan penjaga utama pun kebagian roster kosong.
+        'ujian_bawa_roster',
         // Sifat pembelajaran: 'reguler' | 'pesantren' (keputusan 26 Okt 2026:
         // pembelajaran jam 20.00 = pesantren). Qur'an TIDAK memakai kolom ini —
         // tahfidz/tahsin tetap dibaca dari mata_pelajaran.tipe.

@@ -20,7 +20,7 @@ class UjianSesi extends Model
     protected $table = 'ujian_sesi';
 
     protected $fillable = [
-        'ujian_id', 'tanggal', 'jam_mulai', 'jam_selesai',
+        'ujian_id', 'ujian_ruangan_id', 'tanggal', 'jam_mulai', 'jam_selesai',
         'kelas_id', 'mata_pelajaran_id', 'ruangan', 'jumlah_jp',
         'penjaga_id', 'nominal_vakasi', 'vakasi_dibayar', 'dibayar_periode_id',
         'catatan',
@@ -43,6 +43,31 @@ class UjianSesi extends Model
         return $this->belongsTo(Ujian::class);
     }
 
+    public function ruangan()
+    {
+        return $this->belongsTo(UjianRuangan::class, 'ujian_ruangan_id');
+    }
+
+    /** Seluruh penjaga sesi ini — utama maupun tambahan. */
+    public function penjagaSesi()
+    {
+        return $this->hasMany(UjianSesiPenjaga::class, 'ujian_sesi_id');
+    }
+
+    /**
+     * Daftar santri sesi ini.
+     *
+     * Berbasis RUANG bila sesinya punya ruangan; kalau tidak, jatuh kembali
+     * ke keanggotaan kelas (pola lama, satu kelas utuh satu sesi).
+     */
+    public function pesertaRuangan()
+    {
+        return $this->hasManyThrough(
+            UjianPeserta::class, UjianRuangan::class,
+            'id', 'ujian_ruangan_id', 'ujian_ruangan_id', 'id'
+        );
+    }
+
     public function kelas()
     {
         return $this->belongsTo(Kelas::class, 'kelas_id');
@@ -59,9 +84,24 @@ class UjianSesi extends Model
     }
 
     /** Jadwal bentukan sesi ini (ada setelah penjaga ditunjuk). */
+    /**
+     * Jadwal sesi ini — yaitu jadwal PENJAGA UTAMA.
+     *
+     * Sejak satu ruang boleh dijaga lebih dari satu guru, baris jadwal untuk
+     * satu sesi bisa lebih dari satu. Relasi ini sengaja menunjuk yang
+     * membawa roster saja, karena itulah yang dimaksud seluruh pemanggil
+     * lama: pemilik absensi santri, patokan inval, dan bukti sesi terjaga.
+     */
     public function jadwal()
     {
-        return $this->hasOne(JadwalMengajar::class, 'ujian_sesi_id');
+        return $this->hasOne(JadwalMengajar::class, 'ujian_sesi_id')
+            ->where('ujian_bawa_roster', true);
+    }
+
+    /** Seluruh jadwal sesi ini — satu per penjaga, utama maupun pendamping. */
+    public function semuaJadwal()
+    {
+        return $this->hasMany(JadwalMengajar::class, 'ujian_sesi_id');
     }
 
     // ─── Turunan ─────────────────────────────────────────────────────────────
