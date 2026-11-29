@@ -153,6 +153,14 @@
                             <p v-if="s.nominal_vakasi > 0" class="text-[11px] text-gray-400">
                                 {{ rupiah(s.nominal_vakasi) }}<span v-if="s.vakasi_dibayar"> · sudah dibayar</span>
                             </p>
+                            <!-- Pendamping: punya jadwal & vakasi sendiri,
+                                 tapi tidak membawa daftar santri. -->
+                            <p v-for="p in s.pendamping" :key="p.id" class="text-[11px] text-violet-700">
+                                + {{ p.nama }}
+                                <button v-if="!p.dibayar && !u.is_dibatalkan"
+                                    @click="lepasPendamping(s, p)"
+                                    class="text-gray-300 hover:text-red-500 ml-0.5">✕</button>
+                            </p>
                         </td>
                         <td class="px-3 py-3 text-center">
                             <span :class="['px-2 py-1 rounded-lg text-[11px] font-semibold', badge(s.status).cls]">
@@ -163,6 +171,10 @@
                             <template v-if="!u.is_dibatalkan">
                                 <button @click="bukaPenjaga(s)" class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-[11px] font-semibold">
                                     {{ s.penjaga_id ? 'Ganti' : 'Tunjuk' }}
+                                </button>
+                                <button v-if="s.penjaga_id" @click="bukaPendamping(s)"
+                                    class="ml-1 px-2.5 py-1 rounded-lg bg-violet-50 text-violet-700 text-[11px] font-semibold">
+                                    + Pendamping
                                 </button>
                                 <button v-if="s.penjaga_id && !s.inval_oleh && !s.sudah_dijaga" @click="bukaInval(s)"
                                     class="ml-1 px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 text-[11px] font-semibold">Inval</button>
@@ -322,10 +334,17 @@
         <div v-if="modalPenjaga" class="fixed inset-0 z-[999] flex items-center justify-center p-4 bg-black/50">
             <div class="bg-white rounded-2xl w-full max-w-lg max-h-[92vh] overflow-y-auto p-6">
                 <h3 class="text-base font-semibold text-gray-900">
-                    {{ modeInval ? 'Inval Penjaga' : (sesiAktif?.penjaga_id ? 'Ganti Penjaga' : 'Tunjuk Penjaga') }}
+                    {{ modePendamping ? 'Tambah Penjaga Pendamping'
+                        : (modeInval ? 'Inval Penjaga'
+                        : (sesiAktif?.penjaga_id ? 'Ganti Penjaga' : 'Tunjuk Penjaga')) }}
                 </h3>
                 <p class="text-xs text-gray-400 mt-0.5 mb-1">
                     {{ sesiAktif?.tanggal_label }} · {{ sesiAktif?.jam }} · {{ sesiAktif?.kelas }} — {{ sesiAktif?.mapel }}
+                </p>
+                <p v-if="modePendamping" class="text-[11px] text-violet-700 bg-violet-50 rounded-lg px-3 py-2 mb-3 leading-snug">
+                    Pendamping mendapat jadwal, absensi, JP, dan vakasinya sendiri —
+                    tetapi <b>tidak membawa daftar santri</b>. Daftar hadir ruang tetap
+                    dipegang penjaga utama, supaya satu santri tidak terabsen dua kali.
                 </p>
                 <p v-if="modeInval" class="text-[11px] text-sky-700 bg-sky-50 rounded-lg px-3 py-2 mb-3 leading-snug">
                     Penjaga <b>{{ sesiAktif?.penjaga }}</b> berhalangan. Sesi dialihkan ke guru lain; penjaga asli
@@ -567,7 +586,7 @@ function simpanRuangan() {
 async function hapusRuangan(r) {
     if (!(await confirm({
         title: `Hapus ${r.nama}?`,
-        body: 'Penempatan santri di ruang ini ikut terhapus. Ruang yang sudah dipakai sesi tidak bisa dihapus.',
+        message: 'Penempatan santri di ruang ini ikut terhapus. Ruang yang sudah dipakai sesi tidak bisa dihapus.',
         variant: 'danger', confirmLabel: 'Ya, hapus',
     }))) return
     router.delete(route('admin.smart-education.ujian.ruangan.destroy', r.id), { preserveScroll: true })
@@ -712,6 +731,7 @@ function simpanGen() {
 // ── Penjaga & inval ─────────────────────────────────────────────────────────
 const modalPenjaga = ref(false)
 const modeInval = ref(false)
+const modePendamping = ref(false)
 const sesiAktif = ref(null)
 const calon = ref([])
 const loadingCalon = ref(false)
@@ -732,20 +752,45 @@ async function muatCalon(s) {
     } catch (_) { calon.value = [] } finally { loadingCalon.value = false }
 }
 function bukaPenjaga(s) {
-    sesiAktif.value = s; modeInval.value = false; cariGuru.value = ''
+    sesiAktif.value = s; modeInval.value = false; modePendamping.value = false; cariGuru.value = ''
     modalPenjaga.value = true; muatCalon(s)
 }
+
+/**
+ * Tambah penjaga pendamping. Memakai dialog yang sama dengan penunjukan
+ * penjaga — daftar calonnya pun sama, karena syarat tak-boleh-menjaga
+ * (bentrok jadwal, sudah menjaga ruang lain) berlaku identik.
+ */
+function bukaPendamping(s) {
+    sesiAktif.value = s; modeInval.value = false; modePendamping.value = true; cariGuru.value = ''
+    modalPenjaga.value = true; muatCalon(s)
+}
+
+async function lepasPendamping(s, p) {
+    if (!(await confirm({
+        title: `Lepas ${p.nama} dari sesi ini?`,
+        message: 'Jadwal dan absensi pendamping untuk sesi ini ikut dihapus.',
+        variant: 'danger', confirmLabel: 'Ya, lepas',
+    }))) return
+
+    router.post(route('admin.smart-education.ujian.sesi.lepas-pendamping', s.id),
+        { tenaga_pendidik_id: p.id }, { preserveScroll: true })
+}
 function bukaInval(s) {
-    sesiAktif.value = s; modeInval.value = true; cariGuru.value = ''; fInval.alasan = ''
+    sesiAktif.value = s; modeInval.value = true; modePendamping.value = false; cariGuru.value = ''; fInval.alasan = ''
     modalPenjaga.value = true; muatCalon(s)
 }
 function pilihPenjaga(c) {
-    const url = modeInval.value
-        ? route('admin.smart-education.ujian.sesi.inval', sesiAktif.value.id)
-        : route('admin.smart-education.ujian.sesi.penjaga', sesiAktif.value.id)
-    const data = modeInval.value
-        ? { pengganti_id: c.id, alasan: fInval.alasan }
-        : { penjaga_id: c.id }
+    const url = modePendamping.value
+        ? route('admin.smart-education.ujian.sesi.pendamping', sesiAktif.value.id)
+        : (modeInval.value
+            ? route('admin.smart-education.ujian.sesi.inval', sesiAktif.value.id)
+            : route('admin.smart-education.ujian.sesi.penjaga', sesiAktif.value.id))
+    const data = modePendamping.value
+        ? { tenaga_pendidik_id: c.id }
+        : (modeInval.value
+            ? { pengganti_id: c.id, alasan: fInval.alasan }
+            : { penjaga_id: c.id })
 
     busy.value = true
     router.post(url, data, {

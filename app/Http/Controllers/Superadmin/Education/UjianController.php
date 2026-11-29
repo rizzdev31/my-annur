@@ -79,6 +79,15 @@ class UjianController extends Controller
                 // Keadaan sesi: belum berpenjaga → belum diabsen → dijaga / di-inval
                 'status'      => $this->statusSesi($s, $am),
                 'inval_oleh'  => $am?->digantikanOleh?->user?->name,
+                // Penjaga pendamping — satu ruang boleh dijaga lebih dari
+                // satu guru. Yang utama tidak ikut di sini; ia sudah tampil
+                // sebagai `penjaga`.
+                'pendamping'  => $s->penjagaSesi->where('is_utama', false)->map(fn ($p) => [
+                    'id'      => $p->tenaga_pendidik_id,
+                    'nama'    => $p->tenagaPendidik?->user?->name ?? '—',
+                    'nominal' => (float) $p->nominal_vakasi,
+                    'dibayar' => (bool) $p->vakasi_dibayar,
+                ])->values(),
                 'sudah_dijaga'=> $s->sudahDijaga(),
                 'catatan'     => $s->catatan,
             ];
