@@ -356,6 +356,18 @@ class UjianService
             throw new \DomainException($alasan);
         }
 
+        // Menambah ulang guru yang sama hanya menyegarkan barisnya
+        // (updateOrCreate) — kecuali vakasinya sudah dibayar. Menyegarkan
+        // nominal yang sudah masuk slip akan membuat slip dan tabelnya
+        // berselisih tanpa jejak, dan selisih itu baru ketahuan saat ada
+        // yang menghitung ulang berbulan-bulan kemudian.
+        $sudah = \App\Models\UjianSesiPenjaga::where('ujian_sesi_id', $sesi->id)
+            ->where('tenaga_pendidik_id', $tpId)->first();
+        if ($sudah?->vakasi_dibayar) {
+            throw new \DomainException(
+                'Guru ini sudah terdaftar sebagai pendamping sesi tersebut dan vakasinya sudah dibayar.');
+        }
+
         return DB::transaction(function () use ($sesi, $tpId) {
             $baris = \App\Models\UjianSesiPenjaga::updateOrCreate(
                 ['ujian_sesi_id' => $sesi->id, 'tenaga_pendidik_id' => $tpId],
@@ -693,6 +705,32 @@ class UjianService
     }
 
     /** Nominal vakasi jaga ujian yang berlaku untuk tendik tsb. */
+    /**
+     * Keadaan tarif vakasi jaga ujian.
+     *
+     * Perlu terlihat SEBELUM orang menunjuk penjaga, karena nominalnya
+     * dibekukan saat penunjukan — bukan saat gaji dihitung. Kalau tarifnya
+     * belum ada ketika penugasan dibuat, sesi itu terkunci di Rp 0 selamanya;
+     * mengatur tarif belakangan tidak memperbaiki sesi yang sudah terlanjur
+     * ditunjuk. Tanpa peringatan, kegagalannya senyap: semuanya tampak
+     * berjalan dan baru ketahuan di slip gaji akhir bulan.
+     *
+     * @return array{siap:bool,umum:?float,khusus:int}
+     */
+    public function keadaanVakasi(): array
+    {
+        $aktif = SettingVakasi::where('tipe_aktivitas', self::TIPE_VAKASI)
+            ->where('is_aktif', true)->get();
+
+        $umum = $aktif->firstWhere('berlaku_untuk_semua', true);
+
+        return [
+            'siap'   => $aktif->isNotEmpty(),
+            'umum'   => $umum ? (float) $umum->nominal : null,
+            'khusus' => $aktif->where('berlaku_untuk_semua', false)->count(),
+        ];
+    }
+
     public function nominalVakasi(int $tpId): float
     {
         $tp = TenagaPendidik::find($tpId);

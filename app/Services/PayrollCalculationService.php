@@ -712,7 +712,11 @@ class PayrollCalculationService
             $inval = $s->penjaga_id !== $guru->id ? ' (inval)' : '';
             $details[] = [
                 'tipe'             => 'vakasi_jaga_ujian',
-                'keterangan'       => 'Jaga ujian ' . ($s->kelas?->nama ?? '—') . ' — '
+                // Sejak ujian berbasis ruang, `kelas_id` sesi memang kosong —
+                // satu ruang berisi campuran beberapa kelas. Nama ruang yang
+                // dibekukan di kolom `ruangan` adalah keterangan yang benar;
+                // kelas hanya dipakai untuk sesi pola lama.
+                'keterangan'       => 'Jaga ujian ' . ($s->ruangan ?: ($s->kelas?->nama ?? '—')) . ' — '
                     . ($s->mataPelajaran?->nama ?? '—') . ' · '
                     . $s->tanggal->toDateString() . ' ' . $s->jamLabel() . $inval,
                 'jumlah_satuan'    => 1,
@@ -733,7 +737,7 @@ class PayrollCalculationService
         // sendiri punya absensi mengajar. Tidak ada bukti hadir, tidak ada
         // vakasi — aturan yang sama dengan penjaga utama.
         $pendamping = \App\Models\UjianSesiPenjaga::with(['sesi.ujian:id,nama,dibatalkan_pada',
-                'sesi.mataPelajaran:id,nama', 'sesi.ruangan:id,nama'])
+                'sesi.mataPelajaran:id,nama'])
             ->where('tenaga_pendidik_id', $guru->id)
             ->where('is_utama', false)
             ->whereHas('sesi', fn ($q) => $q
@@ -760,8 +764,11 @@ class PayrollCalculationService
 
             $details[] = [
                 'tipe'             => 'vakasi_jaga_ujian',
+                // `ruangan` adalah KOLOM berisi nama ruang yang dibekukan saat
+                // sesi dibuat — bukan relasi. Dipakai apa adanya supaya slip
+                // lama tetap menyebut nama ruang yang berlaku saat itu.
                 'keterangan'       => 'Jaga ujian (pendamping) '
-                    . ($sesiP->ruangan?->nama ?? $sesiP->ruangan ?? '—') . ' — '
+                    . ($sesiP->ruangan ?: '—') . ' — '
                     . ($sesiP->mataPelajaran?->nama ?? '—') . ' · '
                     . $sesiP->tanggal->toDateString() . ' ' . $sesiP->jamLabel(),
                 'jumlah_satuan'    => 1,

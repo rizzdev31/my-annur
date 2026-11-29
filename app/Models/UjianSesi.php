@@ -43,7 +43,19 @@ class UjianSesi extends Model
         return $this->belongsTo(Ujian::class);
     }
 
-    public function ruangan()
+    /**
+     * Ruang ujian sesi ini.
+     *
+     * JANGAN diberi nama `ruangan()`. Tabel ini punya KOLOM `ruangan` (nama
+     * ruang yang dibekukan saat sesi dibuat, dipakai slip gaji & laporan agar
+     * tetap benar walau ruangnya kelak diubah namanya). Eloquent selalu
+     * mendahulukan atribut daripada relasi, jadi `$sesi->ruangan` akan
+     * mengembalikan string itu — bukan model. Relasi bernama sama akan
+     * terbayang senyap: `with("ruangan")` memuat data yang tak pernah
+     * terbaca, dan `$sesi->ruangan?->nama` memicu peringatan "Attempt to read
+     * property on string" yang oleh Laravel diubah menjadi ErrorException.
+     */
+    public function ruang()
     {
         return $this->belongsTo(UjianRuangan::class, 'ujian_ruangan_id');
     }

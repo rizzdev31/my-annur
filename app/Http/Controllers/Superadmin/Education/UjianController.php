@@ -31,7 +31,7 @@ class UjianController extends Controller
 
         $daftar = Ujian::with(['sesi.kelas:id,nama', 'sesi.mataPelajaran:id,nama',
                 'sesi.penjaga.user:id,name', 'sesi.jadwal:id,ujian_sesi_id',
-                'sesi.ruangan:id,nama', 'sesi.penjagaSesi.tenagaPendidik.user:id,name',
+                'sesi.penjagaSesi.tenagaPendidik.user:id,name',
                 'ruangan', 'dibuatOleh:id,name'])
             ->whereYear('tanggal_mulai', $tahun)
             ->orderByDesc('tanggal_mulai')->get()
@@ -41,6 +41,9 @@ class UjianController extends Controller
             'ujian'      => $daftar,
             'tahun'      => $tahun,
             'opsiKelasRuang' => app(UjianRuanganService::class)->opsiKelas(),
+            // Tarif vakasi jaga ujian dibekukan saat penjaga ditunjuk, jadi
+            // keadaannya harus terlihat sebelum orang mulai menunjuk.
+            'vakasiJaga' => app(UjianService::class)->keadaanVakasi(),
             'kelasOpsi'  => Kelas::aktif()->reguler()->orderBy('nama')
                 ->get(['id', 'nama', 'jenis'])
                 ->map(fn ($k) => ['id' => $k->id, 'nama' => $k->nama, 'jenis' => $k->jenis]),

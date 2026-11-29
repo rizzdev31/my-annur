@@ -28,6 +28,30 @@
             </div>
         </div>
 
+        <!-- ══ Tarif vakasi jaga ujian belum diatur ══
+             Nominalnya DIBEKUKAN saat penjaga ditunjuk, bukan saat gaji
+             dihitung. Jadi menunjuk penjaga sekarang lalu mengatur tarif
+             nanti akan meninggalkan sesi-sesi itu di Rp 0 selamanya —
+             kegagalan yang baru ketahuan di slip akhir bulan. -->
+        <div v-if="!vakasiJaga.siap"
+            class="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 mb-6 text-xs text-amber-900 leading-relaxed">
+            <b>Tarif vakasi jaga ujian belum diatur.</b>
+            Penjaga yang ditunjuk sekarang akan dibekukan di <b>Rp 0</b> — dan mengatur tarifnya
+            belakangan <b>tidak memperbaiki</b> sesi yang sudah terlanjur ditunjuk, karena nominalnya
+            dikunci pada saat penunjukan. Atur dulu tarifnya, baru tunjuk penjaga.
+            <Link :href="route('admin.smart-payroll.setting-gaji.vakasi.create')"
+                class="font-semibold underline underline-offset-2 whitespace-nowrap">
+                Atur tarif Jaga Ujian →
+            </Link>
+        </div>
+        <div v-else-if="vakasiJaga.umum === null"
+            class="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 mb-6 text-xs text-amber-900 leading-relaxed">
+            <b>Tarif jaga ujian hanya berlaku untuk sebagian guru</b>
+            ({{ vakasiJaga.khusus }} aturan khusus, tidak ada yang berlaku untuk semua).
+            Guru di luar cakupan itu akan dibekukan di Rp 0 saat ditunjuk — periksa nominal
+            tiap sesi setelah menunjuk penjaganya.
+        </div>
+
         <div class="rounded-2xl bg-sky-50 border border-sky-100 px-4 py-3 mb-6 text-xs text-sky-800 leading-relaxed">
             <b>Cara kerjanya.</b> Setiap sesi ujian menjadi jadwal sehari atas nama penjaganya, jadi penjaga
             mengabsen seperti mengajar dan mengisi kehadiran santri. Pembelajaran reguler kelas peserta
@@ -128,7 +152,7 @@
                 <thead>
                     <tr class="bg-gray-50/50 border-b border-gray-100">
                         <th class="px-5 py-3 text-left text-xs font-semibold text-gray-400 uppercase">Tanggal &amp; Jam</th>
-                        <th class="px-3 py-3 text-left text-xs font-semibold text-gray-400 uppercase">Kelas</th>
+                        <th class="px-3 py-3 text-left text-xs font-semibold text-gray-400 uppercase">Ruang / Kelas</th>
                         <th class="px-3 py-3 text-left text-xs font-semibold text-gray-400 uppercase">Mata Ujian</th>
                         <th class="px-3 py-3 text-left text-xs font-semibold text-gray-400 uppercase">Penjaga</th>
                         <th class="px-3 py-3 text-center text-xs font-semibold text-gray-400 uppercase">Status</th>
@@ -141,17 +165,32 @@
                             <p class="text-sm text-gray-800">{{ s.tanggal_label }}</p>
                             <p class="text-xs text-gray-400 tabular-nums">{{ s.jam }} · {{ s.jumlah_jp }} JP</p>
                         </td>
+                        <!-- Satuan sesi adalah RUANG; kelas hanya terisi pada
+                             sesi pola lama (satu kelas utuh satu sesi). Yang
+                             mana pun yang ada, itulah yang ditampilkan — jangan
+                             memberi awalan "Ruang", karena nama ruangnya sendiri
+                             sudah memuatnya ("Ruang 1"). -->
                         <td class="px-3 py-3 text-sm text-gray-700">
-                            {{ s.kelas }}
-                            <span v-if="s.ruangan" class="block text-[11px] text-gray-400">Ruang {{ s.ruangan }}</span>
+                            <span v-if="s.ruangan">{{ s.ruangan }}</span>
+                            <span v-else-if="s.kelas">{{ s.kelas }}</span>
+                            <span v-else class="text-gray-300">—</span>
+                            <span v-if="s.ruangan && s.kelas" class="block text-[11px] text-gray-400">{{ s.kelas }}</span>
                         </td>
                         <td class="px-3 py-3 text-sm text-gray-700">{{ s.mapel }}</td>
                         <td class="px-3 py-3">
                             <p v-if="s.penjaga" class="text-sm text-gray-800">{{ s.penjaga }}</p>
                             <p v-else class="text-xs text-amber-600 font-semibold">belum ditunjuk</p>
                             <p v-if="s.inval_oleh" class="text-[11px] text-sky-600">→ inval {{ s.inval_oleh }}</p>
-                            <p v-if="s.nominal_vakasi > 0" class="text-[11px] text-gray-400">
-                                {{ rupiah(s.nominal_vakasi) }}<span v-if="s.vakasi_dibayar"> · sudah dibayar</span>
+                            <!-- Rp 0 dulu disembunyikan, sehingga sesi yang
+                                 ditunjuk sebelum tarifnya ada tampak normal
+                                 dan tak seorang pun tahu guru itu tidak
+                                 dibayar. Sekarang justru paling terlihat. -->
+                            <p v-if="s.penjaga_id" class="text-[11px]"
+                                :class="s.nominal_vakasi > 0 ? 'text-gray-400' : 'text-amber-600 font-semibold'">
+                                <template v-if="s.nominal_vakasi > 0">
+                                    {{ rupiah(s.nominal_vakasi) }}<span v-if="s.vakasi_dibayar"> · sudah dibayar</span>
+                                </template>
+                                <template v-else>Rp 0 — tarif belum diatur saat ditunjuk</template>
                             </p>
                             <!-- Pendamping: punya jadwal & vakasi sendiri,
                                  tapi tidak membawa daftar santri. -->
@@ -530,6 +569,7 @@ const props = defineProps({
     kelasOpsi: { type: Array, default: () => [] },
     mapelOpsi: { type: Array, default: () => [] },
     summary: { type: Object, default: () => ({}) },
+    vakasiJaga: { type: Object, default: () => ({ siap: true, umum: 0, khusus: 0 }) },
     opsiKelasRuang: { type: Array, default: () => [] },
 })
 
@@ -693,7 +733,7 @@ function simpanSesi() {
         { preserveScroll: true, onSuccess: () => { modalSesi.value = false }, onFinish: () => busy.value = false })
 }
 async function hapusSesi(s) {
-    if (!(await confirm({ title: `Hapus sesi ${s.kelas} ${s.jam}?`, message: 'Jadwal & absensi sesi ini ikut terhapus.', variant: 'danger', confirmLabel: 'Ya, Hapus' }))) return
+    if (!(await confirm({ title: `Hapus sesi ${s.ruangan || s.kelas || ''} ${s.jam}?`, message: 'Jadwal & absensi sesi ini ikut terhapus.', variant: 'danger', confirmLabel: 'Ya, Hapus' }))) return
     kirim(route('admin.smart-education.ujian.sesi.destroy', s.id), {}, 'delete')
 }
 
