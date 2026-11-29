@@ -64,10 +64,23 @@ class GenerateRosterSatpam extends Command
             ));
         }
 
-        $this->info($this->option('simulasi')
-            ? 'Simulasi — tidak ada yang ditulis.'
-            : sprintf('Selesai. %d setting dibuat, %d baris shift ditulis.',
-                $hasil['setting_dibuat'], $hasil['shift_ditulis']));
+        if ($this->option('simulasi')) {
+            $this->info('Simulasi — tidak ada yang ditulis.');
+            return self::SUCCESS;
+        }
+
+        // Hari libur kini ikut berputar bersama peran, jadi kolom
+        // `tenaga_pendidik.hari_libur` — yang masih dibaca layar Data Pegawai
+        // dan profil PWA — harus dibuat mengikuti blok yang SEDANG berjalan.
+        // Absensi sendiri tidak bergantung padanya (ia membaca jadwal_per_hari
+        // lewat jamKerjaAktif), tapi layar yang menyebut hari yang salah
+        // selama dua pekan adalah selisih senyap yang tidak perlu ada.
+        $berjalan = $svc->susunanBlok($svc->susunanAwal($blokBerjalan), 0);
+        $disinkron = $svc->sinkronHariLibur($berjalan);
+
+        $this->info(sprintf(
+            'Selesai. %d setting dibuat, %d baris shift ditulis, %d hari libur pegawai disamakan.',
+            $hasil['setting_dibuat'], $hasil['shift_ditulis'], $disinkron));
 
         return self::SUCCESS;
     }

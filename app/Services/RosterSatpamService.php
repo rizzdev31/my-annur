@@ -23,16 +23,23 @@ use Illuminate\Support\Facades\DB;
  *    pemilik proses: Jazuli (pagi) libur Senin → Henggar (siang) 06:00–18:00,
  *    Irfan (malam) 18:00–06:00.
  *
- *  • Hari libur melekat pada ORANG, bukan pada shift — Jazuli tetap libur
- *    Senin walau pekan depan ia memegang shift malam. Ini beda dari roster
- *    lama, yang menanam hari libur di dalam shift-nya.
+ *  • Hari libur melekat pada PERAN, bukan pada orang (keputusan 30 Nov 2026).
+ *    Pagi libur Kamis, siang libur Sabtu, malam libur Selasa — siapa pun yang
+ *    sedang memegangnya. Jadi saat rotasi dua pekanan berjalan, shift DAN hari
+ *    libur berpindah bersama: orang yang pekan ini pagi+Kamis, dua pekan lagi
+ *    menjadi siang+Sabtu.
  *
- * Konsekuensi penting dari "libur melekat pada orang": karena ketiga hari
- * liburnya selalu himpunan yang sama (Senin/Rabu/Jumat) apa pun rotasinya,
- * pola sepekan seseorang hanya bergantung pada PERANNYA dan HARI LIBURNYA
- * sendiri. Jadi seluruh roster cuma punya 3×3 = 9 pola tetap yang dipakai
- * berulang selamanya — tidak perlu tabel baru, cukup `jadwal_per_hari` yang
- * sudah ada, ditempel ke tanggal lewat `jadwal_shift`.
+ *    Sebelumnya libur melekat pada orang (Jazuli selalu Senin, apa pun
+ *    perannya). Diubah atas permintaan pemilik proses, dan kebetulan juga
+ *    lebih sederhana: pasangan (peran, libur) tetap, hanya pemegangnya yang
+ *    bergeser, sehingga susunan sepekan selalu bentuk yang sama persis dan
+ *    cakupan 24 jam tidak mungkin berubah karena rotasi.
+ *
+ * Konsekuensi: pola sepekan seseorang hanya bergantung pada PERANNYA (hari
+ * liburnya mengikuti peran itu). Seluruh roster cuma punya 3×3 = 9 pola tetap
+ * — satu per orang per peran — yang dipakai berulang selamanya. Tidak perlu
+ * tabel baru, cukup `jadwal_per_hari` yang sudah ada, ditempel ke tanggal
+ * lewat `jadwal_shift`.
  *
  * Shift malam dihitung dari HARI MULAINYA. "Irfan libur Rabu" berarti tidak
  * ada shift yang DIMULAI Rabu; shift Selasa 21:45 → Rabu 06:00 tetap jalan,
@@ -46,6 +53,21 @@ class RosterSatpamService
      * untuk memutuskan siapa mengambil 06:00–18:00 saat hanya berdua.
      */
     public const PERAN = ['pagi', 'siang', 'malam'];
+
+    /**
+     * Hari libur yang menempel pada tiap peran — sejajar indeks dengan PERAN.
+     * pagi→Kamis, siang→Sabtu, malam→Selasa.
+     *
+     * Ditanam di sini, bukan dibaca dari `tenaga_pendidik.hari_libur`, karena
+     * sejak 30 Nov 2026 hari libur ikut berputar: satu kolom di baris orang
+     * tidak bisa menyatakan "Kamis sampai 13 Des, lalu Sabtu". Supaya tidak
+     * ada dua sumber yang diam-diam berbeda, kolom itu DISINKRONKAN ke nilai
+     * blok berjalan setiap kali roster diterbitkan (lihat sinkronHariLibur).
+     *
+     * Ketiganya harus BEDA; kalau tidak, ada hari tanpa libur sama sekali dan
+     * hari lain dengan dua orang libur — pos kosong. Dijaga di terbitkan().
+     */
+    public const LIBUR = ['kamis', 'sabtu', 'selasa'];
 
     /** Jam shift saat bertiga. 15 menit awal = serah-terima. */
     public const JAM = [
@@ -70,17 +92,20 @@ class RosterSatpamService
      * Awal rotasi. Blok ke-n = JANGKAR + n×2 pekan, jadi peran siapa pun pada
      * tanggal apa pun bisa dihitung tanpa membaca riwayat.
      */
-    public const JANGKAR = '2026-11-16';
+    public const JANGKAR = '2026-11-30';
 
     /**
-     * Urutan peran awal pada blok pertama: indeks 0 = pagi, 1 = siang,
-     * 2 = malam. Hanya URUTAN yang ditanam di sini — hari liburnya dibaca
-     * dari `hari_libur` masing-masing orang, supaya tidak ada dua sumber
-     * yang bisa berbeda diam-diam (pelajaran dari `hari_libur_paten`).
+     * Urutan peran awal pada blok pertama (= tanggal JANGKAR): indeks 0 =
+     * pagi, 1 = siang, 2 = malam. Hari liburnya mengikuti peran, lihat LIBUR.
+     *
+     * Blok pertama 30 Nov–13 Des 2026 karenanya berbunyi:
+     *   Henggar pagi  (libur Kamis)
+     *   Irfan   siang (libur Sabtu)
+     *   Jazuli  malam (libur Selasa)
      *
      * Ganti personel = ubah daftar ini lalu jalankan ulang perintahnya.
      */
-    public const SEED = [43, 42, 44];   // Jazuli, Henggar, Irfan
+    public const SEED = [42, 44, 43];   // Henggar, Irfan, Jazuli
 
     /**
      * Susunan yang, bila dipakai sebagai blok 0, menghasilkan penugasan nyata
@@ -94,45 +119,50 @@ class RosterSatpamService
 
         for ($j = 0; $j < $n; $j++) {
             $tpId = self::SEED[(($j - $blok) % $n + $n) % $n];
-            $urut[] = ['tp_id' => $tpId, 'libur' => $this->hariLibur($tpId)];
+
+            // Keberadaan orangnya diperiksa di sini, bukan saat menulis:
+            // SEED yang menunjuk id yang sudah dihapus harus berhenti
+            // sebelum ada satu baris pun terbit, bukan menghasilkan roster
+            // bertiga yang diam-diam cuma berdua.
+            if (! TenagaPendidik::whereKey($tpId)->exists()) {
+                throw new DomainException(
+                    "Satpam dengan id {$tpId} tidak ditemukan — perbarui RosterSatpamService::SEED.");
+            }
+
+            $urut[] = ['tp_id' => $tpId];
         }
 
         return $urut;
     }
 
     /**
-     * Hari libur pribadi satpam, dari `hari_libur`.
+     * Samakan `tenaga_pendidik.hari_libur` dengan libur peran blok berjalan.
      *
-     * Wajib tepat SATU hari. Kosong berarti ia tak pernah libur dan rekannya
-     * tak pernah dapat giliran 12 jam; lebih dari satu berarti pos kosong di
-     * hari kedua. Dua-duanya lebih baik berhenti di sini daripada terbit jadi
-     * roster yang bolong.
+     * Kolom itu masih dibaca layar Data Pegawai dan profil PWA. Sejak hari
+     * libur ikut berputar, membiarkannya apa adanya berarti layar menyebut
+     * hari yang salah selama dua pekan penuh — persis jenis selisih senyap
+     * yang dulu membuat libur paten guru asrama lolos tanpa ketahuan.
+     *
+     * Roster tetap SATU-SATUNYA sumber: kolom ini hanya cerminannya.
+     *
+     * @param  array $anggota  keluaran susunanBlok()
+     * @return int   berapa baris yang benar-benar berubah
      */
-    private function hariLibur(int $tpId): string
+    public function sinkronHariLibur(array $anggota): int
     {
-        $guru = TenagaPendidik::with('user:id,name')->find($tpId);
-        if (! $guru) {
-            throw new DomainException("Satpam dengan id {$tpId} tidak ditemukan — perbarui RosterSatpamService::SEED.");
+        $n = 0;
+        foreach ($anggota as $a) {
+            $guru = TenagaPendidik::find($a['tp_id']);
+            if (! $guru) continue;
+
+            $kini = array_map('mb_strtolower', (array) ($guru->hari_libur ?? []));
+            if ($kini === [$a['libur']]) continue;
+
+            $guru->update(['hari_libur' => [$a['libur']]]);
+            $n++;
         }
 
-        $nama  = $guru->user?->name ?? ('Guru #' . $tpId);
-        $libur = array_values(array_filter(array_map(
-            fn ($h) => mb_strtolower(trim((string) $h)),
-            (array) ($guru->hari_libur ?? [])
-        )));
-
-        if (count($libur) !== 1) {
-            throw new DomainException(
-                $nama . ' harus punya TEPAT SATU hari libur di data pegawainya, sekarang '
-                . (count($libur) ? '[' . implode(', ', $libur) . ']' : 'kosong')
-                . '. Perbaiki dulu di Data Tenaga Pendidik.'
-            );
-        }
-        if (! in_array($libur[0], self::HARI, true)) {
-            throw new DomainException($nama . ' punya hari libur tak dikenal: ' . $libur[0]);
-        }
-
-        return $libur[0];
+        return $n;
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -199,16 +229,24 @@ class RosterSatpamService
      * Susunan anggota pada blok ke-$blok, dihitung dari susunan awal.
      *
      * Rotasi MAJU: pagi → siang → malam → pagi. Orang ke-i pada blok ke-b
-     * memegang peran ke-(i + b) mod 3.
+     * memegang peran ke-(i + b) mod 3 — DAN hari libur peran itu, karena
+     * sejak 30 Nov 2026 keduanya berpindah bersama.
      *
-     * @param  array $awal  [['tp_id'=>int,'libur'=>string], ...] urut peran awal
+     * @param  array $awal  [['tp_id'=>int], ...] urut peran awal
      */
     public function susunanBlok(array $awal, int $blok): array
     {
         $n = count(self::PERAN);
 
         return array_values(array_map(
-            fn ($a, $i) => $a + ['peran' => self::PERAN[($i + $blok) % $n]],
+            function ($a, $i) use ($blok, $n) {
+                $slot = ($i + $blok) % $n;
+
+                // Ditimpa, bukan digabung dengan `+`: union array PHP
+                // mempertahankan kunci yang SUDAH ada, sehingga `libur` sisa
+                // pemanggilan sebelumnya akan diam-diam bertahan.
+                return ['tp_id' => $a['tp_id'], 'peran' => self::PERAN[$slot], 'libur' => self::LIBUR[$slot]];
+            },
             $awal,
             array_keys($awal)
         ));
@@ -365,6 +403,19 @@ class RosterSatpamService
             throw new DomainException('Roster ini dirancang untuk tepat ' . count(self::PERAN) . ' orang.');
         }
 
+        // Hari libur tiap peran harus berbeda dan dikenal. Dua peran libur di
+        // hari yang sama berarti hari itu hanya satu orang menjaga 24 jam —
+        // periksa() memang akan menangkapnya, tapi pesannya akan berupa celah
+        // jam yang membingungkan, bukan sebab aslinya.
+        if (count(array_unique(self::LIBUR)) !== count(self::PERAN)) {
+            throw new DomainException('Hari libur tiap peran harus berbeda: [' . implode(', ', self::LIBUR) . '].');
+        }
+        foreach (self::LIBUR as $h) {
+            if (! in_array($h, self::HARI, true)) {
+                throw new DomainException("Hari libur tak dikenal di konstanta LIBUR: {$h}.");
+            }
+        }
+
         // Pagar: pola harus menjaga 24 jam penuh SEBELUM apa pun ditulis.
         foreach (range(0, count(self::PERAN) - 1) as $b) {
             $cek = $this->periksa($this->susunanBlok($awal, $b));
@@ -396,8 +447,15 @@ class RosterSatpamService
                     $pola = $this->polaPekan($anggota, $i);
 
                     if (! $simulasi) {
+                        // Hari libur ikut di NAMA setting. Tanpa itu, mengubah
+                        // hari libur sebuah peran akan menulis ulang setting
+                        // yang sama — dan baris roster LAMA masih menunjuk ke
+                        // situ, sehingga November ikut berubah surut padahal
+                        // absensi dan gajinya sudah dihitung. Dengan nama yang
+                        // memuat liburnya, susunan baru lahir sebagai setting
+                        // baru dan yang lama membeku apa adanya.
                         $setting = SettingJamKerja::updateOrCreate(
-                            ['nama' => 'Shift Satpam — ' . $nama . ' (' . $a['peran'] . ')'],
+                            ['nama' => 'Shift Satpam — ' . $nama . ' (' . $a['peran'] . ', libur ' . $a['libur'] . ')'],
                             [
                                 'jadwal_per_hari'         => $pola,
                                 'gunakan_jadwal_per_hari' => true,
