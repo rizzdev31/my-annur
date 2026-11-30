@@ -175,23 +175,55 @@ class PayrollCalculationService
         $potonganManualGuru = 0;
         $detailPotonganGuru = [];
         try {
+            $svcPotongan = app(\App\Services\PotonganGuruService::class);
+
+            // Slip periode ini — kalau sudah ada, ia sedang dihitung ULANG,
+            // jadi barisnya tidak boleh ikut dihitung sebagai "sudah terbayar".
+            // Tanpa pengecualian ini, pinjaman tampak lunas lebih cepat setiap
+            // kali slipnya digenerate ulang.
+            $slipIni = \App\Models\Penggajian::where('tenaga_pendidik_id', $guru->id)
+                ->where('periode_penggajian_id', $periode->id)->value('id');
+
             $rows = \App\Models\PotonganGuru::where('tenaga_pendidik_id', $guru->id)
                 ->where('is_aktif', true)
-                ->whereHas('jenis', fn ($q) => $q->where('is_aktif', true))
+                // Potongan KHUSUS tidak punya jenis; `whereHas('jenis')` saja
+                // akan membuangnya diam-diam dari perhitungan.
+                ->where(fn ($q) => $q->whereNull('jenis_potongan_id')
+                    ->orWhereHas('jenis', fn ($j) => $j->where('is_aktif', true)))
                 ->with('jenis')->get();
+
             foreach ($rows as $r) {
-                $n = (float) $r->nominal;
+                // Berbatas (pinjaman) dipangkas ke sisa tagihannya dan
+                // berhenti sendiri saat lunas; berulang tetap apa adanya.
+                $n = $svcPotongan->cicilanBulanIni($r, $slipIni);
                 if ($n <= 0) continue;
+
                 $potonganManualGuru += $n;
-                if ($r->jenis?->tampil_di_slip) {
+
+                // Potongan khusus SELALU tampil di slip: ia hanya menyangkut
+                // guru itu, dan memotong gajinya tanpa menyebut apa pun bukan
+                // pilihan yang pantas.
+                if ($r->is_khusus || $r->jenis?->tampil_di_slip) {
+                    $sisaSesudah = $r->total_tagihan !== null
+                        ? max(0, round((float) $r->total_tagihan - $svcPotongan->terbayar($r, $slipIni) - $n, 2))
+                        : null;
+
                     $detailPotonganGuru[] = [
                         'tipe'             => 'potongan_guru',
-                        'keterangan'       => $r->jenis->nama,
+                        'keterangan'       => $svcPotongan->label($r)
+                            . ($sisaSesudah !== null
+                                ? ($sisaSesudah > 0
+                                    ? ' · sisa Rp ' . number_format($sisaSesudah, 0, ',', '.')
+                                    : ' · LUNAS')
+                                : ''),
                         'jumlah_satuan'    => 1,
                         'satuan'           => 'bulan',
                         'nilai_per_satuan' => $n,
                         'subtotal'         => -$n,
-                        'referensi_ids'    => [],
+                        // Id barisnya dibawa serta: dari sinilah "sudah
+                        // terbayar" diturunkan, bukan dari penghitung yang
+                        // menggelembung tiap kali slip digenerate ulang.
+                        'referensi_ids'    => [$r->id],
                     ];
                 }
             }

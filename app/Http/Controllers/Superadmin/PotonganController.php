@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\JenisPotongan;
 use App\Models\PotonganGuru;
 use App\Models\TenagaPendidik;
+use App\Services\PotonganGuruService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -57,6 +58,7 @@ class PotonganController extends Controller
     public function guru(TenagaPendidik $tenagaPendidik): JsonResponse
     {
         $nominal = PotonganGuru::where('tenaga_pendidik_id', $tenagaPendidik->id)
+            ->whereNotNull('jenis_potongan_id')
             ->pluck('nominal', 'jenis_potongan_id');
 
         $items = JenisPotongan::aktif()->urut()->get()->map(fn ($j) => [
@@ -66,13 +68,135 @@ class PotonganController extends Controller
             'nominal'  => (float) ($nominal[$j->id] ?? 0),
         ]);
 
+        $svc = app(PotonganGuruService::class);
+        $khusus = PotonganGuru::where('tenaga_pendidik_id', $tenagaPendidik->id)
+            ->whereNull('jenis_potongan_id')
+            ->orderBy('id')->get()
+            ->map(fn ($p) => $svc->ringkas($p))->values();
+
         return response()->json([
             'success' => true,
             'data'    => [
-                'guru'  => ['id' => $tenagaPendidik->id, 'nama' => $tenagaPendidik->user?->name],
-                'items' => $items,
+                'guru'   => ['id' => $tenagaPendidik->id, 'nama' => $tenagaPendidik->user?->name],
+                'items'  => $items,
+                'khusus' => $khusus,
             ],
         ]);
+    }
+
+    /**
+     * POST potongan/guru/{guru}/khusus — potongan milik guru ini saja.
+     *
+     * Dipisah dari simpanGuru(): yang itu menyimpan GRID jenis umum dan
+     * menghapus baris bernominal 0. Potongan khusus punya nama, batas
+     * tagihan, dan catatan sendiri — memaksanya masuk grid yang sama hanya
+     * akan membuat keduanya saling menghapus.
+     */
+    public function storeKhusus(Request $request, TenagaPendidik $tenagaPendidik): JsonResponse
+    {
+        $d = $request->validate([
+            'nama'          => 'required|string|max:120',
+            'nominal'       => 'required|numeric|min:1|max:99999999',
+            'total_tagihan' => 'nullable|numeric|min:0|max:999999999',
+            'catatan'       => 'nullable|string|max:255',
+        ], [], ['nama' => 'nama potongan', 'nominal' => 'potongan per bulan']);
+
+        if (!empty($d['total_tagihan']) && $d['total_tagihan'] < $d['nominal']) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Total tagihan tidak boleh lebih kecil daripada potongan sebulan.',
+            ], 422);
+        }
+
+        $p = PotonganGuru::create([
+            'tenaga_pendidik_id' => $tenagaPendidik->id,
+            'jenis_potongan_id'  => null,
+            'nama'               => trim($d['nama']),
+            'nominal'            => $d['nominal'],
+            'total_tagihan'      => $d['total_tagihan'] ?: null,
+            'catatan'            => $d['catatan'] ?? null,
+            'is_aktif'           => true,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Potongan khusus ditambahkan.',
+            'data'    => app(PotonganGuruService::class)->ringkas($p),
+        ]);
+    }
+
+    /** PUT potongan/khusus/{potongan} — ubah nominal/batas/catatan. */
+    public function updateKhusus(Request $request, PotonganGuru $potongan): JsonResponse
+    {
+        if (! $potongan->is_khusus) {
+            return response()->json(['success' => false, 'message' => 'Baris ini bukan potongan khusus.'], 422);
+        }
+
+        $d = $request->validate([
+            'nama'          => 'required|string|max:120',
+            'nominal'       => 'required|numeric|min:1|max:99999999',
+            'total_tagihan' => 'nullable|numeric|min:0|max:999999999',
+            'catatan'       => 'nullable|string|max:255',
+            'is_aktif'      => 'nullable|boolean',
+        ]);
+
+        $svc      = app(PotonganGuruService::class);
+        $terbayar = $svc->terbayar($potongan);
+
+        // Batas tidak boleh turun di bawah yang SUDAH dipotong: angka itu ada
+        // di slip yang sudah terbit, dan menurunkannya membuat sisa menjadi
+        // negatif — guru terlihat kelebihan bayar atas utang yang tidak ada.
+        if (!empty($d['total_tagihan']) && $d['total_tagihan'] < $terbayar) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Total tagihan tidak boleh di bawah yang sudah dipotong (Rp '
+                    . number_format($terbayar, 0, ',', '.') . ').',
+            ], 422);
+        }
+
+        $potongan->update([
+            'nama'          => trim($d['nama']),
+            'nominal'       => $d['nominal'],
+            'total_tagihan' => $d['total_tagihan'] ?: null,
+            'catatan'       => $d['catatan'] ?? null,
+            'is_aktif'      => $d['is_aktif'] ?? $potongan->is_aktif,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Potongan khusus diperbarui.',
+            'data'    => $svc->ringkas($potongan->fresh()),
+        ]);
+    }
+
+    /**
+     * DELETE potongan/khusus/{potongan} — hapus.
+     *
+     * Yang sudah pernah dipotong TIDAK dihapus, hanya dinonaktifkan: baris
+     * slip yang terbit menunjuk ke id ini, dan membuangnya membuat riwayat
+     * "sudah terbayar" hilang sehingga sisa tagihan melonjak kembali.
+     */
+    public function destroyKhusus(PotonganGuru $potongan): JsonResponse
+    {
+        if (! $potongan->is_khusus) {
+            return response()->json(['success' => false, 'message' => 'Baris ini bukan potongan khusus.'], 422);
+        }
+
+        $terbayar = app(PotonganGuruService::class)->terbayar($potongan);
+
+        if ($terbayar > 0) {
+            $potongan->update(['is_aktif' => false]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Potongan dihentikan (tidak dihapus) karena sudah pernah dipotong Rp '
+                    . number_format($terbayar, 0, ',', '.') . ' — riwayatnya dijaga untuk slip yang sudah terbit.',
+            ]);
+        }
+
+        $potongan->delete();
+
+        return response()->json(['success' => true, 'message' => 'Potongan khusus dihapus.']);
     }
 
     /** POST potongan/guru/{guru} — simpan nominal per item (upsert). */

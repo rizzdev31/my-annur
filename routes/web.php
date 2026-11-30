@@ -699,6 +699,10 @@ Route::prefix('admin')
             Route::get('potongan',                 [\App\Http\Controllers\Superadmin\PotonganController::class, 'index'])->name('potongan.index');
             Route::get('potongan/guru/{tenagaPendidik}',  [\App\Http\Controllers\Superadmin\PotonganController::class, 'guru'])->name('potongan.guru');
             Route::post('potongan/guru/{tenagaPendidik}', [\App\Http\Controllers\Superadmin\PotonganController::class, 'simpanGuru'])->name('potongan.guru.simpan');
+            // Potongan khusus — milik satu guru, di luar daftar jenis umum.
+            Route::post('potongan/guru/{tenagaPendidik}/khusus', [\App\Http\Controllers\Superadmin\PotonganController::class, 'storeKhusus'])->name('potongan.khusus.store');
+            Route::put('potongan/khusus/{potongan}',      [\App\Http\Controllers\Superadmin\PotonganController::class, 'updateKhusus'])->name('potongan.khusus.update');
+            Route::delete('potongan/khusus/{potongan}',   [\App\Http\Controllers\Superadmin\PotonganController::class, 'destroyKhusus'])->name('potongan.khusus.destroy');
             Route::post('potongan/jenis',                 [\App\Http\Controllers\Superadmin\PotonganController::class, 'storeJenis'])->name('potongan.jenis.store');
             Route::put('potongan/jenis/{jenisPotongan}',  [\App\Http\Controllers\Superadmin\PotonganController::class, 'updateJenis'])->name('potongan.jenis.update');
             Route::patch('potongan/jenis/{jenisPotongan}/toggle', [\App\Http\Controllers\Superadmin\PotonganController::class, 'toggleJenis'])->name('potongan.jenis.toggle');

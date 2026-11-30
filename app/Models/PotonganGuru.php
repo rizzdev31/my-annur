@@ -8,14 +8,30 @@ class PotonganGuru extends Model
 {
     protected $table = 'potongan_guru';
 
-    protected $fillable = ['jenis_potongan_id', 'tenaga_pendidik_id', 'nominal', 'is_aktif'];
+    /**
+     * `nama`, `total_tagihan`, dan `catatan` WAJIB ada di sini. Eloquent
+     * membuang kolom yang tidak terdaftar tanpa bunyi, dan jebakan itu sudah
+     * memakan proyek ini beberapa kali — potongan khusus akan tersimpan tanpa
+     * nama dan tanpa batas tagihan, lalu memotong selamanya.
+     */
+    protected $fillable = [
+        'jenis_potongan_id', 'nama', 'tenaga_pendidik_id',
+        'nominal', 'total_tagihan', 'catatan', 'is_aktif',
+    ];
 
     protected function casts(): array
     {
         return [
-            'nominal'  => 'float',
-            'is_aktif' => 'boolean',
+            'nominal'       => 'float',
+            'total_tagihan' => 'float',
+            'is_aktif'      => 'boolean',
         ];
+    }
+
+    /** Potongan milik satu guru saja — di luar daftar jenis yang umum. */
+    public function getIsKhususAttribute(): bool
+    {
+        return $this->jenis_potongan_id === null;
     }
 
     public function jenis()

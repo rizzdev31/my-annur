@@ -105,6 +105,95 @@
                         </div>
                     </div>
                     <p v-if="!guruItems.length" class="text-sm text-gray-400 text-center py-4">Belum ada jenis potongan aktif. Tambah di tab "Kelola Jenis".</p>
+
+                    <!-- ══ Potongan khusus ══
+                         Milik guru ini saja. Dulu satu-satunya cara memotong
+                         pinjaman pribadi adalah membuat jenis baru, yang lalu
+                         muncul sebagai baris di formulir SEMUA guru. -->
+                    <div class="pt-3 border-t border-gray-100">
+                        <div class="flex items-center justify-between mb-2">
+                            <p class="text-xs font-bold text-gray-700">
+                                Potongan khusus guru ini
+                                <span class="font-normal text-gray-400">· di luar daftar jenis</span>
+                            </p>
+                            <button @click="bukaKhusus()" class="text-[11px] font-semibold text-indigo-600 hover:underline">
+                                + Tambah
+                            </button>
+                        </div>
+
+                        <p v-if="!khususList.length && !formKhusus" class="text-xs text-gray-400 py-2">
+                            Belum ada. Pakai ini untuk pinjaman pribadi atau potongan yang hanya berlaku bagi guru ini.
+                        </p>
+
+                        <div v-for="k in khususList" :key="k.id"
+                            class="rounded-xl border px-3 py-2.5 mb-2"
+                            :class="k.lunas ? 'border-emerald-200 bg-emerald-50/50'
+                                : (k.is_aktif ? 'border-gray-200' : 'border-gray-200 bg-gray-50 opacity-70')">
+                            <div class="flex items-start gap-2">
+                                <div class="min-w-0 flex-1">
+                                    <p class="text-sm font-semibold text-gray-800 truncate">
+                                        {{ k.nama }}
+                                        <span v-if="k.lunas" class="ml-1 text-[10px] font-bold text-emerald-700">LUNAS</span>
+                                        <span v-else-if="!k.is_aktif" class="ml-1 text-[10px] font-bold text-gray-400">DIHENTIKAN</span>
+                                    </p>
+                                    <p class="text-[11px] text-gray-500 tabular-nums">
+                                        {{ rupiah(k.nominal) }} / bulan
+                                        <template v-if="k.total_tagihan">
+                                            · total {{ rupiah(k.total_tagihan) }} ·
+                                            <b :class="k.sisa > 0 ? 'text-red-600' : 'text-emerald-700'">
+                                                sisa {{ rupiah(k.sisa) }}
+                                            </b>
+                                            <span class="text-gray-400"> (terbayar {{ rupiah(k.terbayar) }})</span>
+                                        </template>
+                                        <span v-else class="text-gray-400"> · berulang tanpa batas</span>
+                                    </p>
+                                    <p v-if="k.catatan" class="text-[11px] text-gray-400 truncate">{{ k.catatan }}</p>
+                                </div>
+                                <div class="flex gap-1 shrink-0">
+                                    <button @click="bukaKhusus(k)" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-indigo-600 hover:bg-indigo-50">Ubah</button>
+                                    <button @click="hapusKhusus(k)" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-gray-400 hover:text-red-600 hover:bg-red-50">Hapus</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div v-if="formKhusus" class="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-2">
+                            <input v-model="formKhusus.nama" placeholder="Nama potongan (cth: Pinjaman pribadi)"
+                                class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm outline-none focus:border-indigo-500" />
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-[11px] text-gray-500 mb-1">Potong per bulan</label>
+                                    <input v-model.number="formKhusus.nominal" type="number" min="1" placeholder="300000"
+                                        class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm outline-none focus:border-indigo-500 tabular-nums" />
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] text-gray-500 mb-1">Total tagihan <span class="text-gray-300">(opsional)</span></label>
+                                    <input v-model.number="formKhusus.total_tagihan" type="number" min="0" placeholder="3000000"
+                                        class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm outline-none focus:border-indigo-500 tabular-nums" />
+                                </div>
+                            </div>
+                            <p class="text-[11px] leading-snug"
+                                :class="formKhusus.total_tagihan > 0 ? 'text-emerald-700' : 'text-amber-700'">
+                                <template v-if="formKhusus.total_tagihan > 0">
+                                    Berhenti sendiri setelah lunas — sekitar
+                                    <b>{{ Math.ceil(formKhusus.total_tagihan / (formKhusus.nominal || 1)) }} bulan</b>,
+                                    cicilan terakhir dipangkas supaya tidak melebihi tagihan.
+                                </template>
+                                <template v-else>
+                                    Tanpa total tagihan, potongan ini <b>berulang terus</b> sampai dihentikan manual.
+                                    Untuk pinjaman, isi totalnya.
+                                </template>
+                            </p>
+                            <input v-model="formKhusus.catatan" placeholder="Catatan (opsional)"
+                                class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm outline-none focus:border-indigo-500" />
+                            <div class="flex gap-2">
+                                <button @click="simpanKhusus" :disabled="!khususValid || khususSaving"
+                                    class="px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-bold disabled:opacity-50">
+                                    {{ khususSaving ? '…' : (formKhusus.id ? 'Simpan' : 'Tambah') }}
+                                </button>
+                                <button @click="formKhusus = null" class="px-4 py-2 rounded-lg bg-white border border-gray-200 text-gray-600 text-xs font-semibold">Batal</button>
+                            </div>
+                        </div>
+                    </div>
                 </div>
                 <div class="px-5 py-4 border-t border-gray-100 flex items-center gap-3">
                     <span class="text-sm text-gray-500">Total: <b class="text-red-600 tabular-nums">{{ rupiah(totalModal) }}</b></span>
@@ -150,13 +239,86 @@ const showGuru = ref(false)
 const guruAktif = ref(null)
 const guruItems = ref([])
 const guruSaving = ref(false)
-const totalModal = computed(() => guruItems.value.reduce((s, i) => s + (Number(i.nominal) || 0), 0))
+// Total yang dilihat admin HARUS memuat potongan khusus juga, kalau tidak
+// angka di layar lebih kecil daripada yang benar-benar dipotong di slip.
+// Yang lunas dan yang dihentikan tidak dihitung — keduanya tidak memotong lagi.
+const totalModal = computed(() =>
+    guruItems.value.reduce((t, i) => t + (Number(i.nominal) || 0), 0)
+    + khususList.value.reduce((t, k) => t + (k.is_aktif && !k.lunas ? Number(k.nominal) || 0 : 0), 0))
+
+// ── Potongan khusus (milik satu guru) ──
+const khususList  = ref([])
+const formKhusus  = ref(null)
+const khususSaving = ref(false)
+
+const khususValid = computed(() => {
+    const f = formKhusus.value
+    if (!f) return false
+    const total = Number(f.total_tagihan) || 0
+    // Total yang lebih kecil daripada cicilan sebulan tidak punya arti —
+    // server menolaknya juga, tapi lebih baik tombolnya mati lebih dulu.
+    return !!f.nama?.trim() && Number(f.nominal) > 0 && (total === 0 || total >= Number(f.nominal))
+})
+
+function bukaKhusus(k = null) {
+    formKhusus.value = k
+        ? { id: k.id, nama: k.nama, nominal: k.nominal, total_tagihan: k.total_tagihan ?? null, catatan: k.catatan ?? '' }
+        : { id: null, nama: '', nominal: null, total_tagihan: null, catatan: '' }
+}
+
+async function simpanKhusus() {
+    khususSaving.value = true
+    const f = formKhusus.value
+    const body = {
+        nama: f.nama.trim(), nominal: Number(f.nominal),
+        total_tagihan: Number(f.total_tagihan) || null, catatan: f.catatan || null,
+    }
+    try {
+        const res = f.id
+            ? await window.axios.put(`/admin/smart-payroll/potongan/khusus/${f.id}`, body)
+            : await window.axios.post(`/admin/smart-payroll/potongan/guru/${guruAktif.value.id}/khusus`, body)
+
+        const baru = res.data.data
+        const i = khususList.value.findIndex(x => x.id === baru.id)
+        i >= 0 ? khususList.value.splice(i, 1, baru) : khususList.value.push(baru)
+        formKhusus.value = null
+        msg.value = { ok: true, text: res.data.message }
+        segarkanTotal()
+    } catch (e) { msg.value = { ok: false, text: e.response?.data?.message || 'Gagal menyimpan.' } }
+    finally { khususSaving.value = false }
+}
+
+async function hapusKhusus(k) {
+    if (!window.confirm(`Hapus potongan "${k.nama}"?`)) return
+    try {
+        const res = await window.axios.delete(`/admin/smart-payroll/potongan/khusus/${k.id}`)
+        // Baris yang sudah pernah dipotong hanya DIHENTIKAN, bukan dihapus —
+        // riwayatnya dipakai menghitung sisa. Jadi daftar dimuat ulang, bukan
+        // ditebak dari sisi klien.
+        await muatKhusus()
+        msg.value = { ok: true, text: res.data.message }
+        segarkanTotal()
+    } catch (e) { msg.value = { ok: false, text: e.response?.data?.message || 'Gagal menghapus.' } }
+}
+
+async function muatKhusus() {
+    const res = await window.axios.get(`/admin/smart-payroll/potongan/guru/${guruAktif.value.id}`)
+    khususList.value = res.data.data?.khusus ?? []
+}
+
+/** Angka di kartu daftar guru ikut berubah tanpa memuat ulang halaman. */
+function segarkanTotal() {
+    const g = guruList.value.find(x => x.id === guruAktif.value?.id)
+    if (g) g.total = totalModal.value
+}
 
 async function bukaGuru(g) {
-    guruAktif.value = g; guruItems.value = []; showGuru.value = true
+    guruAktif.value = g; guruItems.value = []; khususList.value = []
+    formKhusus.value = null; showGuru.value = true
     try {
         const res = await window.axios.get(`/admin/smart-payroll/potongan/guru/${g.id}`)
         guruItems.value = (res.data.data?.items ?? []).map(i => ({ ...i, nominal: i.nominal || null }))
+        khususList.value = res.data.data?.khusus ?? []
     } catch (e) { msg.value = { ok: false, text: 'Gagal memuat data guru.' } }
 }
 async function simpanGuru() {
