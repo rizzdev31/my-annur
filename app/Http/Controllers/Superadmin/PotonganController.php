@@ -98,6 +98,7 @@ class PotonganController extends Controller
             'nama'          => 'required|string|max:120',
             'nominal'       => 'required|numeric|min:1|max:99999999',
             'total_tagihan' => 'nullable|numeric|min:0|max:999999999',
+            'mulai_tanggal' => 'nullable|date',
             'catatan'       => 'nullable|string|max:255',
         ], [], ['nama' => 'nama potongan', 'nominal' => 'potongan per bulan']);
 
@@ -114,6 +115,11 @@ class PotonganController extends Controller
             'nama'               => trim($d['nama']),
             'nominal'            => $d['nominal'],
             'total_tagihan'      => $d['total_tagihan'] ?: null,
+            // Bawaan HARI INI, bukan null. Null berarti "berlaku sejak kapan
+            // pun", dan karena tidak ada periode yang terkunci di sistem ini,
+            // itu membuat potongan baru bisa mengubah slip lama yang sudah
+            // terbit begitu periodenya dihitung ulang.
+            'mulai_tanggal'      => $d['mulai_tanggal'] ?? now()->toDateString(),
             'catatan'            => $d['catatan'] ?? null,
             'is_aktif'           => true,
         ]);
@@ -136,6 +142,7 @@ class PotonganController extends Controller
             'nama'          => 'required|string|max:120',
             'nominal'       => 'required|numeric|min:1|max:99999999',
             'total_tagihan' => 'nullable|numeric|min:0|max:999999999',
+            'mulai_tanggal' => 'nullable|date',
             'catatan'       => 'nullable|string|max:255',
             'is_aktif'      => 'nullable|boolean',
         ]);
@@ -158,6 +165,7 @@ class PotonganController extends Controller
             'nama'          => trim($d['nama']),
             'nominal'       => $d['nominal'],
             'total_tagihan' => $d['total_tagihan'] ?: null,
+            'mulai_tanggal' => $d['mulai_tanggal'] ?? $potongan->mulai_tanggal,
             'catatan'       => $d['catatan'] ?? null,
             'is_aktif'      => $d['is_aktif'] ?? $potongan->is_aktif,
         ]);

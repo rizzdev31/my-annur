@@ -190,6 +190,14 @@ class PayrollCalculationService
                 // akan membuangnya diam-diam dari perhitungan.
                 ->where(fn ($q) => $q->whereNull('jenis_potongan_id')
                     ->orWhereHas('jenis', fn ($j) => $j->where('is_aktif', true)))
+                // Potongan yang belum mulai TIDAK ikut. Tanpa saringan ini,
+                // menambah pinjaman hari ini lalu menghitung ulang periode
+                // lampau — dan di sistem ini TIDAK ADA periode yang terkunci,
+                // November 2026 sudah 52 slip tapi dikunci_pada masih kosong —
+                // akan memotongnya mundur dari slip yang sudah terbit.
+                // Null = berlaku sejak kapan pun (169 baris lama).
+                ->where(fn ($q) => $q->whereNull('mulai_tanggal')
+                    ->orWhereDate('mulai_tanggal', '<=', $tanggalSelesai->toDateString()))
                 ->with('jenis')->get();
 
             foreach ($rows as $r) {

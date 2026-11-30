@@ -138,6 +138,7 @@
                                     </p>
                                     <p class="text-[11px] text-gray-500 tabular-nums">
                                         {{ rupiah(k.nominal) }} / bulan
+                                        <span v-if="k.mulai_tanggal" class="text-gray-400">· mulai {{ k.mulai_tanggal }}</span>
                                         <template v-if="k.total_tagihan">
                                             · total {{ rupiah(k.total_tagihan) }} ·
                                             <b :class="k.sisa > 0 ? 'text-red-600' : 'text-emerald-700'">
@@ -183,6 +184,15 @@
                                     Untuk pinjaman, isi totalnya.
                                 </template>
                             </p>
+                            <div>
+                                <label class="block text-[11px] text-gray-500 mb-1">Mulai dipotong</label>
+                                <input v-model="formKhusus.mulai_tanggal" type="date"
+                                    class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm outline-none focus:border-indigo-500" />
+                                <p class="text-[11px] text-gray-500 mt-1 leading-snug">
+                                    Periode gaji yang <b>berakhir sebelum</b> tanggal ini tidak ikut terpotong —
+                                    termasuk kalau periode itu kelak dihitung ulang.
+                                </p>
+                            </div>
                             <input v-model="formKhusus.catatan" placeholder="Catatan (opsional)"
                                 class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm outline-none focus:border-indigo-500" />
                             <div class="flex gap-2">
@@ -262,8 +272,12 @@ const khususValid = computed(() => {
 
 function bukaKhusus(k = null) {
     formKhusus.value = k
-        ? { id: k.id, nama: k.nama, nominal: k.nominal, total_tagihan: k.total_tagihan ?? null, catatan: k.catatan ?? '' }
-        : { id: null, nama: '', nominal: null, total_tagihan: null, catatan: '' }
+        ? { id: k.id, nama: k.nama, nominal: k.nominal, total_tagihan: k.total_tagihan ?? null,
+            mulai_tanggal: k.mulai_tanggal ?? '', catatan: k.catatan ?? '' }
+        // Bawaan hari ini: potongan baru tidak boleh menyentuh periode lama
+        // yang slipnya sudah terbit tapi belum terkunci.
+        : { id: null, nama: '', nominal: null, total_tagihan: null,
+            mulai_tanggal: new Date().toISOString().slice(0, 10), catatan: '' }
 }
 
 async function simpanKhusus() {
@@ -271,7 +285,8 @@ async function simpanKhusus() {
     const f = formKhusus.value
     const body = {
         nama: f.nama.trim(), nominal: Number(f.nominal),
-        total_tagihan: Number(f.total_tagihan) || null, catatan: f.catatan || null,
+        total_tagihan: Number(f.total_tagihan) || null,
+        mulai_tanggal: f.mulai_tanggal || null, catatan: f.catatan || null,
     }
     try {
         const res = f.id

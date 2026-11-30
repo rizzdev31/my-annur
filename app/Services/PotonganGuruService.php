@@ -105,6 +105,7 @@ class PotonganGuruService
             'khusus'        => $p->jenis_potongan_id === null,
             'nominal'       => (float) $p->nominal,
             'total_tagihan' => $p->total_tagihan !== null ? (float) $p->total_tagihan : null,
+            'mulai_tanggal' => $p->mulai_tanggal?->toDateString(),
             'terbayar'      => $terbayar,
             'sisa'          => $sisa,
             'lunas'         => $sisa !== null && $sisa <= 0,

@@ -16,7 +16,7 @@ class PotonganGuru extends Model
      */
     protected $fillable = [
         'jenis_potongan_id', 'nama', 'tenaga_pendidik_id',
-        'nominal', 'total_tagihan', 'catatan', 'is_aktif',
+        'nominal', 'total_tagihan', 'mulai_tanggal', 'catatan', 'is_aktif',
     ];
 
     protected function casts(): array
@@ -24,6 +24,7 @@ class PotonganGuru extends Model
         return [
             'nominal'       => 'float',
             'total_tagihan' => 'float',
+            'mulai_tanggal' => 'date',
             'is_aktif'      => 'boolean',
         ];
     }
