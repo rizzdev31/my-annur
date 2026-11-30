@@ -89,6 +89,10 @@
                 </div>
 
                 <div v-if="!u.is_dibatalkan" class="flex flex-wrap gap-2 shrink-0">
+                    <button @click="bukaUbahPaket(u)"
+                        class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">
+                        Edit Paket
+                    </button>
                     <button @click="bukaSesi(u)" class="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold">+ Sesi</button>
                     <button @click="bukaGenerator(u)" class="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold">Susun Massal</button>
                     <button @click="sebar(u)" :disabled="!u.belum_penjaga"
@@ -244,7 +248,16 @@
         <!-- ═══════════ MODAL: PAKET ═══════════ -->
         <div v-if="modalPaket" class="fixed inset-0 z-[999] flex items-center justify-center p-4 bg-black/50">
             <div class="bg-white rounded-2xl w-full max-w-md p-6">
-                <h3 class="text-base font-semibold text-gray-900 mb-4">Paket Ujian Baru</h3>
+                <h3 class="text-base font-semibold text-gray-900 mb-1">
+                    {{ paketDiedit ? 'Edit Paket — ' + paketDiedit.nama : 'Paket Ujian Baru' }}
+                </h3>
+                <!-- Rentang tanggal bukan label: ia pagar bagi penambahan sesi
+                     DAN penentu hari mana pembelajaran reguler dimatikan. -->
+                <p v-if="paketDiedit" class="text-xs text-gray-500 leading-relaxed mb-4">
+                    Mengubah tanggal akan <b>memasang ulang tanda libur pembelajaran</b> mengikuti rentang baru:
+                    hari yang keluar kembali jadi pembelajaran biasa, hari yang masuk ikut diliburkan dan
+                    jurnalnya terisi otomatis. Sesi yang sudah ada harus tetap berada di dalam rentang.
+                </p>
                 <div class="space-y-3">
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-1.5">Nama <span class="text-red-500">*</span></label>
@@ -270,7 +283,9 @@
                 <div class="flex gap-2 mt-5">
                     <button @click="modalPaket = false" class="flex-1 py-2.5 rounded-xl border border-gray-200 text-gray-600 text-sm font-semibold">Batal</button>
                     <button @click="simpanPaket" :disabled="!fPaket.nama || !fPaket.tanggal_mulai || busy"
-                        class="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold disabled:opacity-50">Simpan</button>
+                        class="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold disabled:opacity-50">
+                        {{ busy ? 'Menyimpan…' : 'Simpan' }}
+                    </button>
                 </div>
             </div>
         </div>
@@ -297,21 +312,34 @@
                             <input v-model="fSesi.jam_selesai" type="time" :class="inp" />
                         </div>
                     </div>
-                    <div class="grid grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1.5">Kelas</label>
-                            <select v-model.number="fSesi.kelas_id" :class="inp">
-                                <option :value="null">— pilih</option>
-                                <option v-for="k in kelasOpsi" :key="k.id" :value="k.id">{{ k.nama }}</option>
-                            </select>
+                    <!-- Satuan sesi: RUANG (pola baru) atau KELAS (pola lama).
+                         Dulu hanya kelas, sehingga paket berbasis ruang tidak
+                         bisa dibuatkan sesi sama sekali dari layar ini. -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1.5">Satuan sesi</label>
+                        <div class="flex gap-2 text-xs mb-2">
+                            <button @click="fSesi.satuan = 'ruang'" :disabled="!(paketAktif?.ruangan.per_ruangan ?? []).length"
+                                :class="[tabRuang(fSesi.satuan === 'ruang'), 'disabled:opacity-40']">Per Ruang</button>
+                            <button @click="fSesi.satuan = 'kelas'" :class="tabRuang(fSesi.satuan === 'kelas')">Per Kelas</button>
                         </div>
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1.5">Mata Ujian</label>
-                            <select v-model.number="fSesi.mata_pelajaran_id" :class="inp">
-                                <option :value="null">— pilih</option>
-                                <option v-for="m in mapelOpsi" :key="m.id" :value="m.id">{{ m.nama }}</option>
-                            </select>
-                        </div>
+                        <select v-if="fSesi.satuan === 'ruang'" v-model.number="fSesi.ujian_ruangan_id" :class="inp">
+                            <option :value="null">— pilih ruang</option>
+                            <option v-for="r in paketAktif?.ruangan.per_ruangan ?? []" :key="r.id" :value="r.id">
+                                {{ r.nama }} — {{ r.terisi }}/{{ r.kapasitas }} terisi
+                            </option>
+                        </select>
+                        <select v-else v-model.number="fSesi.kelas_id" :class="inp">
+                            <option :value="null">— pilih kelas</option>
+                            <option v-for="k in kelasOpsi" :key="k.id" :value="k.id">{{ k.nama }}</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1.5">Mata Ujian</label>
+                        <select v-model.number="fSesi.mata_pelajaran_id" :class="inp">
+                            <option :value="null">— pilih</option>
+                            <option v-for="m in mapelOpsi" :key="m.id" :value="m.id">{{ m.nama }}</option>
+                        </select>
                     </div>
                     <div class="grid grid-cols-2 gap-3">
                         <div>
@@ -337,19 +365,39 @@
             <div class="bg-white rounded-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto p-6">
                 <h3 class="text-base font-semibold text-gray-900">Susun Sesi Massal</h3>
                 <p class="text-xs text-gray-400 mt-0.5 mb-4">
-                    Setiap slot jam di bawah akan dibuat untuk <b>setiap kelas</b> yang dipilih.
-                    Sesi yang bertabrakan jam dilewati dan dilaporkan.
+                    Setiap slot jam di bawah akan dibuat untuk <b>setiap {{ fGen.satuan === 'ruang' ? 'ruang' : 'kelas' }}</b>
+                    yang dipilih. Sesi yang bertabrakan jam dilewati dan dilaporkan.
                 </p>
 
+                <div class="flex gap-2 text-xs mb-2">
+                    <button @click="fGen.satuan = 'ruang'" :disabled="!(paketAktif?.ruangan.per_ruangan ?? []).length"
+                        :class="[tabRuang(fGen.satuan === 'ruang'), 'disabled:opacity-40']">Per Ruang</button>
+                    <button @click="fGen.satuan = 'kelas'" :class="tabRuang(fGen.satuan === 'kelas')">Per Kelas</button>
+                </div>
+
                 <label class="block text-sm font-medium text-gray-700 mb-1.5">
-                    Kelas <span class="text-gray-400 font-normal">({{ fGen.kelas_ids.length }} dipilih)</span>
+                    {{ fGen.satuan === 'ruang' ? 'Ruang' : 'Kelas' }}
+                    <span class="text-gray-400 font-normal">({{ genSasaran.length }} dipilih)</span>
                 </label>
                 <div class="flex flex-wrap gap-1.5 p-3 rounded-xl border border-gray-200 bg-gray-50/50 max-h-36 overflow-y-auto mb-4">
-                    <button v-for="k in kelasOpsi" :key="k.id" type="button" @click="toggleKelas(k.id)"
-                        :class="['px-2.5 py-1.5 rounded-lg text-xs font-medium border',
-                            fGen.kelas_ids.includes(k.id) ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-200']">
-                        {{ k.nama }}
-                    </button>
+                    <template v-if="fGen.satuan === 'ruang'">
+                        <button v-for="r in paketAktif?.ruangan.per_ruangan ?? []" :key="r.id" type="button"
+                            @click="toggleSasaran(fGen.ruangan_ids, r.id)"
+                            :class="['px-2.5 py-1.5 rounded-lg text-xs font-medium border',
+                                fGen.ruangan_ids.includes(r.id) ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-200']">
+                            {{ r.nama }} <span class="opacity-60">· {{ r.terisi }}</span>
+                        </button>
+                        <p v-if="!(paketAktif?.ruangan.per_ruangan ?? []).length" class="text-xs text-gray-400">
+                            Belum ada ruang. Tambahkan ruang dulu, atau susun per kelas.
+                        </p>
+                    </template>
+                    <template v-else>
+                        <button v-for="k in kelasOpsi" :key="k.id" type="button" @click="toggleSasaran(fGen.kelas_ids, k.id)"
+                            :class="['px-2.5 py-1.5 rounded-lg text-xs font-medium border',
+                                fGen.kelas_ids.includes(k.id) ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-200']">
+                            {{ k.nama }}
+                        </button>
+                    </template>
                 </div>
 
                 <div class="flex items-center justify-between mb-2">
@@ -370,7 +418,7 @@
                 </div>
 
                 <p class="text-[11px] text-gray-500 mt-3">
-                    Akan dibuat <b>{{ fGen.kelas_ids.length * fGen.slot.filter(s => s.tanggal && s.jam_mulai && s.jam_selesai && s.mata_pelajaran_id).length }}</b> sesi.
+                    Akan dibuat <b>{{ genSasaran.length * fGen.slot.filter(s => s.tanggal && s.jam_mulai && s.jam_selesai && s.mata_pelajaran_id).length }}</b> sesi.
                 </p>
 
                 <div class="flex gap-2 mt-5">
@@ -936,16 +984,37 @@ const kirim = (url, data = {}, metode = 'post') => {
 const modalPaket = ref(false)
 const paketAktif = ref(null)
 const fPaket = reactive({ nama: '', tanggal_mulai: new Date().toISOString().slice(0, 10), tanggal_selesai: '', keterangan: '' })
+const paketDiedit = ref(null)   // null = dialog paket sedang membuat, bukan mengubah
 
 function bukaPaket() {
+    paketDiedit.value = null
     Object.assign(fPaket, { nama: '', tanggal_mulai: new Date().toISOString().slice(0, 10), tanggal_selesai: '', keterangan: '' })
     modalPaket.value = true
 }
+/** Dialog yang sama, diisi lebih dulu — ini menjadi ubah, bukan buat baru. */
+function bukaUbahPaket(u) {
+    paketDiedit.value = u
+    Object.assign(fPaket, {
+        nama: u.nama,
+        tanggal_mulai: u.tanggal_mulai,
+        tanggal_selesai: u.tanggal_selesai,
+        keterangan: u.keterangan ?? '',
+    })
+    modalPaket.value = true
+}
+
 function simpanPaket() {
     busy.value = true
-    router.post(route('admin.smart-education.ujian.store'),
-        { ...fPaket, tanggal_selesai: fPaket.tanggal_selesai || null },
-        { preserveScroll: true, onSuccess: () => { modalPaket.value = false }, onFinish: () => busy.value = false })
+    const data = { ...fPaket, tanggal_selesai: fPaket.tanggal_selesai || null }
+    const opts = {
+        preserveScroll: true,
+        onSuccess: () => { modalPaket.value = false },
+        onFinish: () => busy.value = false,
+    }
+
+    paketDiedit.value
+        ? router.put(route('admin.smart-education.ujian.update', paketDiedit.value.id), data, opts)
+        : router.post(route('admin.smart-education.ujian.store'), data, opts)
 }
 
 const modalBatal = ref(false)
@@ -966,17 +1035,34 @@ function sebar(u) {
 
 // ── Sesi ────────────────────────────────────────────────────────────────────
 const modalSesi = ref(false)
-const fSesi = reactive({ tanggal: '', jam_mulai: '07:30', jam_selesai: '09:30', kelas_id: null, mata_pelajaran_id: null, ruangan: '', catatan: '' })
-const sesiValid = computed(() => fSesi.tanggal && fSesi.jam_mulai && fSesi.jam_selesai && fSesi.kelas_id && fSesi.mata_pelajaran_id)
+const fSesi = reactive({ tanggal: '', jam_mulai: '07:30', jam_selesai: '09:30', satuan: 'ruang',
+    ujian_ruangan_id: null, kelas_id: null, mata_pelajaran_id: null, ruangan: '', catatan: '' })
+
+const sesiValid = computed(() => fSesi.tanggal && fSesi.jam_mulai && fSesi.jam_selesai
+    && fSesi.mata_pelajaran_id
+    && (fSesi.satuan === 'ruang' ? !!fSesi.ujian_ruangan_id : !!fSesi.kelas_id))
 
 function bukaSesi(u) {
     paketAktif.value = u
-    Object.assign(fSesi, { tanggal: u.tanggal_cakupan[0], jam_mulai: '07:30', jam_selesai: '09:30', kelas_id: null, mata_pelajaran_id: null, ruangan: '', catatan: '' })
+    Object.assign(fSesi, {
+        tanggal: u.tanggal_cakupan[0], jam_mulai: '07:30', jam_selesai: '09:30',
+        // Paket yang sudah punya ruang mulai di mode ruang: itu satuan yang
+        // benar sejak rombak, dan memilihkannya menghemat satu klik.
+        satuan: u.ruangan.per_ruangan.length ? 'ruang' : 'kelas',
+        ujian_ruangan_id: null, kelas_id: null, mata_pelajaran_id: null, ruangan: '', catatan: '',
+    })
     modalSesi.value = true
 }
 function simpanSesi() {
     busy.value = true
-    router.post(route('admin.smart-education.ujian.sesi.store', paketAktif.value.id), { ...fSesi },
+    // Hanya satuan yang dipakai yang dikirim: mengirim keduanya membuat
+    // tambahSesi() memilih ruang dan diam-diam mengabaikan kelasnya.
+    const { satuan, ...sisa } = fSesi
+    const data = satuan === 'ruang'
+        ? { ...sisa, kelas_id: null }
+        : { ...sisa, ujian_ruangan_id: null }
+
+    router.post(route('admin.smart-education.ujian.sesi.store', paketAktif.value.id), data,
         { preserveScroll: true, onSuccess: () => { modalSesi.value = false }, onFinish: () => busy.value = false })
 }
 async function hapusSesi(s) {
@@ -986,19 +1072,25 @@ async function hapusSesi(s) {
 
 // ── Generator ───────────────────────────────────────────────────────────────
 const modalGen = ref(false)
-const fGen = reactive({ kelas_ids: [], slot: [] })
-const genValid = computed(() => fGen.kelas_ids.length > 0
+const fGen = reactive({ satuan: 'ruang', ruangan_ids: [], kelas_ids: [], slot: [] })
+
+/** Sasaran yang sedang dipakai — ruang atau kelas, tidak pernah keduanya. */
+const genSasaran = computed(() => fGen.satuan === 'ruang' ? fGen.ruangan_ids : fGen.kelas_ids)
+
+const genValid = computed(() => genSasaran.value.length > 0
     && fGen.slot.some(s => s.tanggal && s.jam_mulai && s.jam_selesai && s.mata_pelajaran_id))
 
 function bukaGenerator(u) {
     paketAktif.value = u
+    fGen.satuan = u.ruangan.per_ruangan.length ? 'ruang' : 'kelas'
+    fGen.ruangan_ids = []
     fGen.kelas_ids = []
     fGen.slot = [{ tanggal: u.tanggal_cakupan[0], jam_mulai: '07:30', jam_selesai: '09:30', mata_pelajaran_id: null }]
     modalGen.value = true
 }
-const toggleKelas = (id) => {
-    const i = fGen.kelas_ids.indexOf(id)
-    i >= 0 ? fGen.kelas_ids.splice(i, 1) : fGen.kelas_ids.push(id)
+const toggleSasaran = (daftar, id) => {
+    const i = daftar.indexOf(id)
+    i >= 0 ? daftar.splice(i, 1) : daftar.push(id)
 }
 const tambahSlot = () => {
     const akhir = fGen.slot[fGen.slot.length - 1]
@@ -1009,8 +1101,14 @@ const tambahSlot = () => {
 }
 function simpanGen() {
     busy.value = true
+    // Satu kunci saja yang dikirim — pemeriksaan `required_without` di server
+    // mengandalkan yang lain benar-benar tidak ada.
+    const sasaran = fGen.satuan === 'ruang'
+        ? { ruangan_ids: fGen.ruangan_ids }
+        : { kelas_ids: fGen.kelas_ids }
+
     router.post(route('admin.smart-education.ujian.sesi.generate', paketAktif.value.id), {
-        kelas_ids: fGen.kelas_ids,
+        ...sasaran,
         slot: fGen.slot.filter(s => s.tanggal && s.jam_mulai && s.jam_selesai && s.mata_pelajaran_id),
     }, { preserveScroll: true, onSuccess: () => { modalGen.value = false }, onFinish: () => busy.value = false })
 }

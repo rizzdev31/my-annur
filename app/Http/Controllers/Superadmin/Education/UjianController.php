@@ -151,6 +151,33 @@ class UjianController extends Controller
             . 'Susun jadwal sesinya, lalu tunjuk penjaganya.');
     }
 
+    /** Ubah paket yang sedang berjalan — terutama rentang tanggalnya. */
+    public function update(Request $request, Ujian $ujian)
+    {
+        $d = $request->validate([
+            'nama'            => 'required|string|max:120',
+            'tanggal_mulai'   => 'required|date',
+            'tanggal_selesai' => 'nullable|date',
+            'keterangan'      => 'nullable|string|max:255',
+        ]);
+
+        try {
+            $h = app(UjianService::class)->ubah($ujian, $d);
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        $pesan = "Paket \"{$d['nama']}\" diperbarui — {$h['hari']} hari.";
+        if ($h['libur_disinkron']) {
+            $pesan .= $h['dibersihkan']
+                ? ' Tanda libur pembelajaran dipasang ulang mengikuti rentang baru:'
+                    . ' hari yang keluar dikembalikan ke pembelajaran biasa, hari yang masuk ikut diliburkan.'
+                : ' Cakupan libur pembelajaran disegarkan.';
+        }
+
+        return back()->with('success', $pesan);
+    }
+
     public function batalkan(Request $request, Ujian $ujian)
     {
         $d = $request->validate(['alasan' => 'nullable|string|max:255']);
@@ -183,15 +210,23 @@ class UjianController extends Controller
 
     public function storeSesi(Request $request, Ujian $ujian)
     {
+        // Satuan sesi boleh RUANG (pola baru) atau KELAS (pola lama) — salah
+        // satu wajib ada. Sebelumnya `kelas_id` required, sehingga sesi
+        // berbasis ruang sama sekali tidak bisa dibuat dari layar ini
+        // meskipun layanannya sudah mendukung.
         $d = $request->validate([
             'tanggal'           => 'required|date',
             'jam_mulai'         => 'required|date_format:H:i,H:i:s',
             'jam_selesai'       => 'required|date_format:H:i,H:i:s',
-            'kelas_id'          => 'required|exists:kelas,id',
+            'ujian_ruangan_id'  => 'nullable|required_without:kelas_id|integer|exists:ujian_ruangan,id',
+            'kelas_id'          => 'nullable|required_without:ujian_ruangan_id|integer|exists:kelas,id',
             'mata_pelajaran_id' => 'required|exists:mata_pelajaran,id',
             'ruangan'           => 'nullable|string|max:50',
             'penjaga_id'        => 'nullable|exists:tenaga_pendidik,id',
             'catatan'           => 'nullable|string|max:255',
+        ], [
+            'ujian_ruangan_id.required_without' => 'Pilih ruang ujian atau kelasnya.',
+            'kelas_id.required_without'         => 'Pilih ruang ujian atau kelasnya.',
         ]);
 
         try {
@@ -207,7 +242,10 @@ class UjianController extends Controller
     public function generateSesi(Request $request, Ujian $ujian)
     {
         $d = $request->validate([
-            'kelas_ids'              => 'required|array|min:1',
+            // Sasarannya ruang ATAU kelas — sama seperti sesi satuan.
+            'ruangan_ids'            => 'nullable|required_without:kelas_ids|array|min:1',
+            'ruangan_ids.*'          => 'integer|exists:ujian_ruangan,id',
+            'kelas_ids'              => 'nullable|required_without:ruangan_ids|array|min:1',
             'kelas_ids.*'            => 'integer|exists:kelas,id',
             'slot'                   => 'required|array|min:1',
             'slot.*.tanggal'         => 'required|date',
@@ -215,9 +253,14 @@ class UjianController extends Controller
             'slot.*.jam_selesai'     => 'required|date_format:H:i,H:i:s',
             'slot.*.mata_pelajaran_id' => 'required|exists:mata_pelajaran,id',
             'slot.*.ruangan'         => 'nullable|string|max:50',
+        ], [
+            'ruangan_ids.required_without' => 'Pilih ruang ujian atau kelasnya.',
+            'kelas_ids.required_without'   => 'Pilih ruang ujian atau kelasnya.',
         ]);
 
-        $h = app(UjianService::class)->generate($ujian, $d['slot'], $d['kelas_ids']);
+        $h = app(UjianService::class)->generateSesi($ujian, $d['slot'], ! empty($d['ruangan_ids'])
+            ? ['ruangan' => $d['ruangan_ids']]
+            : ['kelas' => $d['kelas_ids']]);
 
         $pesan = "{$h['dibuat']} sesi dibuat";
         if ($h['dilewati']) {

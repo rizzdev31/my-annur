@@ -752,6 +752,7 @@ Route::prefix('admin')
             Route::get('ujian',   [UjianController::class, 'index'])->name('ujian.index');
             Route::post('ujian',  [UjianController::class, 'store'])->name('ujian.store');
             Route::post('ujian/{ujian}/batalkan',      [UjianController::class, 'batalkan'])->name('ujian.batalkan');
+            Route::put('ujian/{ujian}',                [UjianController::class, 'update'])->name('ujian.update');
             Route::post('ujian/{ujian}/sinkron-libur', [UjianController::class, 'sinkronLibur'])->name('ujian.sinkron-libur');
             Route::post('ujian/{ujian}/sesi',          [UjianController::class, 'storeSesi'])->name('ujian.sesi.store');
             Route::post('ujian/{ujian}/sesi/generate', [UjianController::class, 'generateSesi'])->name('ujian.sesi.generate');

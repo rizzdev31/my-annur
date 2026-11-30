@@ -65,6 +65,119 @@ class UjianService
     }
 
     /**
+     * Ubah paket yang sudah berjalan — terutama RENTANG TANGGALNYA.
+     *
+     * Rentang tanggal bukan sekadar label: ia pagar bagi `tambahSesi()`, dan
+     * ia yang menentukan hari-hari mana pembelajaran reguler dimatikan. Jadi
+     * mengubahnya harus menyeret dua hal sekaligus, kalau tidak sistemnya
+     * berselisih dengan dirinya sendiri:
+     *
+     *  • Sesi yang sudah ada tidak boleh jatuh DI LUAR rentang baru. Sesi
+     *    seperti itu tetap punya jadwal, absensi, dan vakasi, tapi paketnya
+     *    tidak lagi mengakuinya — dan tidak ada layar yang menampilkannya
+     *    sebagai masalah. Ditolak di sini, dengan menyebut tanggalnya, bukan
+     *    dihapus diam-diam.
+     *
+     *  • Libur Pembelajaran bentukan paket ini ikut digeser dan diisi ulang.
+     *    Tanpa itu, hari yang baru masuk rentang masih menagih guru mengajar,
+     *    dan hari yang keluar tetap diliburkan padahal tidak ada ujian.
+     *
+     * @return array{libur_disinkron:bool,hari:int}
+     */
+    public function ubah(Ujian $ujian, array $d): array
+    {
+        if ($ujian->is_dibatalkan) {
+            throw new \DomainException('Paket ini sudah dibatalkan — tidak dapat diubah lagi.');
+        }
+
+        $mulai   = Carbon::parse($d['tanggal_mulai'])->startOfDay();
+        $selesai = Carbon::parse($d['tanggal_selesai'] ?? $d['tanggal_mulai'])->startOfDay();
+
+        if ($selesai->lt($mulai)) {
+            throw new \DomainException('Tanggal selesai tidak boleh sebelum tanggal mulai.');
+        }
+
+        $diLuar = $ujian->sesi()
+            ->where(fn ($q) => $q->whereDate('tanggal', '<', $mulai->toDateString())
+                ->orWhereDate('tanggal', '>', $selesai->toDateString()))
+            ->orderBy('tanggal')->get();
+
+        if ($diLuar->isNotEmpty()) {
+            $tgl = $diLuar->pluck('tanggal')->map(fn ($t) => $t->format('d M'))->unique()->take(5);
+            throw new \DomainException(
+                $diLuar->count() . ' sesi akan berada di luar rentang baru (' . $tgl->implode(', ')
+                . ($diLuar->pluck('tanggal')->unique()->count() > 5 ? ', …' : '')
+                . '). Hapus atau pindahkan sesi itu dulu, baru ubah tanggalnya.');
+        }
+
+        // Dibaca lewat kueri, bukan `$ujian->liburPembelajaran`: bila paketnya
+        // baru saja disinkronkan dalam request yang sama, relasinya sudah
+        // ter-cache sebagai null dan pematian pembelajaran diam-diam dilewati.
+        $libur     = $ujian->liburPembelajaran()->first();
+        $adaLibur  = $libur && ! $libur->is_dibatalkan;
+        $tglGeser  = ! $ujian->tanggal_mulai->isSameDay($mulai)
+                  || ! $ujian->tanggal_akhir->isSameDay($selesai);
+        $bersihkan = $adaLibur && $tglGeser;
+
+        // Menggeser rentang berarti membongkar tanda libur hari-hari LAMA lalu
+        // memasangnya ulang pada rentang BARU. Hari lama yang periodenya sudah
+        // terkunci tidak boleh ikut dibongkar: absensi di sana sudah masuk slip
+        // gaji yang terbit, dan memulihkannya mengubah angka yang sudah dibayar
+        // tanpa jejak.
+        if ($bersihkan) {
+            $terkunci = [];
+            for ($t = $ujian->tanggal_mulai->copy(); $t->lte($ujian->tanggal_akhir); $t->addDay()) {
+                if ($this->periodeTerkunci($t->toDateString())) $terkunci[] = $t->format('d M Y');
+            }
+            if ($terkunci) {
+                throw new \DomainException(
+                    'Rentang lama menyentuh periode penggajian yang sudah terkunci ('
+                    . implode(', ', array_slice($terkunci, 0, 3))
+                    . (count($terkunci) > 3 ? ', …' : '')
+                    . '). Nama dan keterangan masih bisa diubah, tapi tanggalnya tidak — '
+                    . 'membongkar tanda libur di sana akan mengubah slip yang sudah terbit.');
+            }
+        }
+
+        // Ditangkap SEBELUM update: Eloquent menyegarkan `original` begitu
+        // baris tersimpan, jadi getOriginal() setelahnya mengembalikan nilai
+        // yang baru — pembersihan akan mulai dari tanggal yang keliru.
+        $mulaiLama = $ujian->tanggal_mulai->copy();
+
+        $ujian->update([
+            'nama'            => $d['nama'],
+            'tanggal_mulai'   => $mulai->toDateString(),
+            'tanggal_selesai' => $selesai->toDateString(),
+            'keterangan'      => $d['keterangan'] ?? null,
+        ]);
+
+        // Dibersihkan dari tanggal mulai LAMA, bukan dibatalkan: `dariTanggal`
+        // membuat batalkanPembelajaran memulihkan absensinya tanpa mematikan
+        // kegiatannya, sehingga sinkron berikutnya tinggal mengisi ulang pada
+        // rentang baru. Ini juga menangani hari yang KELUAR dari rentang —
+        // isiPembelajaran hanya mengisi ke depan, ia tidak pernah mencabut.
+        if ($bersihkan) {
+            app(LiburMengajarService::class)->batalkanPembelajaran(
+                $libur, 'Rentang paket ujian diubah', null,
+                $mulaiLama->min($mulai)->toDateString(),
+            );
+        }
+
+        // Di luar transaksi: isiPembelajaran() menulis jurnal & roster untuk
+        // tiap hari dalam rentang — pekerjaan panjang yang tak perlu menahan
+        // kunci baris paket.
+        if ($adaLibur) {
+            $this->sinkronLiburPembelajaran($ujian->fresh());
+        }
+
+        return [
+            'libur_disinkron' => $adaLibur,
+            'dibersihkan'     => $bersihkan,
+            'hari'            => $mulai->diffInDays($selesai) + 1,
+        ];
+    }
+
+    /**
      * Matikan pembelajaran reguler untuk kelas-kelas yang berujian.
      *
      * Rosternya SENGAJA tidak diisi (`isi_absensi_santri = false`): kehadiran
@@ -72,7 +185,7 @@ class UjianService
      */
     public function sinkronLiburPembelajaran(Ujian $ujian): ?LiburPembelajaran
     {
-        $kelasIds = $ujian->sesi()->pluck('kelas_id')->unique()->values();
+        $kelasIds = $this->kelasBerujian($ujian);
         if ($kelasIds->isEmpty()) return null;
 
         $libur = $ujian->liburPembelajaran;
@@ -107,6 +220,32 @@ class UjianService
         app(LiburMengajarService::class)->isiPembelajaran($libur->fresh());
 
         return $libur->fresh();
+    }
+
+    /**
+     * Kelas mana saja yang sedang berujian.
+     *
+     * Dua sumber, dan urutannya penting. Sejak ujian berbasis RUANG,
+     * `ujian_sesi.kelas_id` memang KOSONG — satu ruang berisi campuran
+     * beberapa kelas. Membacanya dari sana menghasilkan koleksi berisi satu
+     * nilai null: tidak kosong, jadi pemeriksaan `isEmpty()` lolos, lalu
+     * `sync([null])` menambal pivot dengan kelas yang tidak ada. Akibatnya
+     * "Matikan Pembelajaran" tampak berhasil padahal tidak ada satu kelas pun
+     * yang diliburkan — guru tetap ditagih mengajar di hari ujian.
+     *
+     * Kelas peserta yang sebenarnya ada di `ujian_peserta.kelas_id` (dicatat
+     * saat penyebaran). Sesi berkelas tetap dibaca sebagai cadangan untuk
+     * paket pola lama.
+     */
+    private function kelasBerujian(Ujian $ujian): Collection
+    {
+        $dariPeserta = $ujian->peserta()->whereNotNull('kelas_id')
+            ->distinct()->pluck('kelas_id');
+
+        $dariSesi = $ujian->sesi()->whereNotNull('kelas_id')
+            ->distinct()->pluck('kelas_id');
+
+        return $dariPeserta->merge($dariSesi)->unique()->values();
     }
 
     /** Batalkan paket: hapus jadwal & absensi bentukannya, lalu pulihkan pembelajaran. */
