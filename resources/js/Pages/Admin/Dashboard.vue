@@ -222,15 +222,40 @@
 
         <!-- ══ ROW: Tren Gaji + Perlu Perhatian ═════════════════════════════ -->
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
-            <Card title="Tren Gaji Bersih" icon="wallet" class="lg:col-span-2">
+            <Card title="Pengeluaran Gaji" icon="wallet" class="lg:col-span-2">
                 <div v-if="trenGaji.length" class="pt-1">
-                    <div class="flex items-end gap-2 mb-2">
+                    <div class="flex items-end gap-2 mb-1">
                         <span class="text-2xl font-extrabold text-gray-800">{{ rpShort(gajiTerkini) }}</span>
                         <span v-if="gajiTrend"
                             :class="['text-xs font-bold mb-1', gajiTrend.dir === 'up' ? 'text-emerald-600' : gajiTrend.dir === 'down' ? 'text-red-500' : 'text-gray-400']">
                             {{ gajiTrend.dir === 'up' ? '▲' : gajiTrend.dir === 'down' ? '▼' : '' }} {{ gajiTrend.text }}
                         </span>
+                        <span class="text-[11px] text-gray-400 mb-1">gaji bersih {{ gajiPeriodeAkhir }}</span>
                     </div>
+
+                    <!-- Total pengeluaran: pertanyaan yang paling sering
+                         ditanyakan di layar ini, dan dulu tidak terjawab
+                         sama sekali — kartunya hanya memuat satu periode. -->
+                    <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1 mb-2 text-[11px] text-gray-500">
+                        <span>
+                            Total {{ ringkasGaji.periode_dihitung }} periode:
+                            <b class="text-gray-700 tabular-nums">{{ rupiah(ringkasGaji.total_pengeluaran) }}</b>
+                        </span>
+                        <span v-if="gajiAkhir">
+                            Pendapatan <b class="text-gray-700 tabular-nums">{{ rpShort(gajiAkhir.pendapatan) }}</b>
+                            − potongan <b class="text-gray-700 tabular-nums">{{ rpShort(gajiAkhir.potongan) }}</b>
+                            · {{ gajiAkhir.slip }} slip
+                        </span>
+                    </div>
+
+                    <!-- Periode yang belum digenerate dulu masuk grafik sebagai
+                         titik NOL: kartunya membaca "Rp 0" dan garisnya menukik
+                         ke lantai, seolah pengeluaran gaji runtuh. Sekarang ia
+                         disebut apa adanya, di luar grafik. -->
+                    <p v-if="ringkasGaji.belum_digenerate"
+                        class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mb-2">
+                        <b>{{ ringkasGaji.belum_digenerate }}</b> belum digenerate, jadi belum masuk grafik.
+                    </p>
                     <svg :viewBox="`0 0 ${gajiW} 130`" class="w-full" style="height:150px" preserveAspectRatio="none">
                         <polyline :points="gajiArea" fill="url(#gg)" stroke="none" />
                         <polyline :points="gajiLine" fill="none" stroke="#4F46E5" stroke-width="2.5"
@@ -245,10 +270,19 @@
                         </defs>
                     </svg>
                     <div class="flex justify-between mt-1">
-                        <span v-for="(p, i) in trenGaji" :key="i" class="text-[11px] text-gray-500">{{ p.label }}</span>
+                        <span v-for="(p, i) in trenGaji" :key="i"
+                            class="text-[11px] text-gray-500 text-center leading-tight">
+                            {{ p.label }}
+                            <span class="block text-[10px] text-gray-400 tabular-nums">{{ rpShort(p.nilai) }}</span>
+                        </span>
                     </div>
                 </div>
-                <p v-else class="text-sm text-gray-500 py-10 text-center">Belum ada data penggajian.</p>
+                <p v-else class="text-sm text-gray-500 py-10 text-center">
+                    Belum ada slip gaji yang digenerate.
+                    <span v-if="ringkasGaji.belum_digenerate" class="block text-xs text-gray-400 mt-1">
+                        Periode {{ ringkasGaji.belum_digenerate }} menunggu digenerate.
+                    </span>
+                </p>
             </Card>
 
             <Card title="Perlu Perhatian" icon="alert" hint="5 skor terendah periode ini">
@@ -332,6 +366,7 @@ const props = defineProps({
     donutAbsensi: { type: Array, default: () => [] },
     trenKehadiran: { type: Array, default: () => [] },
     trenGaji: { type: Array, default: () => [] },
+    ringkasGaji: { type: Object, default: () => ({ total_pengeluaran: 0, periode_dihitung: 0, belum_digenerate: null }) },
     kinerjaDistribusi: { type: Array, default: () => [] },
     gantt: { type: Object, default: () => ({ hari: 30, items: [], hari_ini: 1, bulan_label: '', weekends: [] }) },
     kinerjaRendah: { type: Array, default: () => [] },
@@ -477,7 +512,12 @@ const hadirTrend = computed(() => {
     const d = t[t.length - 1].hadir - t[t.length - 2].hadir
     return { dir: d > 0 ? 'up' : d < 0 ? 'down' : 'flat', text: (d > 0 ? '+' : '') + d }
 })
-const gajiTerkini = computed(() => props.trenGaji.length ? props.trenGaji[props.trenGaji.length - 1].nilai : 0)
+// Periode TERAKHIR YANG PUNYA SLIP. Payload memang sudah menyaringnya, tapi
+// dibaca lewat satu tempat ini supaya kartunya tidak pernah lagi menampilkan
+// nol milik periode yang belum dibuat.
+const gajiAkhir = computed(() => props.trenGaji.length ? props.trenGaji[props.trenGaji.length - 1] : null)
+const gajiTerkini = computed(() => gajiAkhir.value?.nilai ?? 0)
+const gajiPeriodeAkhir = computed(() => gajiAkhir.value?.nama ?? gajiAkhir.value?.label ?? '')
 const gajiTrend = computed(() => {
     const g = props.trenGaji
     if (g.length < 2 || !g[g.length - 2].nilai) return null
@@ -489,7 +529,12 @@ const kpis = computed(() => [
     { label: 'Total Guru', value: props.stats.total_guru, icon: ICONS.users, bg: 'bg-indigo-50 text-indigo-600' },
     { label: 'Hadir Hari Ini', value: `${live.absensi.hadir_total}/${live.absensi.wajib_absen}`, sub: `${live.absensi.persen_hadir}%`, icon: ICONS.check, bg: 'bg-emerald-50 text-emerald-600', trend: hadirTrend.value },
     { label: 'Rata Kinerja', value: props.stats.rata_kinerja, sub: '/100', icon: ICONS.trophy, bg: 'bg-amber-50 text-amber-600' },
-    { label: 'Gaji Periode', value: rpShort(props.periodeTerkini?.gaji_bersih ?? 0), icon: ICONS.wallet, bg: 'bg-sky-50 text-sky-600', trend: gajiTrend.value },
+    // `sub` menyebut periodenya: sejak kartu ini turun ke periode terakhir
+    // yang punya slip, angkanya belum tentu milik bulan berjalan — dan angka
+    // gaji tanpa keterangan bulan adalah angka yang gampang disalahbaca.
+    { label: 'Gaji Periode', value: rpShort(props.periodeTerkini?.gaji_bersih ?? 0),
+      sub: props.periodeTerkini?.nama ?? null,
+      icon: ICONS.wallet, bg: 'bg-sky-50 text-sky-600', trend: gajiTrend.value },
     { label: 'Lembur', value: props.stats.lembur_bulan_ini, sub: 'bln ini', icon: ICONS.moon, bg: 'bg-violet-50 text-violet-600' },
     { label: 'Punishment', value: props.stats.punishment_bulan_ini, sub: 'bln ini', icon: ICONS.gavel, bg: 'bg-rose-50 text-rose-600' },
 ])
@@ -538,6 +583,10 @@ const legend = [
     { label: 'Tugas', color: '#0D9488' },
     { label: 'Lembur', color: '#DB2777' },
 ]
+
+/** Rupiah penuh. Total pengeluaran ditulis utuh, bukan disingkat — selisih
+ *  ratusan ribu hilang di "Rp 165,7 jt", dan justru itu yang dicari. */
+function rupiah(n) { return 'Rp ' + Number(n || 0).toLocaleString('id-ID') }
 
 function rpShort(n) {
     n = Number(n || 0)

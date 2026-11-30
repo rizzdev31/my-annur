@@ -218,11 +218,41 @@ class DashboardController extends Controller
         }
 
         // ── Tren gaji bersih 6 periode ───────────────────────────────────────
-        $periodes = PeriodePenggajian::orderByDesc('tahun')->orderByDesc('bulan')->limit(6)->get();
-        $trenGaji = $periodes->map(fn($p) => [
-            'label' => Carbon::create($p->tahun, $p->bulan)->locale('id')->isoFormat('MMM YY'),
-            'nilai' => (float) Penggajian::where('periode_penggajian_id', $p->id)->sum('gaji_bersih'),
-        ])->reverse()->values();
+        // HANYA periode yang sudah punya slip. Periode yang belum digenerate
+        // menjumlahkan 0, dan karena ia yang paling baru, angka besar di kartu
+        // membaca "Rp 0" sementara grafiknya menukik ke lantai — terbaca
+        // seperti pengeluaran gaji runtuh, padahal slipnya memang belum dibuat.
+        // Desember 2026 persis dalam keadaan itu: 0 slip, sementara November
+        // Rp 55.003.900.
+        $periodes = PeriodePenggajian::has('penggajian')
+            ->orderByDesc('tahun')->orderByDesc('bulan')->limit(6)->get();
+
+        $trenGaji = $periodes->map(function ($p) {
+            $q = Penggajian::where('periode_penggajian_id', $p->id);
+
+            return [
+                'label'      => Carbon::create($p->tahun, $p->bulan)->locale('id')->isoFormat('MMM YY'),
+                'nama'       => $p->nama,
+                'nilai'      => (float) $q->clone()->sum('gaji_bersih'),
+                'pendapatan' => (float) $q->clone()->sum('total_pendapatan'),
+                'potongan'   => (float) $q->clone()->sum('total_potongan'),
+                'slip'       => (int) $q->clone()->count(),
+            ];
+        })->reverse()->values();
+
+        // Periode berjalan yang BELUM digenerate — disebut terpisah, bukan
+        // disamarkan jadi titik nol di grafik.
+        $belumDigenerate = null;
+        $periodeKini = $periodeBerjalan ?? PeriodePenggajian::orderByDesc('tanggal_selesai')->first();
+        if ($periodeKini && ! Penggajian::where('periode_penggajian_id', $periodeKini->id)->exists()) {
+            $belumDigenerate = $periodeKini->nama;
+        }
+
+        $ringkasGaji = [
+            'total_pengeluaran' => (float) $trenGaji->sum('nilai'),
+            'periode_dihitung'  => $trenGaji->count(),
+            'belum_digenerate'  => $belumDigenerate,
+        ];
 
         // ── Distribusi kinerja bulan ini ─────────────────────────────────────
         $rekap = RekapKinerjaBulanan::where('bulan', $bulan)->where('tahun', $tahun)->get();
@@ -307,6 +337,16 @@ class DashboardController extends Controller
         // ── Periode terkini: yang MENCAKUP hari ini (periode 26→25), bukan
         //    yang terakhir dibuat ────────────────────────────────────────────
         $periode = $periodeBerjalan ?? PeriodePenggajian::orderByDesc('tanggal_selesai')->first();
+
+        // Periode berjalan yang slipnya belum dibuat membuat KPI "Gaji Periode"
+        // membaca Rp 0 — angka yang benar secara harfiah tapi menyesatkan
+        // sebagai ringkasan. Turun ke periode TERAKHIR YANG PUNYA SLIP, dan
+        // namanya ikut dikirim supaya jelas angka bulan apa yang dilihat.
+        if ($periode && ! Penggajian::where('periode_penggajian_id', $periode->id)->exists()) {
+            $periode = PeriodePenggajian::has('penggajian')
+                ->orderByDesc('tanggal_selesai')->first() ?? $periode;
+        }
+
         $periodeTerkini = null;
         if ($periode) {
             $totalFinal = Penggajian::where('periode_penggajian_id', $periode->id)
@@ -330,7 +370,8 @@ class DashboardController extends Controller
         return Inertia::render('Admin/Dashboard', $this->payloadAwal(
             $live, $monitoringFitur, $totalGuru, $hadirTotal, $terlambat, $izin, $sakit, $belum,
             $donutAbsensi, $trenKehadiran, $trenGaji, $kinerjaDistribusi, $rataKinerja,
-            $jmlHari, $today, $gantt, $weekends, $kinerjaRendah, $periodeTerkini, $bulan, $tahun, $startM, $endM
+            $jmlHari, $today, $gantt, $weekends, $kinerjaRendah, $periodeTerkini, $bulan, $tahun, $startM, $endM,
+            $ringkasGaji
         ));
     }
 
@@ -339,7 +380,8 @@ class DashboardController extends Controller
         array $live, array $monitoringFitur, int $totalGuru, int $hadirTotal, int $terlambat,
         int $izin, int $sakit, int $belum, array $donutAbsensi, array $trenKehadiran, $trenGaji,
         $kinerjaDistribusi, float $rataKinerja, int $jmlHari, Carbon $today, $gantt, array $weekends,
-        $kinerjaRendah, ?array $periodeTerkini, int $bulan, int $tahun, Carbon $startM, Carbon $endM
+        $kinerjaRendah, ?array $periodeTerkini, int $bulan, int $tahun, Carbon $startM, Carbon $endM,
+        array $ringkasGaji = []
     ): array {
         return [
             'live'            => $live,
@@ -361,6 +403,7 @@ class DashboardController extends Controller
             'donutAbsensi'      => $donutAbsensi,
             'trenKehadiran'     => $trenKehadiran,
             'trenGaji'          => $trenGaji,
+            'ringkasGaji'       => $ringkasGaji,
             'kinerjaDistribusi' => $kinerjaDistribusi,
             'gantt'             => [
                 'hari' => $jmlHari,
