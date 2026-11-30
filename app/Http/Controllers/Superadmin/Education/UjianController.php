@@ -375,6 +375,34 @@ class UjianController extends Controller
         return back()->with($h['ditolak'] > 0 ? 'warning' : 'success', $pesan);
     }
 
+    /** Ubah nama/kapasitas/lokasi satu ruang. */
+    public function updateRuangan(Request $request, UjianRuangan $ujianRuangan)
+    {
+        $d = $request->validate([
+            'nama'      => 'required|string|max:50',
+            'kapasitas' => 'required|integer|min:1|max:200',
+            'lokasi'    => 'nullable|string|max:100',
+        ]);
+
+        try {
+            app(UjianRuanganService::class)
+                ->simpanRuangan($ujianRuangan->ujian, $d, $ujianRuangan);
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Ruang diperbarui.');
+    }
+
+    /** Keluarkan satu santri dari ruangnya (batal ikut / salah tempat). */
+    public function keluarkanPeserta(UjianPeserta $ujianPeserta)
+    {
+        $nama = $ujianPeserta->santri?->nama_lengkap ?? 'Santri';
+        app(UjianRuanganService::class)->keluarkanPeserta($ujianPeserta);
+
+        return back()->with('success', $nama . ' dikeluarkan dari ruang. Nomor kursi dirapikan.');
+    }
+
     public function pindahPeserta(Request $request, UjianPeserta $ujianPeserta)
     {
         $d = $request->validate(['ujian_ruangan_id' => 'required|integer|exists:ujian_ruangan,id']);
@@ -404,11 +432,24 @@ class UjianController extends Controller
             ],
             'peserta' => $ujianRuangan->peserta()->with(['santri:id,nama_lengkap,nip', 'kelas:id,nama'])
                 ->get()->map(fn ($p) => [
+                    'id'    => $p->id,
                     'kursi' => $p->nomor_kursi,
                     'nama'  => $p->santri?->nama_lengkap ?? '—',
                     'nisn'  => $p->santri?->nip,
                     'kelas' => $p->kelas?->nama ?? '—',
                 ]),
+
+            // Ruang lain di paket yang sama, berikut sisa kursinya — supaya
+            // memindahkan seseorang tidak perlu membuka tab lain untuk tahu
+            // ke mana ia masih muat.
+            'ruangLain' => UjianRuangan::where('ujian_id', $ujianRuangan->ujian_id)
+                ->whereKeyNot($ujianRuangan->id)->withCount('peserta')->terurut()->get()
+                ->map(fn ($r) => [
+                    'id'    => $r->id,
+                    'nama'  => $r->nama,
+                    'sisa'  => max(0, (int) $r->kapasitas - (int) $r->peserta_count),
+                    'label' => $r->nama . ' — sisa ' . max(0, (int) $r->kapasitas - (int) $r->peserta_count) . ' kursi',
+                ])->values(),
             'sesi' => $ujianRuangan->sesi()->with('mataPelajaran:id,nama')
                 ->orderBy('tanggal')->orderBy('jam_mulai')->get()
                 ->map(fn ($x) => [

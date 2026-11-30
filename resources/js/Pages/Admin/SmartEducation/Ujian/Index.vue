@@ -130,8 +130,20 @@
                 <div v-if="u.ruangan.per_ruangan.length" class="flex flex-wrap gap-1.5">
                     <div v-for="r in u.ruangan.per_ruangan" :key="r.id"
                         class="inline-flex items-center gap-2 pl-3 pr-1.5 py-1 rounded-lg bg-white border border-gray-200">
-                        <span class="text-xs font-semibold text-gray-700">{{ r.nama }}</span>
-                        <span class="text-[11px]" :class="r.terisi ? 'text-gray-500' : 'text-amber-600 font-semibold'">
+                        <!-- aria-label memuat nama ruangnya: `title` saja akan
+                             MENGGANTI nama tombol bagi pembaca layar, sehingga
+                             ketiga chip terbaca sama persis dan tak terbedakan. -->
+                        <button @click="bukaUbahRuangan(u, r)"
+                            :title="`Ubah ${r.nama} — nama, kapasitas, atau lokasi`"
+                            :aria-label="`Ubah ${r.nama}`"
+                            class="text-xs font-semibold text-gray-700 hover:text-indigo-600 hover:underline">
+                            {{ r.nama }}
+                        </button>
+                        <!-- Tiga keadaan, bukan dua: kosong perlu diisi, penuh
+                             perlu diketahui sebelum seseorang dicoba dipindah
+                             ke sini. -->
+                        <span class="text-[11px]" :class="!r.terisi ? 'text-amber-600 font-semibold'
+                            : (r.terisi >= r.kapasitas ? 'text-rose-600 font-semibold' : 'text-gray-500')">
                             {{ r.terisi }}/{{ r.kapasitas }}
                         </span>
                         <Link :href="route('admin.smart-education.ujian.ruangan.denah', r.id)"
@@ -443,14 +455,23 @@
             <div v-if="showRuangan" class="fixed inset-0 z-50 flex items-center justify-center p-4">
                 <div class="absolute inset-0 bg-black/40" @click="showRuangan = false"></div>
                 <div class="relative bg-white w-full max-w-md rounded-2xl p-6 space-y-4">
-                    <h2 class="font-bold text-gray-800">Tambah Ruang — {{ ujianAktif?.nama }}</h2>
+                    <h2 class="font-bold text-gray-800">
+                        {{ ruangDiedit ? 'Ubah ' + ruangDiedit.nama : 'Tambah Ruang' }} — {{ ujianAktif?.nama }}
+                    </h2>
 
-                    <div class="flex gap-2 text-xs">
+                    <!-- Saat mengubah satu ruang, pilihan "beberapa sekaligus"
+                         tidak punya arti dan hanya bisa salah ditekan. -->
+                    <div v-if="!ruangDiedit" class="flex gap-2 text-xs">
                         <button @click="modeRuang = 'satu'" :class="tabRuang(modeRuang === 'satu')">Satu ruang</button>
                         <button @click="modeRuang = 'massal'" :class="tabRuang(modeRuang === 'massal')">Beberapa sekaligus</button>
                     </div>
 
-                    <template v-if="modeRuang === 'satu'">
+                    <p v-if="ruangDiedit && ruangDiedit.terisi" class="text-[11px] text-gray-500 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+                        Sudah ada <b>{{ ruangDiedit.terisi }} santri</b> di ruang ini, jadi kapasitasnya
+                        tidak bisa diturunkan di bawah angka itu. Keluarkan atau pindahkan dulu lewat denahnya.
+                    </p>
+
+                    <template v-if="ruangDiedit || modeRuang === 'satu'">
                         <div>
                             <label class="block text-sm font-medium text-gray-700 mb-1.5">Nama ruang</label>
                             <input v-model="fRuang.nama" type="text" placeholder="Ruang 1 / Lab IPA" :class="inp" />
@@ -458,7 +479,8 @@
                         <div class="grid grid-cols-2 gap-3">
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1.5">Kapasitas</label>
-                                <input v-model.number="fRuang.kapasitas" type="number" min="1" :class="inp" />
+                                <input v-model.number="fRuang.kapasitas" type="number"
+                                    :min="ruangDiedit ? Math.max(1, ruangDiedit.terisi) : 1" :class="inp" />
                             </div>
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1.5">Lokasi</label>
@@ -467,7 +489,7 @@
                         </div>
                     </template>
 
-                    <template v-else>
+                    <template v-else-if="modeRuang === 'massal'">
                         <div class="grid grid-cols-2 gap-3">
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1.5">Berapa ruang</label>
@@ -541,6 +563,23 @@
                             </div>
                         </div>
 
+                        <!-- Sudah punya ruang vs belum. Inilah pertanyaan yang
+                             paling sering ditanyakan di layar ini, jadi ia
+                             dijawab sebagai angka di atas, lencana di tiap
+                             baris, dan saringan — bukan hanya teks abu-abu. -->
+                        <div class="flex items-center gap-2 mb-2 flex-wrap text-[11px]">
+                            <span class="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                                {{ sudahBerruang }} sudah punya ruang
+                            </span>
+                            <span class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 font-semibold">
+                                {{ calonPeserta.length - sudahBerruang }} belum
+                            </span>
+                            <label class="ml-auto inline-flex items-center gap-1.5 cursor-pointer text-gray-600">
+                                <input type="checkbox" v-model="hanyaBelum" class="w-3.5 h-3.5 rounded text-indigo-600" />
+                                Tampilkan yang belum punya ruang saja
+                            </label>
+                        </div>
+
                         <input v-model="cariSantri" type="search" placeholder="Cari nama atau NISN…" :class="inp" />
 
                         <p v-if="memuatPeserta" class="text-xs text-gray-400 py-6 text-center">Memuat nama…</p>
@@ -566,7 +605,16 @@
                                         <span class="block text-sm text-gray-800 truncate">{{ s.nama }}</span>
                                         <span class="block text-[11px] text-gray-400">{{ s.nisn || 'NISN —' }}</span>
                                     </span>
-                                    <span v-if="s.ruang" class="shrink-0 text-[11px] text-gray-400">{{ s.ruang }}</span>
+                                    <span v-if="s.ruang"
+                                        class="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md
+                                               bg-emerald-50 text-emerald-700 border border-emerald-200
+                                               text-[11px] font-semibold">
+                                        <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                                        </svg>
+                                        {{ s.ruang }}
+                                    </span>
+                                    <span v-else class="shrink-0 text-[11px] text-amber-600 font-semibold">belum</span>
                                 </label>
                             </template>
                         </div>
@@ -672,6 +720,7 @@ const sibukRuang  = ref(false)
 const sibukSebar  = ref(false)
 const ujianAktif  = ref(null)
 const modeRuang   = ref('massal')
+const ruangDiedit = ref(null)   // null = dialog ruang sedang menambah, bukan mengubah
 
 const fRuang  = reactive({ nama: '', kapasitas: 20, lokasi: '' })
 const fMassal = reactive({ jumlah: 5, kapasitas: 20, awalan: 'Ruang' })
@@ -682,6 +731,7 @@ const fSebar  = reactive({ kelas: [], pola: 'selang_kelas', santri: [], tujuan: 
 const calonPeserta  = ref([])
 const memuatPeserta = ref(false)
 const cariSantri    = ref('')
+const hanyaBelum    = ref(false)
 let   mintaKe = 0
 
 async function muatPeserta() {
@@ -712,10 +762,13 @@ watch(() => [...fSebar.kelas], muatPeserta)
 
 const terpilihJml = computed(() => fSebar.santri.length)
 
+const sudahBerruang = computed(() => calonPeserta.value.filter((s) => s.ruang).length)
+
 const calonTersaring = computed(() => {
     const q = cariSantri.value.trim().toLowerCase()
     const grup = []
     for (const s of calonPeserta.value) {
+        if (hanyaBelum.value && s.ruang) continue
         if (q && !`${s.nama} ${s.nisn ?? ''}`.toLowerCase().includes(q)) continue
         let g = grup.find((x) => x.kelas === s.kelas)
         if (!g) { g = { kelas: s.kelas, santri: [] }; grup.push(g) }
@@ -767,8 +820,20 @@ const tabRuang = (aktif) => [
 
 function bukaRuangan(u) {
     ujianAktif.value = u
+    ruangDiedit.value = null
     modeRuang.value = u.ruangan.ruangan ? 'satu' : 'massal'
     fRuang.nama = ''; fRuang.kapasitas = 20; fRuang.lokasi = ''
+    showRuangan.value = true
+}
+
+/** Dialog yang sama, diisi lebih dulu — ini menjadi ubah, bukan tambah. */
+function bukaUbahRuangan(u, r) {
+    ujianAktif.value = u
+    ruangDiedit.value = r
+    modeRuang.value = 'satu'
+    fRuang.nama = r.nama
+    fRuang.kapasitas = r.kapasitas
+    fRuang.lokasi = r.lokasi ?? ''
     showRuangan.value = true
 }
 
@@ -776,6 +841,11 @@ function simpanRuangan() {
     const u = ujianAktif.value
     sibukRuang.value = true
     const opts = { preserveScroll: true, onFinish: () => { sibukRuang.value = false; showRuangan.value = false } }
+
+    if (ruangDiedit.value) {
+        router.put(route('admin.smart-education.ujian.ruangan.update', ruangDiedit.value.id), { ...fRuang }, opts)
+        return
+    }
 
     modeRuang.value === 'massal'
         ? router.post(route('admin.smart-education.ujian.ruangan.massal', u.id), { ...fMassal }, opts)
@@ -800,6 +870,7 @@ function bukaSebar(u) {
     fSebar.ruangan = null
     calonPeserta.value = []
     cariSantri.value = ''
+    hanyaBelum.value = false
     showSebar.value = true
 }
 

@@ -13,10 +13,31 @@
                         <span v-if="ruangan.lokasi"> · {{ ruangan.lokasi }}</span>
                     </p>
                 </div>
-                <button @click="cetak"
-                    class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shrink-0">
-                    Cetak Denah
-                </button>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button @click="ubah = !ubah"
+                        :class="['px-4 py-2.5 rounded-xl text-sm font-semibold border transition-colors',
+                            ubah ? 'bg-amber-50 border-amber-300 text-amber-800'
+                                 : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50']">
+                        {{ ubah ? 'Selesai Edit' : 'Edit Tempat Duduk' }}
+                    </button>
+                    <button @click="cetak"
+                        class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">
+                        Cetak Denah
+                    </button>
+                </div>
+            </div>
+
+            <!-- Mode edit: baris kursi tumbuh menjadi baris kerja. Sengaja
+                 dimatikan secara bawaan — layar ini paling sering dibuka untuk
+                 DICETAK, dan tombol pindah/keluarkan di sebelah tiap nama
+                 mengundang klik yang tidak disengaja. -->
+            <div v-if="ubah" class="no-print rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-xs text-amber-900 leading-relaxed">
+                <b>Mode edit.</b> Pindahkan santri ke ruang lain, atau keluarkan yang batal ikut.
+                Nomor kursi kedua ruang langsung dirapatkan dari 1, jadi denahnya tidak pernah berlubang —
+                <b>cetak ulang</b> setelah selesai.
+                <span v-if="!ruangLain.length" class="block mt-1">
+                    Paket ini baru punya satu ruang, jadi belum ada tujuan pindah.
+                </span>
             </div>
 
             <!-- ══ Lembar yang dicetak ══ -->
@@ -48,13 +69,29 @@
                 </div>
 
                 <!-- Kursi: dua kolom supaya muat satu halaman -->
-                <div v-if="peserta.length" class="grid grid-cols-2 gap-x-6 gap-y-0">
-                    <div v-for="p in peserta" :key="p.kursi"
-                        class="flex items-baseline gap-2 py-1.5 border-b border-gray-100">
+                <div v-if="peserta.length" :class="ubah ? 'grid grid-cols-1 gap-y-0' : 'grid grid-cols-2 gap-x-6 gap-y-0'">
+                    <div v-for="p in peserta" :key="p.id"
+                        class="flex items-center gap-2 py-1.5 border-b border-gray-100">
                         <span class="w-7 shrink-0 text-right font-mono text-sm font-bold text-gray-500">{{ p.kursi }}</span>
                         <span class="min-w-0 flex-1">
                             <span class="block text-sm text-gray-900 truncate">{{ p.nama }}</span>
                             <span class="block text-[11px] text-gray-400">{{ p.kelas }} · {{ p.nisn || '—' }}</span>
+                        </span>
+
+                        <span v-if="ubah" class="no-print flex items-center gap-1.5 shrink-0">
+                            <select :value="''" @change="pindah(p, $event)" :disabled="!ruangLain.length || sibuk"
+                                class="px-2 py-1.5 rounded-lg border border-gray-200 text-xs bg-white
+                                       disabled:bg-gray-50 disabled:text-gray-300">
+                                <option value="">Pindah ke…</option>
+                                <option v-for="r in ruangLain" :key="r.id" :value="r.id" :disabled="!r.sisa">
+                                    {{ r.label }}
+                                </option>
+                            </select>
+                            <button @click="keluarkan(p)" :disabled="sibuk" title="Keluarkan dari ruang ini"
+                                class="px-2 py-1.5 rounded-lg text-xs font-semibold text-gray-400
+                                       hover:text-red-600 hover:bg-red-50 disabled:opacity-40">
+                                Keluarkan
+                            </button>
                         </span>
                     </div>
                 </div>
@@ -72,16 +109,49 @@
 </template>
 
 <script setup>
-import { Head, Link } from '@inertiajs/vue3'
+import { ref } from 'vue'
+import { Head, Link, router } from '@inertiajs/vue3'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
+import { confirm } from '@/composables/useConfirm'
 
 defineProps({
-    ruangan: { type: Object, required: true },
-    peserta: { type: Array, default: () => [] },
-    sesi:    { type: Array, default: () => [] },
+    ruangan:   { type: Object, required: true },
+    peserta:   { type: Array, default: () => [] },
+    sesi:      { type: Array, default: () => [] },
+    ruangLain: { type: Array, default: () => [] },
 })
 
 const cetak = () => window.print()
+
+const ubah  = ref(false)
+const sibuk = ref(false)
+
+function pindah(p, ev) {
+    const id = Number(ev.target.value)
+    // Pilihan dikembalikan ke "Pindah ke…" apa pun hasilnya: setelah
+    // halaman dimuat ulang baris ini sudah bukan milik ruang ini lagi,
+    // dan select yang menyangkut nama ruang lama hanya membingungkan.
+    ev.target.value = ''
+    if (!id) return
+
+    sibuk.value = true
+    router.post(route('admin.smart-education.ujian.peserta.pindah', p.id),
+        { ujian_ruangan_id: id },
+        { preserveScroll: true, onFinish: () => { sibuk.value = false } })
+}
+
+async function keluarkan(p) {
+    if (!(await confirm({
+        title: `Keluarkan ${p.nama} dari ruang ini?`,
+        message: 'Ia kehilangan kursinya dan tidak akan muncul di daftar hadir ruang ini. '
+               + 'Namanya tetap ada di layar Sebar Peserta dan bisa dimasukkan lagi.',
+        variant: 'danger', confirmLabel: 'Ya, keluarkan',
+    }))) return
+
+    sibuk.value = true
+    router.delete(route('admin.smart-education.ujian.peserta.keluarkan', p.id),
+        { preserveScroll: true, onFinish: () => { sibuk.value = false } })
+}
 </script>
 
 <style scoped>

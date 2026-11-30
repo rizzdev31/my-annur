@@ -45,7 +45,29 @@ class UjianRuanganService
             'urutan'    => (int) ($d['urutan'] ?? 0),
         ];
 
+        // Nama ruang dipakai manusia untuk mencocokkan denah di pintu dengan
+        // daftar di layar; dua "Ruang 3" dalam satu paket membuat pencocokan
+        // itu mustahil.
+        $kembar = UjianRuangan::where('ujian_id', $ujian->id)
+            ->where('nama', $data['nama'])
+            ->when($ruangan, fn ($q) => $q->whereKeyNot($ruangan->id))
+            ->exists();
+        if ($kembar) {
+            throw new \DomainException("Sudah ada ruang bernama \"{$data['nama']}\" di paket ujian ini.");
+        }
+
         if ($ruangan) {
+            // Kapasitas tidak boleh turun di bawah jumlah yang sudah duduk.
+            // Kalau dibiarkan, ruang itu "kelebihan muatan" tanpa ada yang
+            // dikeluarkan — angkanya merah di layar tapi santrinya tetap
+            // terdaftar, dan tidak ada yang tahu siapa yang mestinya pindah.
+            $terisi = $ruangan->peserta()->count();
+            if ($data['kapasitas'] < $terisi) {
+                throw new \DomainException(
+                    "Kapasitas tidak bisa diturunkan ke {$data['kapasitas']}: sudah ada {$terisi} santri "
+                    . "di {$ruangan->nama}. Pindahkan dulu yang kelebihan.");
+            }
+
             $ruangan->update($data);
 
             return $ruangan->refresh();
@@ -421,14 +443,48 @@ class UjianRuanganService
         if ($tujuan->ujian_id !== $peserta->ujian_id) {
             throw new \DomainException('Ruang tujuan bukan milik paket ujian yang sama.');
         }
+        if ((int) $peserta->ujian_ruangan_id === (int) $tujuan->id) {
+            throw new \DomainException("Santri ini memang sudah di {$tujuan->nama}.");
+        }
         if ($tujuan->sisaKursi() <= 0) {
             throw new \DomainException("Ruang {$tujuan->nama} sudah penuh.");
         }
 
-        $kursi = (int) UjianPeserta::where('ujian_ruangan_id', $tujuan->id)->max('nomor_kursi');
-        $peserta->update(['ujian_ruangan_id' => $tujuan->id, 'nomor_kursi' => $kursi + 1]);
+        $asalId = (int) $peserta->ujian_ruangan_id;
 
-        return $peserta->refresh();
+        return DB::transaction(function () use ($peserta, $tujuan, $asalId) {
+            $peserta->update(['ujian_ruangan_id' => $tujuan->id, 'nomor_kursi' => 0]);
+
+            // Kedua ruang dirapikan: tujuan supaya kursinya urut nama, asal
+            // supaya tidak berlubang. Versi lama hanya menempel di nomor
+            // terakhir ruang tujuan dan meninggalkan celah di ruang asal —
+            // denah yang melompat dari 7 ke 9 membuat pengawas menghitung
+            // ulang kepala, dan itu persis yang ingin dihindari denah.
+            $this->rapikanKursi($tujuan);
+            if ($asal = UjianRuangan::find($asalId)) {
+                $this->rapikanKursi($asal);
+            }
+
+            return $peserta->refresh();
+        });
+    }
+
+    /**
+     * Keluarkan satu santri dari ruangnya.
+     *
+     * Dipakai saat seseorang batal ikut (sakit, menyusul, pindah sekolah).
+     * Barisnya dihapus, bukan ditandai: `ujian_peserta` adalah daftar SIAPA
+     * YANG DUDUK DI MANA, dan santri tanpa kursi memang tidak punya tempat
+     * di situ. Ia tetap muncul di layar centang dan bisa dimasukkan lagi.
+     */
+    public function keluarkanPeserta(UjianPeserta $peserta): void
+    {
+        $ruangan = $peserta->ruangan;
+
+        DB::transaction(function () use ($peserta, $ruangan) {
+            $peserta->delete();
+            if ($ruangan) $this->rapikanKursi($ruangan);
+        });
     }
 
     /**
