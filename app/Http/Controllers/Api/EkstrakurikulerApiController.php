@@ -101,6 +101,7 @@ class EkstrakurikulerApiController extends Controller
             'materi'     => 'nullable|string|max:300',
             'latitude'   => 'nullable|numeric',
             'longitude'  => 'nullable|numeric',
+            'akurasi'    => 'nullable|numeric|min:0|max:100000',
             'wifi_ssid'  => 'nullable|string|max:100',
             'wifi_bssid' => 'nullable|string|max:100',
         ]);
@@ -114,6 +115,7 @@ class EkstrakurikulerApiController extends Controller
             $bukti = $sesi->validasiLokasi($e, $tp, [
                 'latitude'   => $request->latitude,
                 'longitude'  => $request->longitude,
+                'akurasi'    => $request->akurasi,
                 'wifi_ssid'  => $request->wifi_ssid,
                 'wifi_bssid' => $request->wifi_bssid,
                 'tanggal'    => $request->tanggal,

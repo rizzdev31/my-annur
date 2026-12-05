@@ -6,6 +6,7 @@ import api from '../api'
 import { toast } from '../store/toast'
 import PageHeader from '../components/PageHeader.vue'
 import BottomSheet from '../components/BottomSheet.vue'
+import { useLokasi, AKURASI_MAKS } from '../lokasi'
 
 const route = useRoute()
 const router = useRouter()
@@ -30,22 +31,14 @@ onMounted(loadDetail)
 // Lokasi pembina dikirim bersama pertemuan — server yang memutuskan sah/tidak
 // (mesin yang sama dengan absensi harian), jadi tak ada aturan ganda di sini.
 const sheet = ref(false)
-const gps = ref('idle')          // idle | getting | ok | fail
-const pos = ref(null)
+// Lokasi memakai sumber bersama (lihat ../lokasi): memantau fix terbaik,
+// menolak posisi cache, dan menolak fix yang terlalu kasar.
+const { gps, akurasiLabel, siap, minta: mintaLokasi, payload: lokasiPayload } = useLokasi()
 const f = reactive({ tanggal: tanggalLokal(), materi: '' })
 function buka() {
     Object.assign(f, { tanggal: tanggalLokal(), materi: '' })
-    pos.value = null; sheet.value = true
+    sheet.value = true
     mintaLokasi()
-}
-function mintaLokasi() {
-    if (!navigator.geolocation) { gps.value = 'fail'; return }
-    gps.value = 'getting'
-    navigator.geolocation.getCurrentPosition(
-        (p) => { pos.value = { lat: p.coords.latitude, lng: p.coords.longitude }; gps.value = 'ok' },
-        () => { gps.value = 'fail' },
-        { enableHighAccuracy: true, timeout: 8000 },
-    )
 }
 async function mulai() {
     busy.value = true
@@ -53,8 +46,7 @@ async function mulai() {
         const res = await api.post(`/ekstrakurikuler/${id}/pertemuan`, {
             tanggal: f.tanggal,
             materi: f.materi.trim() || null,
-            latitude: pos.value?.lat ?? null,
-            longitude: pos.value?.lng ?? null,
+            ...lokasiPayload(),
         })
         sheet.value = false
         toast.success('Pertemuan dimulai.')
@@ -166,22 +158,26 @@ async function simpanNilai() {
 
             <!-- Status lokasi — wajib bila ekskul ini terkunci lokasi -->
             <div v-if="d?.wajib_lokasi !== false" class="flex items-center gap-2 mb-4 px-3 py-2.5 rounded-xl"
-                :class="gps === 'ok' ? 'bg-emerald-50' : gps === 'fail' ? 'bg-rose-50' : 'bg-gray-50'">
+                :class="gps === 'ok' ? 'bg-emerald-50' : (gps === 'fail' || gps === 'kasar') ? 'bg-rose-50' : 'bg-gray-50'">
                 <span class="w-2 h-2 rounded-full shrink-0"
-                    :class="gps === 'ok' ? 'bg-emerald-500' : gps === 'fail' ? 'bg-rose-500' : 'bg-gray-300'"></span>
+                    :class="gps === 'ok' ? 'bg-emerald-500' : (gps === 'fail' || gps === 'kasar') ? 'bg-rose-500' : 'bg-gray-300'"></span>
                 <p class="text-[11px] flex-1"
-                    :class="gps === 'ok' ? 'text-emerald-700' : gps === 'fail' ? 'text-rose-600' : 'text-gray-500'">
-                    {{ gps === 'ok' ? 'Lokasi terdeteksi — pertemuan direkam di titik ini.'
-                        : gps === 'getting' ? 'Mengambil lokasi…'
+                    :class="gps === 'ok' ? 'text-emerald-700' : (gps === 'fail' || gps === 'kasar') ? 'text-rose-600' : 'text-gray-500'">
+                    {{ gps === 'ok' ? `Lokasi terdeteksi${akurasiLabel ? ` (${akurasiLabel})` : ''} — pertemuan direkam di titik ini.`
+                        : gps === 'getting' ? 'Mengunci lokasi…'
+                        : gps === 'kasar' ? `Lokasi masih kasar (${akurasiLabel}, maksimal ${AKURASI_MAKS} m). Nyalakan Akurasi Lokasi di setelan HP, jangan mode hemat baterai.`
                         : gps === 'fail' ? 'Lokasi tidak didapat. Aktifkan izin lokasi, lalu coba lagi.'
                         : 'Menunggu lokasi…' }}
                 </p>
-                <button v-if="gps === 'fail'" @click="mintaLokasi" class="text-[11px] font-bold text-[#0C78FF] shrink-0">Coba lagi</button>
+                <button v-if="gps === 'fail' || gps === 'kasar'" @click="mintaLokasi" class="text-[11px] font-bold text-[#0C78FF] shrink-0">Coba lagi</button>
             </div>
 
-            <button @click="mulai" :disabled="busy || (d?.wajib_lokasi !== false && gps !== 'ok')"
+            <button @click="mulai" :disabled="busy || (d?.wajib_lokasi !== false && !siap)"
                 class="w-full py-3 rounded-xl bg-[#0C78FF] text-white font-bold text-sm disabled:opacity-60">
-                {{ busy ? 'Memulai…' : (d?.wajib_lokasi !== false && gps !== 'ok') ? 'Menunggu lokasi…' : 'Mulai & Isi Absensi' }}
+                {{ busy ? 'Memulai…'
+                    : (d?.wajib_lokasi !== false && gps === 'kasar') ? 'Akurasi belum cukup'
+                    : (d?.wajib_lokasi !== false && !siap) ? 'Menunggu lokasi…'
+                    : 'Mulai & Isi Absensi' }}
             </button>
         </BottomSheet>
     </div>

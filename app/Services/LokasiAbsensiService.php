@@ -30,16 +30,35 @@ use Carbon\Carbon;
 class LokasiAbsensiService
 {
     /**
+     * Akurasi fix GPS terburuk yang masih dianggap membuktikan kehadiran (meter).
+     *
+     * Geofence terkecil yang dipakai pesantren 200 m, jadi fix yang radius
+     * keyakinannya lebih besar dari 150 m tidak bisa membuktikan apa pun: titik
+     * sebenarnya bisa di dalam, bisa jauh di luar. Fix sekasar itu datang dari
+     * posisi jaringan/cache (mode lokasi "hemat baterai"), bukan satelit — dan
+     * itulah yang selama dua bulan membuat satu HP mengirim koordinat beku yang
+     * meleset 734 m tanpa ada yang tahu.
+     *
+     * Hanya berlaku bila peramban MENGIRIM akurasinya. Klien lama tidak
+     * mengirim (null) → diperlakukan seperti dulu agar tidak ada yang mendadak
+     * tak bisa absen saat PWA-nya belum ter-refresh.
+     */
+    public const AKURASI_MAKS_METER = 150;
+
+    /**
      * Validasi absensi lengkap — entry point utama dari Flutter API.
      *
      * @param int   $tenagaPendidikId
-     * @param array $payload  { latitude, longitude, wifi_ssid, wifi_bssid, status, tanggal }
+     * @param array $payload  { latitude, longitude, akurasi, wifi_ssid, wifi_bssid, status, tanggal }
      */
     public function validasi(int $tenagaPendidikId, array $payload): array
     {
         $status    = $payload['status'] ?? 'hadir';
         $lat       = isset($payload['latitude'])  ? (float) $payload['latitude']  : null;
         $lng       = isset($payload['longitude']) ? (float) $payload['longitude'] : null;
+        // Radius keyakinan fix GPS (coords.accuracy). null = klien tidak mengirim.
+        $akurasi   = isset($payload['akurasi']) && $payload['akurasi'] !== null
+            ? (float) $payload['akurasi'] : null;
         $wifiSsid  = $payload['wifi_ssid']  ?? null;
         $wifiBssid = $payload['wifi_bssid'] ?? null;
         $tanggal   = $payload['tanggal']    ?? now()->toDateString();
@@ -92,7 +111,7 @@ class LokasiAbsensiService
         $lokasiUser = $guru->lokasiAbsensiAktif()->get();
         if ($lokasiUser->isNotEmpty()) {
             $hasil = $this->cocokanLokasiDariKoleksi(
-                $lokasiUser, $lat, $lng, $wifiSsid, $wifiBssid
+                $lokasiUser, $lat, $lng, $wifiSsid, $wifiBssid, $akurasi
             );
             if ($hasil['valid']) return $hasil;
         }
@@ -101,7 +120,7 @@ class LokasiAbsensiService
         $lokasiGlobal = SettingLokasiAbsensi::aktif()->global()->get();
         if ($lokasiGlobal->isNotEmpty()) {
             $hasil = $this->cocokanLokasiDariKoleksi(
-                $lokasiGlobal, $lat, $lng, $wifiSsid, $wifiBssid
+                $lokasiGlobal, $lat, $lng, $wifiSsid, $wifiBssid, $akurasi
             );
             if ($hasil['valid']) return $hasil;
 
@@ -125,7 +144,8 @@ class LokasiAbsensiService
     private function cocokanLokasiDariKoleksi(
         \Illuminate\Support\Collection $lokasiList,
         ?float $lat, ?float $lng,
-        ?string $wifiSsid, ?string $wifiBssid
+        ?string $wifiSsid, ?string $wifiBssid,
+        ?float $akurasi = null
     ): array {
         // 2a. WiFi check dulu (lebih reliable)
         foreach ($lokasiList->where('tipe', 'wifi') as $s) {
@@ -149,6 +169,25 @@ class LokasiAbsensiService
 
         // 2b. GPS check
         if ($lat !== null && $lng !== null) {
+            // Fix yang terlalu kasar tidak membuktikan kehadiran — jangan dihitung
+            // jaraknya seolah-olah presisi. Pesannya menyebut angkanya supaya guru
+            // tahu ini soal setelan HP, bukan dia berada di tempat yang salah.
+            if ($akurasi !== null && $akurasi > self::AKURASI_MAKS_METER) {
+                return [
+                    'valid'             => false,
+                    'tipe_validasi'     => 'akurasi_rendah',
+                    'setting_lokasi_id' => null,
+                    'jarak_meter'       => null,
+                    'nama_wifi'         => $wifiSsid,
+                    'bssid_wifi'        => $wifiBssid,
+                    'pesan'             => 'Lokasi HP masih terlalu kasar (±' . round($akurasi)
+                        . ' m, maksimal ±' . self::AKURASI_MAKS_METER . ' m), jadi belum bisa'
+                        . ' dipakai membuktikan kehadiran. Nyalakan Akurasi Lokasi di setelan HP'
+                        . ' (jangan mode hemat baterai), tunggu beberapa detik di tempat terbuka,'
+                        . ' lalu coba lagi.',
+                ];
+            }
+
             $jarakTerdekat = null;
             $namaTerdekat  = null;
 

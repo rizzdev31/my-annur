@@ -198,6 +198,10 @@ class AbsensiApiController extends Controller
         $request->validate([
             'latitude'   => 'nullable|numeric',
             'longitude'  => 'nullable|numeric',
+            // Radius keyakinan fix GPS dari peramban (coords.accuracy), meter.
+            // Dibatasi atas supaya angka ngawur tidak masuk basis data; nullable
+            // karena absen lewat WiFi memang tak punya fix GPS.
+            'akurasi'    => 'nullable|numeric|min:0|max:100000',
             'wifi_ssid'  => 'nullable|string|max:100',
             'wifi_bssid' => 'nullable|string|max:100',
             'foto'       => 'nullable|image|mimes:jpeg,jpg,png|max:2048',
@@ -304,6 +308,7 @@ class AbsensiApiController extends Controller
             $validasi = $this->lokasiService->validasi($tp->id, [
                 'latitude'   => $request->latitude,
                 'longitude'  => $request->longitude,
+                'akurasi'    => $request->akurasi,
                 'wifi_ssid'  => $request->wifi_ssid,
                 'wifi_bssid' => $request->wifi_bssid,
                 'status'     => 'hadir',
@@ -416,6 +421,7 @@ class AbsensiApiController extends Controller
                 'foto_masuk'         => $fotoPath,
                 'lat_masuk'          => $request->latitude,
                 'lng_masuk'          => $request->longitude,
+                'akurasi_masuk'      => $request->akurasi,
                 'status'             => $status,
                 'menit_terlambat'    => $menitTerlambat,
                 'validasi_lokasi'    => $validasi['tipe_validasi'] ?? 'tidak_diperiksa',
@@ -512,6 +518,7 @@ class AbsensiApiController extends Controller
         $request->validate([
             'latitude'      => 'nullable|numeric',
             'longitude'     => 'nullable|numeric',
+            'akurasi'       => 'nullable|numeric|min:0|max:100000',
             'wifi_ssid'     => 'nullable|string|max:100',
             'wifi_bssid'    => 'nullable|string|max:100',
             'foto'          => 'nullable|image|mimes:jpeg,jpg,png|max:2048',
@@ -659,13 +666,23 @@ class AbsensiApiController extends Controller
             $valPulang = $this->lokasiService->validasi($tp->id, [
                 'latitude'   => $request->latitude,
                 'longitude'  => $request->longitude,
+                'akurasi'    => $request->akurasi,
                 'wifi_ssid'  => $request->wifi_ssid,
                 'wifi_bssid' => $request->wifi_bssid,
                 'status'     => 'hadir',
                 'tanggal'    => $shiftDate->toDateString(),
             ]);
 
-            if (!($valPulang['valid'] ?? false)) {
+            // Fix GPS yang terlalu kasar BUKAN bukti guru di luar area — buktinya
+            // cuma tidak bisa bicara. Menandai 'pulang_luar_lokasi' di sini akan
+            // menuduh guru yang HP-nya rusak setelannya, dan menuntut dia menulis
+            // alasan pulang atas tuduhan yang tak terbukti. Jadi: rekam saja
+            // akurasinya (kolom akurasi_pulang) dan jangan simpulkan apa pun.
+            if (($valPulang['tipe_validasi'] ?? null) === 'akurasi_rendah') {
+                $valPulang = null;
+            }
+
+            if ($valPulang !== null && !($valPulang['valid'] ?? false)) {
                 $izinkanLuar = \App\Models\SettingLokasiAbsensi::aktif()
                     ->where('izinkan_checkout_luar_lokasi', true)->exists();
 
@@ -714,6 +731,7 @@ class AbsensiApiController extends Controller
             'foto_pulang'        => $fotoPulangPath,
             'lat_pulang'         => $request->latitude,
             'lng_pulang'         => $request->longitude,
+            'akurasi_pulang'     => $request->akurasi,
             'pulang_luar_lokasi' => $pulangLuarLokasi,
             'alasan_pulang'      => $pulangLuarLokasi ? $alasanPulang : null,
             'jarak_pulang_meter' => $jarakPulang,
@@ -2296,6 +2314,8 @@ class AbsensiApiController extends Controller
             // Koordinat
             'lat_masuk'        => $a->lat_masuk,
             'lng_masuk'        => $a->lng_masuk,
+            'akurasi_masuk'    => $a->akurasi_masuk,
+            'akurasi_pulang'   => $a->akurasi_pulang,
             'lat_pulang'       => $a->lat_pulang,
             'lng_pulang'       => $a->lng_pulang,
             // Checkout luar lokasi (penanda + alasan, untuk audit/monitoring)

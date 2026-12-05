@@ -17,6 +17,8 @@ class AbsensiHarian extends Model
         'foto_pulang',
         'lat_masuk',
         'lng_masuk',
+        'akurasi_masuk',
+        'akurasi_pulang',
         'lat_pulang',
         'lng_pulang',
         'status',
@@ -43,6 +45,8 @@ class AbsensiHarian extends Model
             'is_koreksi'         => 'boolean',
             'menit_terlambat'    => 'integer',
             'jarak_meter'        => 'float',
+            'akurasi_masuk'      => 'float',
+            'akurasi_pulang'     => 'float',
             'pulang_luar_lokasi' => 'boolean',
             'jarak_pulang_meter' => 'float',
         ];

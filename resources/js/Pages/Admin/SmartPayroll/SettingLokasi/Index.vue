@@ -388,6 +388,12 @@
                             class="w-full py-2.5 rounded-xl border border-dashed border-indigo-300 text-indigo-600 text-sm hover:bg-indigo-50 transition-colors">
                             📍 Ambil Koordinat Perangkat Ini
                         </button>
+                        <!-- Titik ini menentukan radius SEMUA guru, jadi akurasinya
+                             harus terlihat — bukan hanya koordinatnya. -->
+                        <p v-if="akurasiTitik !== null" class="mt-1.5 text-[11px]"
+                            :class="akurasiTitik <= 50 ? 'text-emerald-600' : 'text-amber-600'">
+                            Akurasi perangkat saat mengambil titik ini: ±{{ Math.round(akurasiTitik) }} m{{ akurasiTitik > 50 ? ' — sebaiknya ambil ulang di tempat terbuka (ideal di bawah ±20 m).' : '.' }}
+                        </p>
                     </template>
 
                     <!-- Field WiFi -->
@@ -746,16 +752,53 @@ function submitForm() {
     }
 }
 
+/**
+ * Ambil titik PUSAT geofence dari perangkat admin.
+ *
+ * Taruhannya lebih besar daripada absen satu orang: titik yang diambil dari fix
+ * kasar menggeser radius untuk SEMUA guru. Karena itu di sini memantau sampai
+ * akurasinya bagus (bukan sekali tembak), menolak posisi cache
+ * (`maximumAge: 0`), dan selalu menyebut akurasinya — admin yang memutuskan,
+ * tapi tidak boleh memutuskan tanpa tahu angkanya.
+ */
+const akurasiTitik = ref(null)
+
 function ambilLokasi() {
     if (!navigator.geolocation) return alert('Geolocation tidak didukung di browser ini.')
-    navigator.geolocation.getCurrentPosition(
+
+    const BAIK = 20, TUNGGU = 15000
+    const mulai = Date.now()
+    let terbaik = null, watchId = null
+    akurasiTitik.value = null
+
+    const tutup = () => {
+        if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null }
+        if (!terbaik) return
+        form.latitude  = Number(terbaik.lat.toFixed(7))
+        form.longitude = Number(terbaik.lng.toFixed(7))
+        akurasiTitik.value = terbaik.acc
+        if (terbaik.acc !== null && terbaik.acc > 50) {
+            alert(`Perhatian: akurasi lokasi hanya ±${Math.round(terbaik.acc)} m.\n\n`
+                + 'Titik pusat sebaiknya diambil dengan akurasi di bawah ±20 m, karena titik '
+                + 'ini menentukan radius untuk SEMUA guru. Nyalakan Akurasi Lokasi di '
+                + 'setelan perangkat, berdiri di tempat terbuka, lalu ambil ulang.')
+        }
+    }
+
+    watchId = navigator.geolocation.watchPosition(
         pos => {
-            form.latitude = Number(pos.coords.latitude.toFixed(7))
-            form.longitude = Number(pos.coords.longitude.toFixed(7))
+            const acc = typeof pos.coords.accuracy === 'number' ? pos.coords.accuracy : null
+            if (!terbaik || terbaik.acc === null || (acc !== null && acc < terbaik.acc)) {
+                terbaik = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc }
+            }
+            if (acc !== null && acc <= BAIK) return tutup()
+            if (Date.now() - mulai >= TUNGGU) tutup()
         },
-        e => alert('Gagal ambil lokasi: ' + e.message),
-        { enableHighAccuracy: true, timeout: 10000 }
+        e => { if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null }
+               alert('Gagal ambil lokasi: ' + e.message) },
+        { enableHighAccuracy: true, timeout: TUNGGU, maximumAge: 0 }
     )
+    setTimeout(() => { if (watchId !== null) tutup() }, TUNGGU + 500)
 }
 
 // ── Assign Guru ke Lokasi ─────────────────────────────────────────────────────

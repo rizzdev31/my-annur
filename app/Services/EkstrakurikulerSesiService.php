@@ -102,6 +102,7 @@ class EkstrakurikulerSesiService
         $hasil = $this->lokasi->validasi($tp->id, [
             'latitude'   => $payload['latitude']   ?? null,
             'longitude'  => $payload['longitude']  ?? null,
+            'akurasi'    => $payload['akurasi']    ?? null,
             'wifi_ssid'  => $payload['wifi_ssid']  ?? null,
             'wifi_bssid' => $payload['wifi_bssid'] ?? null,
             'status'     => 'hadir',

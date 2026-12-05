@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import api from '../api'
 import { kompresFoto } from '../foto'
+import { useLokasi, AKURASI_MAKS } from '../lokasi'
 
 const d = ref(null)
 const loading = ref(true)
@@ -46,31 +47,25 @@ async function load() {
     } finally { loading.value = false }
 }
 onMounted(() => { load(); timer = setInterval(() => (now.value = new Date()), 1000) })
+// Pemantauan lokasi dibersihkan oleh useLokasi() sendiri.
 onUnmounted(() => clearInterval(timer))
 
 // ── Aksi absen (sheet konfirmasi) ───────────────────────────────────────────
 const sheet = ref(null)        // 'masuk' | 'pulang'
 const foto = ref(null)
 const fotoPreview = ref(null)
-const gps = ref('idle')        // idle | getting | ok | fail
-const pos = ref(null)
+const { gps, akurasiLabel, siap, minta: mintaLokasi, hentikan: hentikanPantau, lampirkanKe }
+    = useLokasi()
 const alasanPulang = ref('')
 const perluAlasan = ref(false)   // true bila server minta alasan (di luar lokasi)
 const sheetErr = ref('')
 
+function tutupSheet() { hentikanPantau(); sheet.value = null }
+
 function bukaSheet(tipe) {
-    sheet.value = tipe; foto.value = null; fotoPreview.value = null; pos.value = null; gps.value = 'getting'; msg.value = null
+    sheet.value = tipe; foto.value = null; fotoPreview.value = null; msg.value = null
     alasanPulang.value = ''; perluAlasan.value = false; sheetErr.value = ''
     mintaLokasi()
-}
-function mintaLokasi() {
-    if (!navigator.geolocation) { gps.value = 'fail'; return }
-    gps.value = 'getting'
-    navigator.geolocation.getCurrentPosition(
-        (p) => { pos.value = { lat: p.coords.latitude, lng: p.coords.longitude }; gps.value = 'ok' },
-        () => { gps.value = 'fail' },
-        { enableHighAccuracy: true, timeout: 8000 },
-    )
 }
 async function pilihFoto(e) { let f = e.target.files?.[0]; if (f) f = await kompresFoto(f); foto.value = f || null; fotoPreview.value = f ? URL.createObjectURL(f) : null }
 
@@ -81,11 +76,12 @@ async function konfirmasi() {
     try {
         const fd = new FormData()
         fd.append('device_date', todayStr())
-        if (pos.value) { fd.append('latitude', pos.value.lat); fd.append('longitude', pos.value.lng) }
+        lampirkanKe(fd)
         if (foto.value) fd.append('foto', foto.value)
         if (tipe === 'pulang' && alasanPulang.value.trim()) fd.append('alasan_pulang', alasanPulang.value.trim())
         const url = tipe === 'masuk' ? '/absensi/check-in' : '/absensi/check-out'
         const res = await api.post(url, fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+        hentikanPantau()
         sheet.value = null
         msg.value = { ok: true, text: res.data.message || 'Absensi tersimpan.' }
         await load()
@@ -219,18 +215,27 @@ async function konfirmasi() {
 
                     <!-- Status lokasi -->
                     <div class="mt-4 flex items-center gap-2 text-sm">
-                        <svg class="w-4 h-4" :class="gps === 'ok' ? 'text-emerald-500' : gps === 'fail' ? 'text-red-400' : 'text-gray-400'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a2 2 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-                        <span :class="gps === 'fail' && sheet === 'masuk' ? 'text-red-500 font-medium' : 'text-gray-500'">
-                            {{ gps === 'getting' ? 'Mengambil lokasi…'
-                                : gps === 'ok' ? 'Lokasi terkunci'
+                        <svg class="w-4 h-4" :class="gps === 'ok' ? 'text-emerald-500' : (gps === 'fail' || gps === 'kasar') ? 'text-red-400' : 'text-gray-400'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a2 2 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                        <span :class="(gps === 'fail' || gps === 'kasar') && sheet === 'masuk' ? 'text-red-500 font-medium' : 'text-gray-500'">
+                            {{ gps === 'getting' ? 'Mengunci lokasi…'
+                                : gps === 'ok' ? (akurasiLabel ? `Lokasi terkunci (${akurasiLabel})` : 'Lokasi terkunci')
+                                : gps === 'kasar' ? `Lokasi masih kasar (${akurasiLabel})`
                                 : sheet === 'masuk' ? 'Lokasi wajib untuk masuk — aktifkan GPS'
                                 : 'Lokasi tidak tersedia (tetap bisa lanjut)' }}
                         </span>
-                        <button v-if="gps === 'fail'" @click="mintaLokasi" type="button"
+                        <button v-if="gps === 'fail' || gps === 'kasar'" @click="mintaLokasi" type="button"
                             class="ml-auto text-xs font-semibold text-[#0C78FF] underline">Coba lagi</button>
                     </div>
                     <p v-if="gps === 'fail' && sheet === 'masuk'" class="mt-1 text-[11px] text-gray-400 leading-snug">
                         Jika prompt lokasi tidak muncul, aktifkan izin lokasi untuk situs ini di pengaturan browser, lalu ketuk "Coba lagi".
+                    </p>
+                    <!-- Fix sekasar ini tidak membuktikan kehadiran: titik sebenarnya
+                         bisa di dalam area, bisa ratusan meter di luar. Sebutkan apa
+                         yang harus diubah di HP, jangan cuma bilang "gagal". -->
+                    <p v-if="gps === 'kasar'" class="mt-1 text-[11px] text-amber-600 leading-snug">
+                        Akurasi maksimal {{ AKURASI_MAKS }} m. Biasanya karena mode lokasi HP "hemat baterai"
+                        (hanya jaringan): nyalakan <b>Akurasi Lokasi</b> di setelan lokasi, jangan batasi baterai
+                        untuk browser ini, lalu berdiri di tempat terbuka dan ketuk "Coba lagi".
                     </p>
 
                     <!-- Foto opsional -->
@@ -253,11 +258,14 @@ async function konfirmasi() {
                     <p v-if="sheet === 'masuk' && sheetErr" class="mt-3 text-xs text-red-500">{{ sheetErr }}</p>
 
                     <div class="flex gap-3 mt-5">
-                        <button @click="sheet = null" class="flex-1 py-3 rounded-xl bg-gray-100 text-gray-600 font-semibold text-sm">Batal</button>
-                        <button @click="konfirmasi" :disabled="busy || gps === 'getting' || (sheet === 'masuk' && gps !== 'ok')"
+                        <button @click="tutupSheet" class="flex-1 py-3 rounded-xl bg-gray-100 text-gray-600 font-semibold text-sm">Batal</button>
+                        <button @click="konfirmasi" :disabled="busy || gps === 'getting' || (sheet === 'masuk' && !siap)"
                             class="flex-1 py-3 rounded-xl text-white font-bold text-sm disabled:opacity-60"
                             :class="sheet === 'masuk' ? 'bg-emerald-600' : 'bg-[#0C78FF]'">
-                            {{ busy ? 'Menyimpan…' : (sheet === 'masuk' && gps === 'fail') ? 'Menunggu lokasi…' : 'Konfirmasi' }}
+                            {{ busy ? 'Menyimpan…'
+                                : (sheet === 'masuk' && gps === 'fail') ? 'Menunggu lokasi…'
+                                : (sheet === 'masuk' && gps === 'kasar') ? 'Akurasi belum cukup'
+                                : 'Konfirmasi' }}
                         </button>
                     </div>
                 </div>
