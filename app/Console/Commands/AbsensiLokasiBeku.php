@@ -28,8 +28,21 @@ class AbsensiLokasiBeku extends Command
 {
     protected $signature = 'absensi:lokasi-beku
         {--hari=60 : Rentang hari ke belakang yang diperiksa}
-        {--min=3 : Berapa kali koordinat harus berulang sebelum dilaporkan}
+        {--min=3 : Berapa kali koordinat harus berulang sebelum diperiksa}
+        {--semua : Tampilkan juga ulangan yang wajar, bukan hanya yang beku}
         {--guru= : Batasi ke satu tenaga_pendidik_id}';
+
+    /**
+     * Ambang "beku": satu koordinat menguasai sebagian besar absen.
+     *
+     * Mengandalkan jumlah ulangan saja memberi peringatan palsu — dua guru
+     * dengan 43/46 dan 51/59 koordinat unik ikut terpanggil hanya karena
+     * kebetulan berdiri di titik yang sama beberapa kali, 22–29 m dari
+     * pesantren. Itu GPS yang sehat. Yang tidak sehat adalah 2 koordinat
+     * dari 16 absen. Alat yang mengada-ada akan diabaikan orang, jadi yang
+     * wajar disembunyikan di balik --semua.
+     */
+    private const DOMINASI_BEKU = 0.40;
 
     protected $description = 'Deteksi HP yang mengirim koordinat absen beku / akurasi rendah';
 
@@ -80,12 +93,16 @@ class AbsensiLokasiBeku extends Command
                 (float) $terbanyak->first()->lng_masuk
             );
 
+            $dominasi = $ulang / max(1, $baris->count());
+
             $temuan[] = [
                 'nama'   => TenagaPendidik::with('user:id,name')->find($tpId)?->user?->name ?? "tp {$tpId}",
                 'tp'     => $tpId,
                 'absen'  => $baris->count(),
                 'unik'   => $kelompok->count(),
                 'ulang'  => $ulang,
+                'dominasi' => $dominasi,
+                'beku'   => $dominasi >= self::DOMINASI_BEKU,
                 'koord'  => $terbanyak->first()->lat_masuk . ', ' . $terbanyak->first()->lng_masuk,
                 'jarak'  => $jarak === null ? '-' : round($jarak) . ' m',
                 'akurasi' => $this->ringkasAkurasi($baris),
@@ -93,17 +110,30 @@ class AbsensiLokasiBeku extends Command
             ];
         }
 
+        $wajar = array_values(array_filter($temuan, fn ($t) => !$t['beku']));
+        $beku  = array_values(array_filter($temuan, fn ($t) => $t['beku']));
+
+        if (!$this->option('semua')) {
+            $temuan = $beku;
+        }
+
         if (!$temuan) {
-            $this->info('Bersih: tidak ada koordinat yang berulang sebanyak itu.');
+            $this->info('Bersih: tidak ada koordinat yang membeku.');
             $this->line('  (GPS asli selalu bergeser beberapa meter — n absen ≈ n koordinat unik.)');
+            if ($wajar) {
+                $this->newLine();
+                $this->line(count($wajar) . ' guru punya ulangan kecil yang masih wajar'
+                    . ' (berdiri di titik yang sama beberapa kali). Lihat dengan --semua.');
+            }
             return self::SUCCESS;
         }
 
-        usort($temuan, fn ($a, $b) => $b['ulang'] <=> $a['ulang']);
+        usort($temuan, fn ($a, $b) => $b['dominasi'] <=> $a['dominasi']);
 
         $this->table(
-            ['tp', 'guru', 'absen', 'koord unik', 'ulangan', 'jarak titik itu', 'akurasi', 'rentang'],
+            ['', 'tp', 'guru', 'absen', 'koord unik', 'ulangan', 'jarak titik itu', 'akurasi', 'rentang'],
             array_map(fn ($t) => [
+                $t['beku'] ? 'BEKU' : 'wajar',
                 $t['tp'], \Illuminate\Support\Str::limit($t['nama'], 28),
                 $t['absen'], $t['unik'], $t['ulang'] . 'x', $t['jarak'], $t['akurasi'], $t['rentang'],
             ], $temuan)
@@ -111,19 +141,34 @@ class AbsensiLokasiBeku extends Command
 
         foreach ($temuan as $t) {
             $this->newLine();
-            $this->warn("» {$t['nama']} (tp {$t['tp']})");
+            $persen = round($t['dominasi'] * 100);
+            if ($t['beku']) {
+                $this->warn("» BEKU — {$t['nama']} (tp {$t['tp']})");
+            } else {
+                $this->line("» wajar — {$t['nama']} (tp {$t['tp']})");
+            }
             $this->line("  koordinat berulang : {$t['koord']}  →  {$t['ulang']}x, {$t['jarak']} dari lokasi terdekat");
-            $this->line("  {$t['absen']} absen hanya menghasilkan {$t['unik']} koordinat berbeda.");
+            $this->line("  {$t['absen']} absen menghasilkan {$t['unik']} koordinat berbeda"
+                . " ({$persen}% absen dari satu titik yang sama persis).");
         }
 
+        if ($wajar && !$this->option('semua')) {
+            $this->newLine();
+            $this->line(count($wajar) . ' guru lain punya ulangan kecil yang masih wajar —'
+                . ' disembunyikan. Lihat dengan --semua.');
+        }
+
+        if (!$beku) return self::SUCCESS;
+
         $this->newLine();
-        $this->line('Artinya HP-nya mengirim posisi cache, bukan hasil GPS. Yang perlu dicek di HP guru:');
+        $this->line('Yang BEKU berarti HP-nya mengirim posisi cache, bukan hasil GPS.');
+        $this->line('Yang perlu dicek di HP guru:');
         $this->line('  1. Setelan Lokasi → Akurasi Lokasi: NYALAKAN (jangan mode hemat baterai/hanya jaringan)');
         $this->line('  2. Setelan baterai untuk browser → jangan dibatasi');
         $this->line('  3. Pastikan tidak ada aplikasi lokasi palsu / mock location aktif');
         $this->newLine();
-        $this->line('Angka "ulangan" yang tinggi BUKAN bukti kecurangan — kerusakan setelan');
-        $this->line('memberi pola yang sama. Tanya gurunya sebelum menyimpulkan.');
+        $this->line('Koordinat beku BUKAN bukti kecurangan — setelan lokasi yang rusak');
+        $this->line('memberi pola yang sama persis. Tanya gurunya sebelum menyimpulkan.');
 
         return self::SUCCESS;
     }
