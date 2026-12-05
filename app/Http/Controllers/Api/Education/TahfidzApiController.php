@@ -74,10 +74,15 @@ class TahfidzApiController extends Controller
 
             // Dalam jam mengajar (hanya bila jadwal hari ini) → absen WAJIB sebelum isi jurnal.
             $dalamJam = false;
+            // Sesi sudah lewat jamnya — dipakai PWA untuk memilih sesi mana yang
+            // relevan sekarang bila satu kelas punya beberapa sesi dalam sehari
+            // (mis. tahfidz 05:00 dan 18:00 di kelas yang sama).
+            $lewat = false;
             if ($isToday) {
                 $jamMulai   = Carbon::parse($today->toDateString().' '.$j->jam_mulai, TimezoneHelper::TZ);
                 $jamSelesai = Carbon::parse($today->toDateString().' '.$j->jam_selesai, TimezoneHelper::TZ);
                 $dalamJam   = $now->betweenIncluded($jamMulai, $jamSelesai);
+                $lewat      = $now->gt($jamSelesai);
             }
 
             return [
@@ -98,6 +103,7 @@ class TahfidzApiController extends Controller
                 'catatan'             => $am?->keterangan,
                 // Kontrol alur jurnal/absen
                 'dalam_jam'           => $dalamJam,
+                'lewat'               => $lewat,
                 'wajib_absen'         => $dalamJam && $am === null && !isset($liburPbm[$j->id]),
                 // Pembelajaran diganti kegiatan — guru tetap masuk, sesi tidak diabsen.
                 'libur_kegiatan'      => $isToday && isset($liburPbm[$j->id]),

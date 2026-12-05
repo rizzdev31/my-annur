@@ -496,14 +496,17 @@ class KoreksiPembelajaranService
         KoreksiAbsensi::whereIn('absensi_mengajar_id', $ids)->update(['absensi_mengajar_id' => null]);
     }
 
-    /** Guru sedang izin resmi pada tanggal itu? (dipakai UI inval cepat) */
-    public function izinAktif(int $tpId, string $tanggal): ?PengajuanIzin
-    {
-        return PengajuanIzin::where('tenaga_pendidik_id', $tpId)
-            ->where('status', 'disetujui')
-            ->whereDate('tanggal_mulai', '<=', $tanggal)
-            ->whereDate('tanggal_selesai', '>=', $tanggal)
-            ->with('jenisPengajuan')->first();
+    /**
+     * Guru sedang izin resmi pada SESI itu? (dipakai UI inval cepat)
+     *
+     * Jam sesi wajib diberikan bila ada: izin berbasis jam yang sudah lewat
+     * bukan alasan sah menginval sesi berikutnya, dan menampilkannya sebagai
+     * "guru sedang izin" menyesatkan admin.
+     */
+    public function izinAktif(
+        int $tpId, string $tanggal, ?string $jamMulai = null, ?string $jamSelesai = null
+    ): ?PengajuanIzin {
+        return app(PenggantiMengajarService::class)->izinUntukSesi($tpId, $tanggal, $jamMulai, $jamSelesai);
     }
 
     /**

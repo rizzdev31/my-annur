@@ -95,6 +95,60 @@ class PengajuanIzin extends Model
     }
 
     /**
+     * Apakah izin ini MENCAKUP satu sesi mengajar (jam_mulai–jam_selesai jadwal)?
+     *
+     * Dipakai sebagai aturan TUNGGAL di jalur mengajar/inval. Tanpa ini, izin
+     * berbasis jam dibaca sebagai izin SEHARI PENUH: izin datang terlambat
+     * sampai 07:00 membuat sesi pukul 20:00 ikut tercatat 'izin' / dialihkan ke
+     * inval, padahal gurunya sudah hadir sejak pagi (41 sesi salah catat
+     * Okt–Des 2026).
+     *
+     *  - izin sehari penuh (sakit/izin/cuti/dinas) → selalu mencakup
+     *  - izin sementara   → hanya sesi yang BERIRISAN dengan window izin
+     *                       (rumus sama dengan IzinSementaraService::sesiTerdampak)
+     *  - datang terlambat → hanya sesi yang MULAI sebelum batas jam datang;
+     *                       sesi setelah guru tiba tidak lagi terdampak
+     *  - jamnya kosong    → dianggap sehari penuh (tidak bisa dipersempit;
+     *                       default yang aman, kelas tetap dapat pengganti)
+     */
+    public function mencakupSesi(?string $jamMulai, ?string $jamSelesai): bool
+    {
+        if ($this->is_datang_terlambat) {
+            $batas = $this->jamNormal($this->jam_mulai);
+
+            return $batas === null || $jamMulai === null
+                || $this->jamNormal($jamMulai) < $batas;
+        }
+
+        if ($this->is_sementara) {
+            $awal  = $this->jamNormal($this->jam_mulai);
+            $akhir = $this->jamNormal($this->jam_selesai);
+            if ($awal === null || $akhir === null || $jamMulai === null || $jamSelesai === null) {
+                return true;
+            }
+
+            return $this->jamNormal($jamMulai) < $akhir && $this->jamNormal($jamSelesai) > $awal;
+        }
+
+        return true;
+    }
+
+    /** Izin berbasis jam (sementara / datang terlambat) — bukan sehari penuh. */
+    public function isBerbasisJam(): bool
+    {
+        return (bool) ($this->is_sementara || $this->is_datang_terlambat);
+    }
+
+    /** Samakan bentuk jam ke H:i:s agar perbandingan string tetap sah. */
+    private function jamNormal(?string $jam): ?string
+    {
+        if ($jam === null || $jam === '') return null;
+        $p = explode(':', substr($jam, 0, 8));
+
+        return sprintf('%02d:%02d:%02d', (int) ($p[0] ?? 0), (int) ($p[1] ?? 0), (int) ($p[2] ?? 0));
+    }
+
+    /**
      * Konversi kategori jenis ke status absensi.
      */
     public function getStatusAbsensi(): string

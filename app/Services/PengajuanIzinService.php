@@ -18,6 +18,10 @@ use Carbon\CarbonPeriod;
 
 class PengajuanIzinService
 {
+    /** Kode jenis yang maknanya ditentukan JAM, bukan tanggal. */
+    public const KODE_SEMENTARA        = 'IZIN_SEMENTARA';
+    public const KODE_DATANG_TERLAMBAT = 'DATANG_TERLAMBAT';
+
     public function __construct(
         private readonly StatusKepegawaianService $statusService
     ) {}
@@ -59,8 +63,13 @@ class PengajuanIzinService
                 // guru yang memilih "Izin Datang Terlambat" dari daftar tersimpan
                 // sebagai izin SEHARI PENUH — lalu ikut hilang dari absensi
                 // kegiatan padahal ia tetap masuk kerja.
-                'is_datang_terlambat'         => $jenis->kode === 'DATANG_TERLAMBAT',
-                'is_sementara'                => $jenis->kode === 'IZIN_SEMENTARA',
+                'is_datang_terlambat'         => $jenis->kode === self::KODE_DATANG_TERLAMBAT,
+                'is_sementara'                => $jenis->kode === self::KODE_SEMENTARA,
+                // Jam WAJIB ikut tersimpan untuk jenis berbasis jam — penandanya
+                // saja tidak cukup: tanpa jam, PengajuanIzin::mencakupSesi()
+                // tidak bisa mempersempit dampaknya dan jatuh ke sehari penuh.
+                'jam_mulai'                   => $this->jamNormal($data['jam_mulai'] ?? null),
+                'jam_selesai'                 => $this->jamNormal($data['jam_selesai'] ?? null),
                 'tanggal_mulai'               => $tanggalMulai,
                 'tanggal_selesai'             => $tanggalSelesai,
                 'jumlah_hari'                 => $hariKerjaEfektif,
@@ -620,10 +629,33 @@ class PengajuanIzinService
         \App\Models\LiburTendik::where('pengajuan_izin_id', $pengajuan->id)->delete();
     }
 
+    /** Samakan jam ke H:i:s; null tetap null. */
+    private function jamNormal(?string $jam): ?string
+    {
+        if ($jam === null || $jam === '') return null;
+
+        return strlen($jam) === 5 ? $jam . ':00' : $jam;
+    }
+
     private function validasiBuat(TenagaPendidik $guru, SettingJenisPengajuan $jenis, array $data): void
     {
         $mulai   = Carbon::parse($data['tanggal_mulai']);
         $selesai = Carbon::parse($data['tanggal_selesai']);
+
+        // Jenis berbasis JAM wajib membawa jamnya. Form izin umum tidak punya
+        // kolom jam, jadi memilih "Izin Sementara"/"Izin Datang Terlambat" dari
+        // sana menghasilkan izin bertanda berbasis-jam tapi jamnya NULL — dan
+        // izin tanpa jam dibaca sebagai izin SEHARI PENUH di jalur mengajar:
+        // sesi malam ikut tercatat izin/dialihkan ke inval meski gurunya hadir.
+        // Terjadi 28 kali (Sep–Des 2026) sejak kedua jenis ini diaktifkan.
+        if (in_array($jenis->kode, [self::KODE_SEMENTARA, self::KODE_DATANG_TERLAMBAT], true)
+            && empty($data['jam_mulai'])) {
+            throw new \InvalidArgumentException(
+                $jenis->kode === self::KODE_SEMENTARA
+                    ? 'Izin Sementara harus diajukan lewat tombol "Izin Sementara" karena perlu jam mulai & jam selesai.'
+                    : 'Izin Datang Terlambat harus diajukan lewat tombol "Izin Datang Terlambat" karena perlu batas jam datang.'
+            );
+        }
 
         // Libur pekanan punya pagarnya sendiri (hak, hari, satu per pekan) dan
         // tidak terkena pagar kuota/dokumen yang berlaku bagi izin biasa.

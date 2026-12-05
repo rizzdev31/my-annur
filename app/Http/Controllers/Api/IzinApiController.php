@@ -117,6 +117,10 @@ class IzinApiController extends Controller
             'tanggal_selesai'            => 'required|date|after_or_equal:tanggal_mulai',
             'alasan'                     => 'required|string|min:10|max:500',
             'dokumen'                    => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:5120',
+            // Jenis berbasis jam (izin sementara / datang terlambat) boleh lewat
+            // sini ASAL jamnya ikut; tanpa jam, PengajuanIzinService menolaknya.
+            'jam_mulai'                  => 'nullable|date_format:H:i,H:i:s',
+            'jam_selesai'                => 'nullable|date_format:H:i,H:i:s',
         ]);
 
         $tp = $request->user()->tenagaPendidik;
@@ -130,6 +134,8 @@ class IzinApiController extends Controller
                     'tanggal_mulai',
                     'tanggal_selesai',
                     'alasan',
+                    'jam_mulai',
+                    'jam_selesai',
                 ]),
                 fileDokumen: $request->hasFile('dokumen') ? $request->file('dokumen') : null,
             );

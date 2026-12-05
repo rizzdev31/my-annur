@@ -226,15 +226,21 @@ class SesiMengajarService
             if ($n) $dibuat->push($am->fresh()->setRelation('jadwalMengajar', $j));
         }
 
-        $izin = PengajuanIzin::where('status', 'disetujui')
-            ->where('tanggal_mulai', '<=', $tanggal)->where('tanggal_selesai', '>=', $tanggal)
-            ->whereIn('tenaga_pendidik_id', $jadwal->pluck('tenaga_pendidik_id')->unique())
-            ->with('jenisPengajuan')->get()->keyBy('tenaga_pendidik_id');
+        // Izin dibaca PER SESI, bukan per tanggal: izin berbasis jam (sementara /
+        // datang terlambat) hanya menetralkan sesi yang jamnya benar-benar
+        // tercakup. Tanpa ini sesi pukul 20:00 ikut tercatat 'izin' hanya karena
+        // gurunya punya izin datang terlambat sampai 07:00 — dan 'izin' itu
+        // netral di kinerja, jadi kelalaian sore/malam lolos tanpa penilaian.
+        $izin = app(PenggantiMengajarService::class)
+            ->izinPerGuruUntukTanggal($jadwal->pluck('tenaga_pendidik_id')->all(), $tanggal);
 
         foreach ($jadwal as $j) {
             if ($sudahAda->has($j->id)) continue;
 
-            $iz = $izin->get($j->tenaga_pendidik_id);
+            $iz = ($izin->get($j->tenaga_pendidik_id) ?? collect())
+                ->first(fn (PengajuanIzin $i) => $i->mencakupSesi(
+                    (string) $j->jam_mulai, (string) $j->jam_selesai
+                ));
             $data = $iz
                 ? ['status' => 'izin', 'keterangan' => 'Otomatis: guru izin ('
                     . ($iz->jenisPengajuan?->nama ?? 'Izin') . ') tanpa pengganti — JP tidak dibayar.']

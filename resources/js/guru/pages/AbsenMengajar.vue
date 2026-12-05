@@ -17,6 +17,17 @@ const msg = ref(null)
 // State form absen (modal)
 const aktif = ref(null)          // jadwal yang sedang diabsen
 const overrideAktif = ref(false) // true = "ajar sendiri" saat izin (override)
+
+// Sesi tahfidz/tahsin diabsen di menunya sendiri (butuh roster + setoran), jadi
+// "ajar sendiri" tidak bisa dijalankan dari halaman ini. Yang dulu hilang adalah
+// JALANNYA: tombolnya cuma dimatikan tanpa penjelasan, sehingga guru yang izinnya
+// selesai lebih cepat tidak tahu sesi Quran-nya masih bisa ia ambil alih.
+function bukaMenuQuran(j) {
+    router.push({
+        name: j.tipe === 'tahsin' ? 'tahsin-roster' : 'tahfidz-roster',
+        params: { jadwalId: j.jadwal_id },
+    })
+}
 const materi = ref('')
 const keterangan = ref('')
 const foto = ref(null)
@@ -178,6 +189,10 @@ async function kirim() {
                                     class="mt-2 w-full py-2.5 rounded-lg bg-emerald-600 text-white text-[12px] font-bold active:scale-[0.98] transition">
                                     {{ j.is_dinas_luar ? 'Saya sudah kembali — ajar sendiri' : 'Batalkan &amp; ajar sendiri' }}
                                 </button>
+                                <button v-else-if="j.ambil_alih_di_menu" @click.stop.prevent="bukaMenuQuran(j)"
+                                    class="mt-2 w-full py-2.5 rounded-lg bg-emerald-600 text-white text-[12px] font-bold active:scale-[0.98] transition">
+                                    Saya ajar sendiri — buka menu {{ j.tipe === 'tahsin' ? 'Tahsin' : 'Tahfidz' }}
+                                </button>
                             </div>
 
                             <!-- Tidak terlaksana: jangan tampil seperti sukses -->
@@ -284,6 +299,13 @@ async function kirim() {
                                     class="mt-1.5 w-full py-2.5 rounded-lg bg-emerald-600 text-white text-[12px] font-bold active:scale-[0.98] transition">
                                     {{ j.is_dinas_luar ? 'Saya sudah kembali — ajar sendiri' : 'Saya ajar sendiri (izin selesai)' }}
                                 </button>
+                                <button v-else-if="j.ambil_alih_di_menu" @click.stop.prevent="bukaMenuQuran(j)"
+                                    class="mt-1.5 w-full py-2.5 rounded-lg bg-emerald-600 text-white text-[12px] font-bold active:scale-[0.98] transition">
+                                    Saya ajar sendiri — buka menu {{ j.tipe === 'tahsin' ? 'Tahsin' : 'Tahfidz' }}
+                                </button>
+                                <p v-else-if="(j.tipe === 'tahfidz' || j.tipe === 'tahsin')" class="mt-1.5 text-[10px] text-gray-400 leading-snug">
+                                    Mau mengajar sendiri? Buka menu {{ j.tipe === 'tahsin' ? 'Tahsin' : 'Tahfidz' }} saat jam kelas berjalan.
+                                </p>
                             </div>
 
                             <!-- Terblokir lain -->

@@ -54,6 +54,46 @@ class PenggantiMengajarService
      */
     public const JENIS_SETORAN_INVAL = ['ziyadah', 'murojaah_wajib', 'murojaah_tambahan'];
 
+    /**
+     * GERBANG TUNGGAL: izin yang mencakup satu sesi mengajar.
+     *
+     * Semua jalur mengajar/inval WAJIB lewat sini, jangan query PengajuanIzin
+     * sendiri. Sebelum ada gerbang ini tiap pemanggil hanya memeriksa TANGGAL,
+     * sehingga izin berbasis jam (sementara / datang terlambat) dibaca sebagai
+     * izin sehari penuh — sesi di luar jam izin ikut tercatat 'izin' dan
+     * ditawarkan ke inval meski gurunya sudah hadir.
+     *
+     * $jamMulai/$jamSelesai null → cocok dengan izin apa pun hari itu (dipakai
+     * saat pemanggil memang butuh "ada izin hari ini?", mis. pesan info).
+     */
+    public function izinUntukSesi(
+        int $tpId, string $tanggal, ?string $jamMulai = null, ?string $jamSelesai = null
+    ): ?PengajuanIzin {
+        return PengajuanIzin::where('tenaga_pendidik_id', $tpId)
+            ->where('status', 'disetujui')
+            ->where('tanggal_mulai', '<=', $tanggal)
+            ->where('tanggal_selesai', '>=', $tanggal)
+            ->with('jenisPengajuan')
+            ->get()
+            ->first(fn (PengajuanIzin $i) => $jamMulai === null && $jamSelesai === null
+                ? true
+                : $i->mencakupSesi($jamMulai, $jamSelesai));
+    }
+
+    /** Peta izin per guru untuk satu sesi — hemat query saat memproses banyak jadwal. */
+    public function izinPerGuruUntukTanggal(array $tpIds, string $tanggal): Collection
+    {
+        if (!$tpIds) return collect();
+
+        return PengajuanIzin::where('status', 'disetujui')
+            ->where('tanggal_mulai', '<=', $tanggal)
+            ->where('tanggal_selesai', '>=', $tanggal)
+            ->whereIn('tenaga_pendidik_id', array_values(array_unique($tpIds)))
+            ->with('jenisPengajuan')
+            ->get()
+            ->groupBy('tenaga_pendidik_id');
+    }
+
     /** Guru izin menunjuk pengganti untuk satu jadwal pada tanggal tertentu. */
     public function tunjukPengganti(
         int $jadwalId, int $guruTpId, int $penggantiTpId, ?Carbon $tanggal, ?string $keterangan
@@ -87,14 +127,19 @@ class PenggantiMengajarService
             );
         }
 
-        // Guru harus punya izin disetujui yang mencakup tanggal target.
-        $izin = PengajuanIzin::where('tenaga_pendidik_id', $guruTpId)
-            ->where('status', 'disetujui')
-            ->where('tanggal_mulai', '<=', $tanggal->toDateString())
-            ->where('tanggal_selesai', '>=', $tanggal->toDateString())
-            ->with('jenisPengajuan')->first();
+        // Guru harus punya izin disetujui yang mencakup SESI ini — bukan sekadar
+        // tanggalnya. Izin berbasis jam yang sudah lewat tidak boleh dipakai
+        // mengalihkan sesi berikutnya: pada jam itu gurunya sudah hadir.
+        $izin = $this->izinUntukSesi(
+            $guruTpId, $tanggal->toDateString(), (string) $jadwal->jam_mulai, (string) $jadwal->jam_selesai
+        );
         if (!$izin) {
-            throw new \DomainException('Anda belum punya izin yang disetujui pada tanggal tersebut.');
+            $adaHariItu = $this->izinUntukSesi($guruTpId, $tanggal->toDateString());
+            throw new \DomainException($adaHariItu
+                ? 'Izin Anda (' . ($adaHariItu->jenisPengajuan?->nama ?? 'izin') . ') tidak mencakup jam sesi ini ('
+                    . substr((string) $jadwal->jam_mulai, 0, 5) . '–' . substr((string) $jadwal->jam_selesai, 0, 5)
+                    . '), jadi kelas ini tetap Anda yang mengajar.'
+                : 'Anda belum punya izin yang disetujui pada tanggal tersebut.');
         }
 
         $pengganti = TenagaPendidik::where('id', $penggantiTpId)->where('is_aktif', true)->first();
@@ -247,9 +292,15 @@ class PenggantiMengajarService
         $tgl  = $tanggal->toDateString();
         $tolak = fn (string $a) => ['alasan' => $a, 'gabung' => null, 'peringatan' => null];
 
-        $izin = PengajuanIzin::where('tenaga_pendidik_id', $tpId)->where('status', 'disetujui')
-            ->where('tanggal_mulai', '<=', $tgl)->where('tanggal_selesai', '>=', $tgl)->exists();
-        if ($izin) return $tolak('Guru pengganti sedang izin pada tanggal tersebut.');
+        // Calon ditolak hanya bila izinnya benar-benar mencakup JAM sesi ini.
+        // Dulu izin apa pun pada tanggal itu menggugurkan calon, sehingga guru
+        // yang izin sementara 07:00–09:00 dianggap tak bisa menginval sesi 18:00.
+        $izin = $this->izinUntukSesi($tpId, $tgl, (string) $jadwal->jam_mulai, (string) $jadwal->jam_selesai);
+        if ($izin) {
+            return $tolak($izin->isBerbasisJam()
+                ? 'Guru pengganti sedang izin pada jam sesi ini.'
+                : 'Guru pengganti sedang izin pada tanggal tersebut.');
+        }
 
         $jadwal->loadMissing(['mataPelajaran:id,tipe', 'kelasRel:id,nama,tingkat']);
         $bolehGabung = in_array($jadwal->mataPelajaran?->tipe, self::TIPE_BISA_GABUNG, true);

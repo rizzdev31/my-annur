@@ -586,14 +586,15 @@ class UjianService
 
         $tanggal = $sesi->tanggal->toDateString();
 
-        // 1. Izin resmi yang disetujui pada tanggal itu.
-        $izin = \App\Models\PengajuanIzin::where('tenaga_pendidik_id', $tpId)
-            ->where('status', 'disetujui')
-            ->whereDate('tanggal_mulai', '<=', $tanggal)
-            ->whereDate('tanggal_selesai', '>=', $tanggal)
-            ->with('jenisPengajuan')->first();
+        // 1. Izin resmi yang mencakup JAM sesi ujian ini. Izin berbasis jam
+        //    (sementara / datang terlambat) tidak menggugurkan penjagaan di luar
+        //    jamnya — guru itu justru hadir dan tersedia.
+        $izin = app(PenggantiMengajarService::class)->izinUntukSesi(
+            $tpId, $tanggal, (string) $sesi->jam_mulai, (string) $sesi->jam_selesai
+        );
         if ($izin) {
-            return 'Sedang izin (' . ($izin->jenisPengajuan?->nama ?? 'izin') . ') pada tanggal itu.';
+            return 'Sedang izin (' . ($izin->jenisPengajuan?->nama ?? 'izin') . ')'
+                . ($izin->isBerbasisJam() ? ' pada jam sesi itu.' : ' pada tanggal itu.');
         }
 
         // 2. Sesi ujian lain yang beririsan jam.

@@ -409,7 +409,8 @@ class AbsensiController extends Controller
             ],
             // Admin perlu tahu apakah guru aslinya memang berizin — inval cepat
             // tidak mensyaratkannya, tetapi informasinya membantu memutuskan.
-            'izin_guru' => $svc->izinAktif((int) $jadwal->tenaga_pendidik_id, $tanggal)?->jenisPengajuan?->nama,
+            'izin_guru' => $svc->izinAktif((int) $jadwal->tenaga_pendidik_id, $tanggal,
+                (string) $jadwal->jam_mulai, (string) $jadwal->jam_selesai)?->jenisPengajuan?->nama,
             'calon'     => $svc->calonInval($jadwal, $tanggal),
         ]]);
     }

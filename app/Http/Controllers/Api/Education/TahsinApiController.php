@@ -56,10 +56,15 @@ class TahsinApiController extends Controller
 
             // Window sedang berjalan (untuk pemilihan jadwal aktif: pagi vs sore).
             $dalamJam = false;
+            // Sesi sudah lewat jamnya — dipakai PWA untuk memilih sesi mana yang
+            // relevan sekarang bila satu kelas punya beberapa sesi dalam sehari
+            // (mis. tahfidz 05:00 dan 18:00 di kelas yang sama).
+            $lewat = false;
             if ($isToday) {
                 $jamMulai   = \Carbon\Carbon::parse($today->toDateString() . ' ' . $j->jam_mulai, TimezoneHelper::TZ);
                 $jamSelesai = \Carbon\Carbon::parse($today->toDateString() . ' ' . $j->jam_selesai, TimezoneHelper::TZ);
                 $dalamJam   = $now->betweenIncluded($jamMulai, $jamSelesai);
+                $lewat      = $now->gt($jamSelesai);
             }
             return [
                 'jadwal_id'           => $j->id,
@@ -79,6 +84,7 @@ class TahsinApiController extends Controller
                 'materi'              => $am?->materi,
                 'catatan'             => $am?->keterangan,
                 'dalam_jam'           => $dalamJam,
+                'lewat'               => $lewat,
                 // Wajib absen HANYA saat dalam jam sesi & belum absen (bukan sepanjang hari),
                 // dan tidak berlaku bila pembelajarannya diliburkan karena kegiatan.
                 'wajib_absen'         => $dalamJam && $am === null && !isset($liburPbm[$j->id]),

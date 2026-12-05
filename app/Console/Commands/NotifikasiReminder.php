@@ -131,8 +131,11 @@ class NotifikasiReminder extends Command
             $am = AbsensiMengajar::where('jadwal_mengajar_id', $j->id)->whereDate('tanggal', $today)->first();
             if ($am && !app(\App\Services\SesiMengajarService::class)->perluAbsensiSantri($am)) continue;
 
-            // Guru sedang izin → lewati.
-            if ($this->sedangIzin($j->tenaga_pendidik_id, $today)) continue;
+            // Guru sedang izin PADA JAM SESI INI → lewati. Izin berbasis jam yang
+            // sudah lewat tidak boleh membungkam pengingat sesi berikutnya.
+            if (app(\App\Services\PenggantiMengajarService::class)->izinUntukSesi(
+                (int) $j->tenaga_pendidik_id, $today, (string) $j->jam_mulai, (string) $j->jam_selesai
+            )) continue;
 
             // Pengingat ke guru hanya SEBELUM batas — setelahnya sesi sudah tidak
             // terlaksana dan guru sudah dikabari oleh mengajar:tandai-tidak-terlaksana.
@@ -244,6 +247,11 @@ class NotifikasiReminder extends Command
         return (int) floor($start->diffInMinutes($now) / $ulangMenit);
     }
 
+    /**
+     * Izin apa pun pada tanggal itu — hanya untuk pengingat ABSEN HARIAN.
+     * Pengingat per sesi mengajar memakai PenggantiMengajarService::izinUntukSesi()
+     * karena izin berbasis jam hanya menutup sesi yang jamnya tercakup.
+     */
     private function sedangIzin(int $tpId, string $today): bool
     {
         return PengajuanIzin::where('tenaga_pendidik_id', $tpId)

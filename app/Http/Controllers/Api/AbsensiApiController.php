@@ -910,17 +910,22 @@ class AbsensiApiController extends Controller
         $liburPbm = app(\App\Services\LiburMengajarService::class)
             ->petaPembelajaran($today->toDateString());
 
-        // B. Guru punya pengajuan izin yang disetujui hari ini?
-        $izinAktif = \App\Models\PengajuanIzin::where('tenaga_pendidik_id', $tp->id)
+        // B. Izin disetujui hari ini — SEMUA, lalu dicocokkan PER SESI.
+        // Izin berbasis jam (sementara / datang terlambat) tidak boleh dibaca
+        // sebagai izin sehari penuh: sesi di luar jam izin tetap kewajiban guru,
+        // jadi tombol absennya harus tetap muncul dan sesinya tidak ditawarkan
+        // ke inval. Pencocokan jam ada di PengajuanIzin::mencakupSesi().
+        $izinHariIni = \App\Models\PengajuanIzin::where('tenaga_pendidik_id', $tp->id)
             ->where('status', 'disetujui')
             ->where('tanggal_mulai', '<=', $today->toDateString())
             ->where('tanggal_selesai', '>=', $today->toDateString())
             ->with('jenisPengajuan')
-            ->first();
-        $isIzinGuru = $izinAktif !== null;
-        // Dinas luar = guru sedang di luar/bertugas → hanya boleh tunjuk pengganti,
-        // TIDAK boleh override ajar sendiri (beda dgn izin/sakit/cuti yg bisa balik).
-        $isDinasLuar = $isIzinGuru && $izinAktif->getStatusAbsensi() === 'dinas_luar';
+            ->get();
+        $izinSesi = fn (?string $jm, ?string $js) => $izinHariIni
+            ->first(fn ($i) => $i->mencakupSesi($jm, $js));
+        // Ada izin hari ini (jam apa pun) — hanya untuk memutuskan apakah daftar
+        // tahfidz/tahsin perlu ditampilkan di halaman ini.
+        $adaIzinHariIni = $izinHariIni->isNotEmpty();
 
         // ── 2. Ambil jadwal hari ini ─────────────────────────────────────────
         $jadwalList = \App\Models\JadwalMengajar::with(['mataPelajaran', 'tahunAjaran', 'ujianSesi.ujian:id,nama', 'ujianSesi.kelas:id,nama'])
@@ -987,10 +992,17 @@ class AbsensiApiController extends Controller
         // ── 5. Map jadwal → response ──────────────────────────────────────────
         $data = $jadwalList->map(function ($jadwal)
             use ($absensiAda, $today, $sekarang, $jadwalList, $sudahAbsenIds,
-                 $isHariLibur, $isIzinGuru, $isDinasLuar, $hariLibur, $izinAktif, $liburPbm)
+                 $isHariLibur, $hariLibur, $izinSesi, $liburPbm)
         {
             $absensi  = $absensiAda->get($jadwal->id);
             $durMenit = $jadwal->jumlah_jp * 45;
+
+            // Izin yang mencakup JAM sesi ini (bukan sekadar tanggalnya).
+            $izinAktif   = $izinSesi((string) $jadwal->jam_mulai, (string) $jadwal->jam_selesai);
+            $isIzinGuru  = $izinAktif !== null;
+            // Dinas luar = guru sedang di luar/bertugas. Sejak 23 Sep 2026 ia tetap
+            // boleh mengambil alih sesinya sendiri; penandanya hanya mengubah teks.
+            $isDinasLuar = $isIzinGuru && $izinAktif->getStatusAbsensi() === 'dinas_luar';
 
             // Libur sesi ini = libur sehari penuh ATAU pembelajarannya diganti kegiatan.
             // Semua gerbang aksi di bawah memakai ini, bukan $isHariLibur, supaya
@@ -1116,20 +1128,33 @@ class AbsensiApiController extends Controller
         // Saat izin, sesi TAHFIDZ & TAHSIN ikut ditampilkan — HANYA untuk menunjuk
         // pengganti. Absen, konfirmasi izin, dan "ajar sendiri" tetap lewat menu
         // Tahfidz/Tahsin, jadi semua aksi itu dimatikan di sini.
-        if ($isIzinGuru && !$isHariLibur) {
+        if ($adaIzinHariIni && !$isHariLibur) {
             $lain = \App\Models\JadwalMengajar::with(['mataPelajaran', 'kelasRel'])
                 ->where('tenaga_pendidik_id', $tp->id)->where('hari', $namaHari)->where('is_aktif', true)
                 ->whereHas('tahunAjaran', fn($q) => $q->where('is_aktif', true))
                 ->berlakuPada($today->toDateString())
                 ->whereHas('mataPelajaran', fn($q) => $q->whereIn('tipe', ['tahfidz', 'tahsin']))
-                ->orderBy('jam_mulai')->get();
+                ->orderBy('jam_mulai')->get()
+                // Hanya sesi yang jamnya benar-benar tercakup izin. Sesi Quran di
+                // luar jam izin tetap diajar gurunya sendiri lewat menu
+                // Tahfidz/Tahsin, jadi tidak perlu — dan tidak boleh — muncul di
+                // sini sebagai kelas yang butuh pengganti.
+                ->filter(fn($j) => $izinSesi((string) $j->jam_mulai, (string) $j->jam_selesai) !== null)
+                ->values();
 
-            $data = $data->concat($lain->map(function ($jadwal) use ($absensiAda, $today, $sekarang, $izinAktif) {
+            $data = $data->concat($lain->map(function ($jadwal) use ($absensiAda, $today, $sekarang, $izinSesi) {
                 $absensi   = $absensiAda->get($jadwal->id);
+                $izinAktif = $izinSesi((string) $jadwal->jam_mulai, (string) $jadwal->jam_selesai);
+                $mulai     = Carbon::parse($today->toDateString().' '.$jadwal->jam_mulai, TimezoneHelper::TZ);
                 $selesai   = Carbon::parse($today->toDateString().' '.$jadwal->jam_selesai, TimezoneHelper::TZ);
                 $belumDiajar = $absensi === null || $absensi->status === 'izin'
                     || ($absensi->status === 'pengganti' && is_null($absensi->jam_selesai_aktual));
                 $tipe = $jadwal->mataPelajaran?->tipe;
+                // Ambil alih sesi sendiri tetap dikerjakan di menu Tahfidz/Tahsin
+                // (butuh roster + setoran), tapi dari sini guru DIANTAR ke sana.
+                // Sebelumnya tombolnya hanya 'false' tanpa penjelasan, sehingga
+                // guru yang izinnya selesai lebih cepat tidak menemukan jalannya.
+                $bolehAmbilAlihDiMenu = $belumDiajar && $sekarang->betweenIncluded($mulai, $selesai);
 
                 return [
                     'jadwal_id'      => $jadwal->id,
@@ -1150,8 +1175,10 @@ class AbsensiApiController extends Controller
                     'boleh_konfirmasi_izin' => false,
                     // Inval hanya bisa mengisi di jam mengajar → penunjukan ditutup saat jam selesai.
                     'boleh_tunjuk_pengganti'=> $belumDiajar && $sekarang->lte($selesai),
+                    // Override dijalankan di menu Tahfidz/Tahsin, bukan di sini.
                     'boleh_override_izin'   => false,
-                    'is_dinas_luar'         => false,
+                    'ambil_alih_di_menu'    => $bolehAmbilAlihDiMenu,
+                    'is_dinas_luar'         => $izinAktif?->getStatusAbsensi() === 'dinas_luar',
                     'pesan_blokir'   => $sekarang->gt($selesai)
                         ? 'Jam kelas sudah berakhir — pengganti tidak bisa ditunjuk lagi.'
                         : 'Kelas ' . $tipe . ' — tunjuk pengganti di sini.',
@@ -1177,9 +1204,12 @@ class AbsensiApiController extends Controller
                 'hari'          => $today->locale('id')->isoFormat('dddd'),
                 'is_hari_libur' => $isHariLibur,
                 'nama_libur'    => $hariLibur?->nama,
-                'is_izin_guru'  => $isIzinGuru,
-                'info_izin'     => $isIzinGuru
-                    ? ($izinAktif->jenisPengajuan?->nama ?? 'Izin') : null,
+                // Ringkasan hari: ada izin hari ini (jam apa pun). Pengaruhnya
+                // per sesi ada di masing-masing baris 'is_izin_guru'.
+                'is_izin_guru'  => $adaIzinHariIni,
+                'info_izin'     => $izinHariIni->first()?->jenisPengajuan?->nama
+                    ?? ($adaIzinHariIni ? 'Izin' : null),
+                'izin_berbasis_jam' => $izinHariIni->contains(fn ($i) => $i->isBerbasisJam()),
                 'jadwal'        => $data->values(),
                 'total'         => $data->count(),
                 'sudah_absen'   => $data->where('sudah_absen', true)->count(),
@@ -1223,18 +1253,24 @@ class AbsensiApiController extends Controller
             ], 422);
         }
 
-        // Validasi harus punya izin yang disetujui hari ini
-        $izinAktif = \App\Models\PengajuanIzin::where('tenaga_pendidik_id', $tp->id)
-            ->where('status', 'disetujui')
-            ->where('tanggal_mulai', '<=', $today->toDateString())
-            ->where('tanggal_selesai', '>=', $today->toDateString())
-            ->with('jenisPengajuan')
-            ->first();
+        // Validasi harus punya izin disetujui yang mencakup JAM sesi ini.
+        // Izin berbasis jam tidak boleh dipakai menandai sesi di luar jamnya:
+        // pada jam itu guru sudah hadir, jadi sesinya tetap wajib diabsen.
+        $svcPengganti = app(\App\Services\PenggantiMengajarService::class);
+        $izinAktif = $svcPengganti->izinUntukSesi(
+            $tp->id, $today->toDateString(), (string) $jadwal->jam_mulai, (string) $jadwal->jam_selesai
+        );
 
         if (!$izinAktif) {
+            $lain = $svcPengganti->izinUntukSesi($tp->id, $today->toDateString());
+
             return response()->json([
                 'success' => false,
-                'message' => 'Anda tidak memiliki pengajuan izin yang disetujui untuk hari ini.',
+                'message' => $lain
+                    ? 'Izin Anda (' . ($lain->jenisPengajuan?->nama ?? 'izin') . ') tidak mencakup jam sesi ini ('
+                        . substr((string) $jadwal->jam_mulai, 0, 5) . '–' . substr((string) $jadwal->jam_selesai, 0, 5)
+                        . '). Sesi ini tetap perlu Anda absen seperti biasa.'
+                    : 'Anda tidak memiliki pengajuan izin yang disetujui untuk hari ini.',
                 'code'    => 'TIDAK_ADA_IZIN',
             ], 422);
         }
