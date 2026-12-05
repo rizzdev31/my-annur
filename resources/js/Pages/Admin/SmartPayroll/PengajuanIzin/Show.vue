@@ -71,6 +71,27 @@
                         </div>
                     </dl>
 
+                    <!-- Izin berbasis jam TANPA jam. Dulu senyap: penandanya berkata
+                         "berbasis jam" tapi jamnya kosong, sehingga di jalur mengajar
+                         ia jatuh ke "sehari penuh" tanpa ada yang tahu. Sekarang
+                         dinyatakan terang-terangan di layar. -->
+                    <div v-if="jamHilang"
+                        class="mt-4 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-3">
+                        <p class="text-xs font-bold text-amber-800">
+                            ⚠ Izin berbasis jam, tapi jamnya tidak tersimpan
+                        </p>
+                        <p class="text-[11px] text-amber-700 mt-1 leading-snug">
+                            Selama jamnya kosong, izin ini diperlakukan sebagai izin
+                            <b>SEHARI PENUH</b> untuk jadwal mengajar — semua sesi hari itu
+                            ikut dinetralkan atau ditawarkan ke guru pengganti. Jamnya tidak
+                            bisa disimpulkan dari data; hanya pemohon/admin yang tahu.
+                        </p>
+                        <p class="text-[11px] text-amber-700 mt-1.5 leading-snug">
+                            Isi jam sebenarnya dari server:
+                            <code class="bg-white/70 px-1 py-0.5 rounded">php artisan izin:jam-hilang --set={{ pengajuan.id }} --mulai=HH:MM --selesai=HH:MM --simulasi</code>
+                        </p>
+                    </div>
+
                     <div class="mt-5 pt-5 border-t border-gray-100">
                         <dt class="text-xs text-gray-400 mb-1.5">Alasan</dt>
                         <dd class="text-sm text-gray-700 whitespace-pre-line leading-relaxed">
@@ -266,6 +287,9 @@ const badgeStatus = computed(() => ({
 
 // Sifat izin menentukan apakah guru tetap dihitung masuk kerja — penting
 // karena hanya izin sehari penuh yang membebaskannya dari absensi kegiatan.
+const jamHilang = computed(() =>
+    !!(props.pengajuan.is_sementara || props.pengajuan.is_datang_terlambat) && !props.pengajuan.jam_mulai)
+
 const sifat = computed(() => {
     if (props.pengajuan.is_datang_terlambat) return {
         teks: 'Datang Terlambat', kelas: 'bg-sky-100 text-sky-700', kotak: 'bg-sky-50 text-sky-800',
