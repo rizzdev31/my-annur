@@ -8,11 +8,12 @@
  *
  * Pemetaan dari rancangan ke data nyata dicatat di docs/PORT-Beranda-Santri.md.
  */
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import api from '../api'
 import { auth } from '../store/auth'
+import { periode } from '../store/periode'
 import Ikon from '../components/Ikon.vue'
-import StripTanggal from '../components/StripTanggal.vue'
+import MenuFitur from '../components/MenuFitur.vue'
 import PengumumanPopup from '../components/PengumumanPopup.vue'
 import BannerSlider from '../components/BannerSlider.vue'
 import PengumumanKhusus from '../components/PengumumanKhusus.vue'
@@ -20,16 +21,33 @@ import PengumumanKhusus from '../components/PengumumanKhusus.vue'
 const d = ref(null)
 const memuat = ref(true)
 const galat = ref(false)
-const bulan = ref(null)
 const pengRef = ref(null)
 const adaPengumuman = ref(false)
+
+// DI SINI, bukan di onMounted: store periode hidup selama tab terbuka,
+// dan pengaitnya di bawah hanya bereaksi pada PERUBAHAN. Mengembalikannya
+// sebelum pengait dipasang membuat halaman selalu terbuka di bulan berjalan
+// tanpa memicu pemuatan kedua.
+periode.mulaiUlang()
 
 async function muat() {
     memuat.value = true
     galat.value = false
+    // Pil tanggal di kepala membaca bendera ini supaya tombolnya mati
+    // selagi data berganti — ketukan beruntun pernah membuat jawaban
+    // bulan lama datang terakhir dan menang.
+    periode.memuat = true
+    // Dicatat SEBELUM permintaan dikirim: kalau wali menggeser bulan lagi
+    // sementara jawaban ini masih di jalan, labelnya tidak boleh menempel
+    // pada bulan yang sudah bukan yang ditampilkan.
+    const untuk = periode.offset
     try {
-        const r = await api.get('/beranda', { params: bulan.value ? { bulan: bulan.value } : {} })
+        const r = await api.get('/beranda', { params: { bulan: periode.kunci } })
         d.value = r.data.data
+        // Label periode diambil dari JAWABAN, bukan dari jam perangkat:
+        // yang berhak menyebut "Desember 2026" adalah bulan yang angkanya
+        // benar-benar dihitung server.
+        periode.catatLabel(untuk, d.value?.bulan)
         // Kartu identitas dirender Layout (harus di dalam kepala biru), jadi
         // datanya dioper lewat store — termasuk masa berlakunya.
         if (d.value?.santri) {
@@ -44,11 +62,15 @@ async function muat() {
         galat.value = true
     } finally {
         memuat.value = false
+        periode.memuat = false
     }
 }
 onMounted(() => { muat(); muatBerita() })
 
-function gantiBulan(ym) { bulan.value = ym; muat() }
+// Pil tanggal tidak memanggil beranda langsung — ia hanya menggeser periode,
+// dan beranda memuat ulang karena periodenya berubah. Satu arah, jadi tidak
+// ada jalur kedua yang bisa memuat data tanpa memperbarui labelnya.
+watch(() => periode.kunci, () => muat())
 
 /* ── Capaian Qur'an ───────────────────────────────────────────────────────
    Tiga angka ini DULU diberi judul "Prestasi Santri", padahal isinya
@@ -114,8 +136,6 @@ const potong = (t, n = 110) => {
 </script>
 
 <template>
-    <StripTanggal @pilih="gantiBulan" />
-
     <!-- Banner geser. Sengaja DI LUAR cabang galat: ia tidak bergantung pada
          /api/santri/beranda, jadi tidak ada alasan ia ikut hilang saat
          pemuatan data gagal. -->
@@ -127,6 +147,13 @@ const potong = (t, n = 110) => {
          halaman dan di luar cabang galat: tagihan dan panggilan wali tidak
          boleh ikut hilang hanya karena rekap kehadiran gagal dimuat. -->
     <PengumumanKhusus />
+
+    <!-- ══ Menu layanan ══
+         Di LUAR cabang galat, dan itu disengaja: kalau /api/santri/beranda
+         gagal, menu inilah satu-satunya hal di halaman yang masih berguna.
+         Menyembunyikannya bersama rekap akan menyisakan layar yang hanya
+         berisi pesan error tanpa satu pun jalan keluar. -->
+    <MenuFitur />
 
     <div v-if="galat" class="bagian">
         <div class="s-kartu keadaan">
@@ -323,9 +350,11 @@ const potong = (t, n = 110) => {
 <style scoped>
 .bagian { padding-inline: var(--gutter); margin-top: var(--s7); }
 
-/* Banner slider menempel lebih rapat ke strip tanggal daripada jarak antar
-   seksi — keduanya satu blok pembuka, bukan dua bagian terpisah. */
-.banner-utama { margin-top: var(--s4); }
+/* Banner adalah elemen pertama di bawah kepala biru sejak strip tanggal
+   dicabut, jadi jaraknya diukur dari tepi bawah kartu identitas — lebih
+   rapat daripada jarak antar seksi, karena kartu + banner satu blok
+   pembuka, bukan dua bagian terpisah. */
+.banner-utama { margin-top: var(--s5); }
 
 .banner-statis img {
     display: block; width: 100%;

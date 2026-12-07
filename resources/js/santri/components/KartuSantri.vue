@@ -13,6 +13,7 @@
  */
 import { ref, computed, watch } from 'vue'
 import Ikon from './Ikon.vue'
+import PilihBulan from './PilihBulan.vue'
 
 const props = defineProps({
     santri: { type: Object, default: () => ({}) },
@@ -60,9 +61,16 @@ watch(sisi, () => { saldoTersembunyi.value = false })
     <div>
         <!-- Pemilih sisi. Kotaknya 44px penuh; pil di dalam kartu pernah
              dicoba dan pelebar sentuhnya terpotong overflow:hidden kartu. -->
-        <div class="kartu-pilih" role="group" aria-label="Sisi kartu">
-            <button type="button" :aria-pressed="sisi === 'depan'" @click="sisi = 'depan'">Identitas</button>
-            <button type="button" :aria-pressed="sisi === 'belakang'" @click="sisi = 'belakang'">Saldo</button>
+        <!-- Satu baris, dua urusan: KIRI memilih sisi kartu, KANAN memilih
+             periode yang dibaca seluruh beranda. Keduanya kontrol yang
+             mengubah apa yang terlihat, jadi keduanya duduk sejajar di atas
+             kartu — bukan satu di atas kartu dan satu di bawahnya. -->
+        <div class="kartu-bar">
+            <div class="kartu-pilih" role="group" aria-label="Sisi kartu">
+                <button type="button" :aria-pressed="sisi === 'depan'" @click="sisi = 'depan'">Identitas</button>
+                <button type="button" :aria-pressed="sisi === 'belakang'" @click="sisi = 'belakang'">Saldo</button>
+            </div>
+            <PilihBulan />
         </div>
 
         <div class="kartu-bolak" :data-sisi="sisi">
@@ -169,18 +177,32 @@ watch(sisi, () => { saldoTersembunyi.value = false })
 
 <style scoped>
 /* ── Pemilih sisi ──────────────────────────────────────────────────────── */
+/* wrap + justify-content:flex-end: di layar ±320px pil tanggal turun ke
+   baris kedua dan tetap rata kanan, bukan memeras tombol "Identitas"
+   sampai hurufnya terpotong. */
+.kartu-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: var(--s2);
+    margin: 0 0 var(--s3);
+}
+.kartu-bar > .kartu-pilih { flex: 0 0 auto; }
+.kartu-bar > :last-child { margin-left: auto; }
+
 .kartu-pilih {
     display: grid; grid-template-columns: 1fr 1fr;
     gap: 3px; width: fit-content;
-    margin: 0 0 var(--s3);
+    margin: 0;
     padding: 2px; border-radius: 999px;
     background: rgba(255, 255, 255, .18);
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
     border: 1px solid rgba(255, 255, 255, .26);
 }
+/* Padding mendatar dipangkas dari s4 ke s3 saat pil periode masuk ke baris
+   ini: dua kontrol harus muat berdampingan di 390px. Tinggi 44px tidak
+   ikut dipangkas — itu ambang sentuh, bukan hiasan. */
 .kartu-pilih button {
-    min-height: 44px; padding: 0 var(--s4);
+    min-height: 44px; padding: 0 var(--s3);
     border: 0; border-radius: 999px;
     background: transparent;
     color: rgba(255, 255, 255, .82);
