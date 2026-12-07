@@ -136,6 +136,18 @@ const potong = (t, n = 110) => {
 </script>
 
 <template>
+    <!-- ══ Menu layanan ══
+         Elemen PERTAMA di bawah kartu identitas, mendahului banner. Yang
+         dicari wali saat membuka portal adalah pintu ke data anaknya; banner
+         promosi tidak pernah jadi alasan seseorang membuka aplikasi ini,
+         jadi ia tidak berhak menempati layar pertama di atas menu.
+
+         Di LUAR cabang galat, dan itu disengaja: kalau /api/santri/beranda
+         gagal, menu inilah satu-satunya hal di halaman yang masih berguna.
+         Menyembunyikannya bersama rekap akan menyisakan layar yang hanya
+         berisi pesan error tanpa satu pun jalan keluar. -->
+    <MenuFitur />
+
     <!-- Banner geser. Sengaja DI LUAR cabang galat: ia tidak bergantung pada
          /api/santri/beranda, jadi tidak ada alasan ia ikut hilang saat
          pemuatan data gagal. -->
@@ -147,13 +159,6 @@ const potong = (t, n = 110) => {
          halaman dan di luar cabang galat: tagihan dan panggilan wali tidak
          boleh ikut hilang hanya karena rekap kehadiran gagal dimuat. -->
     <PengumumanKhusus />
-
-    <!-- ══ Menu layanan ══
-         Di LUAR cabang galat, dan itu disengaja: kalau /api/santri/beranda
-         gagal, menu inilah satu-satunya hal di halaman yang masih berguna.
-         Menyembunyikannya bersama rekap akan menyisakan layar yang hanya
-         berisi pesan error tanpa satu pun jalan keluar. -->
-    <MenuFitur />
 
     <div v-if="galat" class="bagian">
         <div class="s-kartu keadaan">
@@ -350,11 +355,10 @@ const potong = (t, n = 110) => {
 <style scoped>
 .bagian { padding-inline: var(--gutter); margin-top: var(--s7); }
 
-/* Banner adalah elemen pertama di bawah kepala biru sejak strip tanggal
-   dicabut, jadi jaraknya diukur dari tepi bawah kartu identitas — lebih
-   rapat daripada jarak antar seksi, karena kartu + banner satu blok
-   pembuka, bukan dua bagian terpisah. */
-.banner-utama { margin-top: var(--s5); }
+/* Banner tidak lagi elemen pertama: ia menyusul seksi menu, jadi jaraknya
+   jarak antar-seksi (s6) — bukan s4 rapat seperti dulu ketika ia menempel
+   pada strip tanggal sebagai satu blok pembuka. */
+.banner-utama { margin-top: var(--s6); }
 
 .banner-statis img {
     display: block; width: 100%;
