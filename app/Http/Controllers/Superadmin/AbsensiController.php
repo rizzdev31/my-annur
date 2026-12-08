@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use App\Services\AbsensiKalkulasiService;
+use App\Services\SesiMengajarService;
 use App\Services\TimezoneHelper;
 use Carbon\Carbon;
 
@@ -357,7 +358,11 @@ class AbsensiController extends Controller
                 // Info pengganti (status = pengganti)
                 'digantikan_oleh'  => $absensi?->digantikan_oleh,
                 'pengganti_nama'   => $absensi?->digantikanOleh?->user?->name,
-                'keterangan'       => $absensi?->keterangan,
+                // Kalimat sistem ("Otomatis: absen & jurnal tidak diisi
+                // sampai batas waktu. Batas 06:00") dibuang di sini: lencana
+                // Status di baris yang sama sudah berbunyi "Tidak Terlaksana".
+                // Keterangan izin & catatan guru tetap ikut.
+                'keterangan'       => SesiMengajarService::keteranganBersih($absensi?->keterangan),
                 'guru_id'          => $jadwal->tenaga_pendidik_id,
                 'is_ujian'         => $jadwal->ujian_sesi_id !== null,
                 // Boleh di-inval bila belum benar-benar diajar. Sesi ujian punya

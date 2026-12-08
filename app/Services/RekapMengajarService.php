@@ -378,6 +378,12 @@ class RekapMengajarService
             ];
 
             $izinRujukan = $izinPeta[$a->tenaga_pendidik_id . '|' . $tgl] ?? null;
+            // Kalimat yang ditulis sistem sendiri ("Otomatis: absen & jurnal
+            // tidak diisi sampai batas waktu. Batas 06:00") dibuang sebelum
+            // masuk kolom Keterangan: kolom Status sudah mengatakannya, dan
+            // kalimat itu terulang di ratusan baris sampai catatan manusia —
+            // yang justru dicari pembaca jurnal — tidak terlihat lagi.
+            $catatanManusia = SesiMengajarService::keteranganBersih($a->keterangan_tercatat);
             $ditutup = $a->jam_selesai_aktual
                 ? 'ditutup ' . substr((string) $a->jam_selesai_aktual, 0, 5) : null;
 
@@ -405,7 +411,7 @@ class RekapMengajarService
                     'keterangan' => $rangkai([
                         'Digantikan ' . ($guruNama[$a->digantikan_oleh] ?? 'guru lain'),
                         $izinRujukan ? 'izin ' . $izinRujukan : null,
-                        $a->keterangan_tercatat,
+                        $catatanManusia,
                     ])]);
 
                 // Pengganti: inval / tidak terlaksana / belum waktunya.
@@ -422,7 +428,7 @@ class RekapMengajarService
                             'Inval untuk ' . ($guruNama[$a->tenaga_pendidik_id] ?? 'guru lain'),
                             $katInval === 'inval' ? $rangkai([$diabsen, $ditutup]) : 'tidak datang sampai batas '
                                 . KebijakanMengajar::batasAbsenSesi($tgl, (string) $a->jam_selesai)->format('H:i'),
-                            $a->keterangan_tercatat,
+                            $catatanManusia,
                         ])]);
                 }
                 continue;
@@ -438,22 +444,24 @@ class RekapMengajarService
             if (!$kategori || $kategori === 'libur') continue; // hari libur bukan jadwal wajib
 
             // Keterangan diisi untuk SEMUA kategori — termasuk "masuk" dan "tidak
-            // masuk". Dulu hanya baris inval/digantikan/tanpa-catatan yang punya
-            // keterangan, sehingga justru 156 sesi tidak terlaksana (bahan audit
-            // utama) tampil tanpa sebab apa pun padahal sebabnya tersimpan.
+            // masuk" — tetapi hanya dengan FAKTA yang tidak ada di kolom lain:
+            // jam pengabsenan, nama pengganti, rujukan izin, catatan manusia.
+            // Kalimat sistem yang cuma mengulang statusnya sudah disaring
+            // SesiMengajarService::keteranganBersih() di atas.
             $keterangan = match ($kategori) {
-                'mengajar' => $rangkai([$diabsen, $ditutup, $a->keterangan_tercatat]),
+                'mengajar' => $rangkai([$diabsen, $ditutup, $catatanManusia]),
                 'izin'     => $rangkai([
                     $izinRujukan ? 'Izin: ' . $izinRujukan : 'Izin',
-                    $a->keterangan_tercatat,
+                    $catatanManusia,
                 ]),
+                // Tanpa catatan manusia, barisnya dibiarkan KOSONG: dulu diisi
+                // "Tidak ada absen sampai batas 06:00" yang persis mengulang
+                // lencana statusnya.
                 'tidak_terlaksana' => $rangkai([
-                    $a->keterangan_tercatat
-                        ?: 'Tidak ada absen sampai batas '
-                            . KebijakanMengajar::batasAbsenSesi($tgl, (string) $a->jam_selesai)->format('H:i'),
+                    $catatanManusia,
                     $izinRujukan ? 'guru punya izin ' . $izinRujukan : null,
                 ]),
-                default => $rangkai([$a->keterangan_tercatat]),
+                default => $rangkai([$catatanManusia]),
             };
 
             $baris->push($dasar + ['guru_id' => (int) $a->tenaga_pendidik_id, 'milik_sendiri' => true,
@@ -505,8 +513,10 @@ class RekapMengajarService
                     'santri_hadir' => 0, 'santri_total' => 0,
                     'guru_id'    => (int) $j->tenaga_pendidik_id, 'milik_sendiri' => true,
                     'kategori'   => 'tanpa_catatan', 'jp' => 0, 'aktivitas' => 0,
-                    'keterangan' => 'Terjadwal, tidak ada catatan sama sekali (batas '
-                        . KebijakanMengajar::batasAbsenSesi($tgl, (string) $j->jam_selesai)->format('H:i') . ')',
+                    // Kategori 'tanpa_catatan' sudah dilencanakan di tabel;
+                    // kalimat "Terjadwal, tidak ada catatan sama sekali" hanya
+                    // mengulangnya, jadi kolom Keterangan dibiarkan kosong.
+                    'keterangan' => null,
                 ]);
             }
         }

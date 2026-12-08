@@ -49,6 +49,56 @@ class SesiMengajarService
      */
     public const STATUS_NETRAL = ['libur', 'izin'];
 
+    /**
+     * Keterangan sesi yang layak DIBACA di tabel laporan.
+     *
+     * Kalimat yang ditulis sistem sendiri — "Otomatis: absen & jurnal tidak
+     * diisi sampai batas waktu. Batas 06:00" dan sekeluarganya — tidak
+     * menambah satu fakta pun di atas kolom Status yang sudah berbunyi "tidak
+     * terlaksana"/"tanpa catatan". Yang dilakukannya hanya memanjangkan setiap
+     * baris sampai isi jurnal yang sebenarnya (materi, nama pengganti, rujukan
+     * izin, jam pengabsenan) tenggelam di antara kalimat yang sama berulang
+     * ratusan kali. Jadi kalimat itu dibuang di LAPISAN TAMPILAN saja; di
+     * basis data keterangannya tetap utuh sebagai jejak audit, dan satu-satunya
+     * cara mengubahnya tetap scheduler.
+     *
+     * Penggal yang ditulis MANUSIA (digabung scheduler dengan " | ") selalu
+     * dipertahankan — hanya penggal yang mengulang status yang dibuang.
+     */
+    public static function keteranganBersih(?string $keterangan): ?string
+    {
+        $teks = trim((string) $keterangan);
+        if ($teks === '') return null;
+
+        // Jam ditulis longgar (06:00 / 6.00) karena kalimat lama di basis data
+        // tidak selalu lahir dari pemformat yang sama.
+        $jam  = '\d{1,2}[:.]\d{2}';
+        $pola = [
+            '/^Otomatis:\s*absen\s*&\s*jurnal tidak diisi sampai batas(\s+waktu)?\.?(\s*Batas\s*' . $jam . '\.?)?$/iu',
+            '/^Otomatis:\s*pengganti tidak mengisi absen\s*&\s*jurnal sampai batas\s*' . $jam . '\.?$/iu',
+            '/^Tidak ada absen sampai batas\s*' . $jam . '\.?$/iu',
+            '/^Terjadwal, tidak ada catatan sama sekali\s*\(batas\s*' . $jam . '\)\.?$/iu',
+            // Kalimat scheduler versi lama (31 Agu – 16 Sep 2026, 33 sesi);
+            // tidak diterbitkan lagi, tetapi barisnya masih dibaca laporan.
+            '/^Otomatis:\s*tidak hadir tanpa keterangan\.?$/iu',
+        ];
+
+        $sisa = [];
+        foreach (preg_split('/\s*\|\s*/u', $teks) as $bagian) {
+            $bagian = trim($bagian);
+            if ($bagian === '') continue;
+            foreach ($pola as $p) {
+                if (preg_match($p, $bagian)) {
+                    $bagian = '';
+                    break;
+                }
+            }
+            if ($bagian !== '') $sisa[] = $bagian;
+        }
+
+        return $sisa ? implode(' | ', $sisa) : null;
+    }
+
     /** Batas akhir sesi dalam format jam, untuk pesan ke guru & piket. */
     public function batasJam(string $tanggal, string $jamSelesai): string
     {

@@ -116,11 +116,12 @@
                             <p v-if="a.status === 'pengganti' && a.pengganti_nama"
                                 class="text-xs text-violet-600 mt-1">🔄 oleh {{ a.pengganti_nama }}</p>
 
-                            <!-- Keterangan sudah dikirim controller sejak lama tapi tidak
-                                 pernah dirender, padahal inilah SEBAB sesi tidak terlaksana
-                                 ("Otomatis: absen & jurnal tidak diisi sampai batas 06:00",
-                                 "guru izin Dinas Luar tanpa pengganti"). Tanpa ini halaman
-                                 hanya memperlihatkan status tanpa alasannya. -->
+                            <!-- SEBAB sesi tidak terlaksana, selama sebab itu belum
+                                 terbaca dari kolom lain: "guru izin Dinas Luar tanpa
+                                 pengganti", catatan guru piket, dsb. Kalimat sistem
+                                 "Otomatis: absen & jurnal tidak diisi sampai batas
+                                 06:00" sudah disaring di controller — ia hanya
+                                 mengulang lencana Status di baris yang sama. -->
                             <p v-if="a.keterangan" class="text-[11px] text-gray-500 mt-1 max-w-[260px] leading-snug">
                                 {{ a.keterangan }}
                             </p>
