@@ -76,6 +76,27 @@ if [ "${1:-}" = "--periksa-image" ]; then
   periksa_php && { echo "  => LOLOS gerbang"; exit 0; } || { echo "  => DITOLAK gerbang"; exit 1; }
 fi
 
+# Perlihatkan apa yang AKAN dibangun, tanpa membangun dan tanpa menyentuh
+# container. Untuk menjawab "apa yang ikut naik kalau saya deploy sekarang?":
+#   bash deploy.sh --periksa-arsip
+if [ "${1:-}" = "--periksa-arsip" ]; then
+  echo "commit yang akan dibangun : $(git rev-parse --short=7 HEAD) $(git log -1 --format=%s)"
+  echo "berkas di dalam commit    : $(git archive HEAD | tar -t | grep -vc '/$') berkas"
+  kotor=$(git status --porcelain 2>/dev/null || true)
+  if [ -n "$kotor" ]; then
+    echo "TIDAK ikut naik (belum di-commit):"
+    printf '%s\n' "$kotor" | sed 's/^/  /'
+    # Migration yang belum di-commit adalah yang paling berbahaya: langkah
+    # [6/7] menjalankan apa pun yang ada di dalam image.
+    if printf '%s\n' "$kotor" | grep -q 'database/migrations/'; then
+      echo "  ^ ada MIGRATION di antaranya — justru itu yang tidak boleh naik tanpa sengaja."
+    fi
+  else
+    echo "pohon kerja bersih — isi image akan sama persis dengan commit."
+  fi
+  exit 0
+fi
+
 # Mode uji: hanya menguji logika versi, tanpa menyentuh server sama sekali.
 if [ "${1:-}" = "--uji-versi" ]; then
   gagal=0
@@ -118,19 +139,41 @@ if [ -f .env ] && ! grep -qE '^APP_KEY=base64:' .env; then
   sed -i "s|^APP_KEY=.*|APP_KEY=base64:$(openssl rand -base64 32)|" .env
 fi
 
-echo "==> [2/7] build image (tarik ulang image dasar)"
+echo "==> [2/7] build image dari COMMIT (tarik ulang image dasar)"
+# Yang dibangun adalah HEAD — hasil `git pull` di langkah [1/7] — BUKAN isi
+# disk. Dulu konteksnya "." , dan `Dockerfile` memuat `COPY . .`, sehingga
+# setiap berkas yang belum di-commit ikut terpanggang ke image; lebih buruk,
+# migration yang belum di-commit ikut DIJALANKAN langkah [6/7] di basis data
+# produksi. 8 Des 2026 hal itu hampir terjadi: 13 berkas Smart Controlling yang
+# masih dikerjakan — satu di antaranya migration — tergeletak di pohon kerja
+# VPS saat deploy berjalan, dan satu-satunya yang menahannya adalah ingatan
+# operator untuk `git stash` lebih dulu. Ingatan bukan gerbang. Sekarang
+# tidak ada jalan bagi berkas yang belum di-commit untuk ikut naik.
+# Sha commit disuntikkan sebagai build arg → tampil sebagai penanda versi di
+# sidebar admin.
+export APP_BUILD="$(git rev-parse --short=7 HEAD 2>/dev/null || echo '')"
+echo "    penanda build: ${APP_BUILD:-(tidak diketahui)} — $(git log -1 --format=%s 2>/dev/null | cut -c1-58)"
+
+# Diumumkan, tidak dibisikkan: operator harus melihat apa yang TIDAK ikut naik,
+# supaya "kok perubahan saya belum tayang?" terjawab di layar ini.
+KOTOR=$(git status --porcelain 2>/dev/null || true)
+if [ -n "$KOTOR" ]; then
+  echo "    pohon kerja kotor — berkas berikut TIDAK ikut dibangun:"
+  printf '%s\n' "$KOTOR" | sed 's/^/      /'
+  echo "      (commit dulu bila memang ingin ikut naik)"
+fi
+
+# Checkout bersih HEAD ke folder sementara, lalu itulah konteks build-nya.
+SRC=$(mktemp -d)
+trap 'rm -rf "$SRC"' EXIT
+git archive HEAD | tar -x -C "$SRC"
+
 # --pull WAJIB: tanpa ini `build` memakai image dasar yang tersimpan di VPS,
 # sehingga perbaikan keamanan PHP di php:8.2-fpm-alpine tidak pernah masuk —
 # dan tidak ada yang tahu. 22 Okt 2026 kita kebetulan tertambal hanya karena
 # `docker image prune` menghapus image dasarnya tiap deploy; itu kebetulan,
 # bukan jaminan.
-# Sha commit disuntikkan sebagai build arg → tampil sebagai penanda versi di
-# sidebar admin. Diambil SETELAH git pull, jadi yang tercatat adalah commit
-# yang benar-benar dibangun.
-export APP_BUILD="$(git rev-parse --short=7 HEAD 2>/dev/null || echo '')"
-echo "    penanda build: ${APP_BUILD:-(tidak diketahui)}"
-
-docker compose build --pull
+docker build --pull -t "$IMAGE_APP" --build-arg "APP_BUILD=$APP_BUILD" "$SRC"
 
 echo "==> [3/7] periksa versi PHP di image baru"
 # Diperiksa SEBELUM container dipromosikan: bila gagal, container lama yang
@@ -152,7 +195,11 @@ if ! periksa_php; then
 fi
 
 echo "==> [4/7] up container"
-docker compose up -d
+# --no-build: image-nya sudah dibangun dari commit di langkah [2/7]. Tanpa
+# bendera ini `up` masih berhak membangun sendiri (bila tag-nya hilang), dan
+# ia akan melakukannya dari `context: .` di docker-compose.yml — pintu belakang
+# menuju persoalan yang sama. Lebih baik gagal nyaring daripada naik diam-diam.
+docker compose up -d --no-build
 
 echo "==> [5/7] backup database (sebelum migrate, simpan 7 terakhir)"
 BACKUP_DIR="./backups"; mkdir -p "$BACKUP_DIR"
