@@ -158,23 +158,39 @@ class MonitorController extends Controller
             ->with(['absensiMengajar.jadwalMengajar.mataPelajaran', 'absensiMengajar.tenagaPendidik.user:id,name'])
             ->get()
             ->sortByDesc(fn($a) => optional($a->absensiMengajar)->tanggal)
-            ->map(fn($a) => [
-                'tanggal' => optional(optional($a->absensiMengajar)->tanggal)?->locale('id')->isoFormat('dd, D MMM'),
-                'mapel'   => $a->absensiMengajar?->jadwalMengajar?->mataPelajaran?->nama ?? '—',
-                'guru'    => $a->absensiMengajar?->tenagaPendidik?->user?->name ?? '—',
-                'status'  => $a->status,
-                // Materi & catatan sudah lama tersimpan tapi tidak pernah
-                // dikirim ke wali — padahal itu isi laporannya.
-                'materi'  => $a->absensiMengajar?->materi,
-                'catatan' => $a->catatan,
-                'jp'      => $a->absensiMengajar?->jp_terlaksana,
-            ])->values();
+            ->map(function ($a) {
+                $j = $a->absensiMengajar?->jadwalMengajar;
+                $mulai = $j?->jam_mulai ? substr((string) $j->jam_mulai, 0, 5) : null;
+                $selesai = $j?->jam_selesai ? substr((string) $j->jam_selesai, 0, 5) : null;
+
+                return [
+                    'tanggal' => optional(optional($a->absensiMengajar)->tanggal)?->locale('id')->isoFormat('dd, D MMM'),
+                    // Tanggal mesin: dipakai mengelompokkan per hari di sisi
+                    // klien. Versi 'tanggal' sudah terlanjur diformat untuk
+                    // dibaca manusia, jadi tidak bisa dipakai sebagai kunci.
+                    'iso'     => optional(optional($a->absensiMengajar)->tanggal)?->toDateString(),
+                    'mapel'   => $a->absensiMengajar?->jadwalMengajar?->mataPelajaran?->nama ?? '—',
+                    'guru'    => $a->absensiMengajar?->tenagaPendidik?->user?->name ?? '—',
+                    'status'  => $a->status,
+                    // Materi & catatan sudah lama tersimpan tapi tidak pernah
+                    // dikirim ke wali — padahal itu isi laporannya.
+                    'materi'  => $a->absensiMengajar?->materi,
+                    'catatan' => $a->catatan,
+                    'jp'      => $a->absensiMengajar?->jp_terlaksana,
+                    // Jam dari JADWAL, bukan jam aktual guru membuka jurnal:
+                    // yang dibaca wali adalah "pelajaran jam berapa", bukan
+                    // "gurunya menekan tombol pukul berapa".
+                    'jam'     => $mulai && $selesai ? "{$mulai}–{$selesai}" : $mulai,
+                    'mulai'   => $mulai,
+                ];
+            })->values();
 
         $rekap = $rows->groupBy('status')->map->count();
         return response()->json(['success' => true, 'data' => [
             'periode' => $label,
             'rekap'   => ['hadir' => (int) ($rekap['hadir'] ?? 0), 'telat' => (int) ($rekap['telat'] ?? 0), 'izin' => (int) ($rekap['izin'] ?? 0), 'sakit' => (int) ($rekap['sakit'] ?? 0), 'alpha' => (int) ($rekap['alpha'] ?? 0), 'total' => $rows->count()],
             'per_mapel' => $this->kelompokkan($rows, 'mapel'),
+            'per_hari'  => $this->perHari($rows),
         ]]);
     }
 
@@ -354,9 +370,11 @@ class MonitorController extends Controller
             ->with('kegiatan:id,nama')->orderByDesc('tanggal')->get()
             ->map(fn($a) => [
                 'tanggal' => Carbon::parse($a->tanggal)->locale('id')->isoFormat('dd, D MMM'),
+                'iso' => Carbon::parse($a->tanggal)->toDateString(),
                 'kegiatan' => $a->kegiatan?->nama ?? '—', 'status' => $a->status,
                 // Detik tidak berarti apa pun bagi pembaca laporan.
                 'jam' => $a->jam_scan ? substr((string) $a->jam_scan, 0, 5) : null,
+                'mulai' => $a->jam_scan ? substr((string) $a->jam_scan, 0, 5) : null,
                 'catatan' => $a->keterangan,
             ]);
         $rekap = $rows->groupBy('status')->map->count();
@@ -367,6 +385,7 @@ class MonitorController extends Controller
             // dihitung, jadi jumlah ringkasan tidak pernah sama dengan total.
             'rekap' => ['hadir' => (int) ($rekap['hadir'] ?? 0), 'telat' => (int) ($rekap['telat'] ?? 0), 'izin' => (int) ($rekap['izin'] ?? 0), 'sakit' => (int) ($rekap['sakit'] ?? 0), 'alpha' => (int) ($rekap['alpha'] ?? 0), 'total' => $rows->count()],
             'per_kegiatan' => $this->kelompokkan($rows, 'kegiatan'),
+            'per_hari'     => $this->perHari($rows),
         ]]);
     }
 
@@ -500,6 +519,55 @@ class MonitorController extends Controller
             'success' => true,
             'data' => ['dibaca_pada' => $tanda->dibaca_pada?->toIso8601String()],
         ]);
+    }
+
+    /**
+     * Kelompokkan baris sesi menurut HARI.
+     *
+     * Pelengkap kelompokkan(), bukan penggantinya. Rekap per mata pelajaran
+     * menjawab "pelajaran mana yang bermasalah sebulan ini"; susunan per hari
+     * menjawab pertanyaan yang lebih sering ditanya lebih dulu: "kemarin
+     * anak saya ngapain saja, dan hasilnya bagaimana". Satu bulan utuh
+     * sebagai satu angka menyembunyikan hari yang hancur di antara hari-hari
+     * yang baik.
+     *
+     * Hanya hari yang PUNYA sesi tercatat yang masuk. Hari tanpa baris bukan
+     * "0% hadir" — bisa libur, bisa jurnalnya belum diisi guru — dan menebak
+     * di antara keduanya akan jadi tuduhan kepada anak yang tidak bersalah.
+     * Klien yang menggambar hari kosong itu apa adanya.
+     */
+    private function perHari(\Illuminate\Support\Collection $rows)
+    {
+        return $rows->filter(fn($r) => filled($r['iso'] ?? null))
+            ->groupBy('iso')
+            ->map(function ($sesi, $iso) {
+                $t = Carbon::parse($iso)->locale('id');
+                $total = $sesi->count();
+                $ikut = $sesi->whereIn('status', ['hadir', 'telat'])->count();
+
+                return [
+                    'iso'    => $iso,
+                    'label'  => $t->isoFormat('dddd, D MMMM YYYY'),
+                    'hari'   => $t->isoFormat('dd'),
+                    'angka'  => (int) $t->format('j'),
+                    'total'  => $total,
+                    'hadir'  => $sesi->where('status', 'hadir')->count(),
+                    'telat'  => $sesi->where('status', 'telat')->count(),
+                    'izin'   => $sesi->where('status', 'izin')->count(),
+                    'sakit'  => $sesi->where('status', 'sakit')->count(),
+                    'alpha'  => $sesi->where('status', 'alpha')->count(),
+                    // 'telat' ikut dihitung hadir, sama persis dengan rekap
+                    // bulanan — dua angka yang berbeda aturan di satu halaman
+                    // akan dibaca sebagai salah satunya bohong.
+                    'persen' => $total ? (int) round($ikut / $total * 100) : 0,
+                    // Urut jam: inilah "jadwal harian" yang dibaca wali.
+                    // Yang jamnya tidak diketahui turun ke bawah, bukan naik
+                    // ke pukul 00.00 yang tidak pernah terjadi.
+                    'sesi'   => $sesi->sortBy(fn($x) => $x['mulai'] ?? '99:99')->values(),
+                ];
+            })
+            ->sortKeys()
+            ->values();
     }
 
     /**
