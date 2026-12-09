@@ -17,6 +17,7 @@ import MenuFitur from '../components/MenuFitur.vue'
 import PengumumanPopup from '../components/PengumumanPopup.vue'
 import BannerSlider from '../components/BannerSlider.vue'
 import PengumumanKhusus from '../components/PengumumanKhusus.vue'
+import RingkasanKehadiran from '../components/RingkasanKehadiran.vue'
 
 const d = ref(null)
 const memuat = ref(true)
@@ -111,13 +112,6 @@ async function muatBerita() {
     }
 }
 
-/* Ringkasan kehadiran: dua angka yang paling ditanya wali — sekolah dan
-   pesantren. Keduanya persentase hadir bulan berjalan. */
-const kehadiran = computed(() => [
-    { label: 'Sekolah', ikon: 'clipboard-check', rekap: d.value?.kbm, rute: 'absensi' },
-    { label: 'Pesantren', ikon: 'moon-star', rekap: d.value?.controlling, rute: 'controlling' },
-])
-
 /* ── Banner ───────────────────────────────────────────────────────────────
    Aset statis di public/aset-santri/, sudah dikonversi ke WebP (529 KB → 97 KB).
    Rasionya ditulis tangan dari dimensi berkas aslinya supaya tinggi kotaknya
@@ -176,26 +170,8 @@ const potong = (t, n = 110) => {
                 <h2>Kehadiran {{ d?.bulan || '' }}</h2>
             </div>
 
-            <div v-if="memuat" class="kehadiran">
-                <div v-for="i in 2" :key="i" class="s-kartu kehadiran-kartu rangka"></div>
-            </div>
-            <div v-else class="kehadiran">
-                <RouterLink v-for="k in kehadiran" :key="k.label" class="s-kartu kehadiran-kartu"
-                            :to="{ name: k.rute }">
-                    <span class="kehadiran-atas">
-                        <Ikon :nama="k.ikon" />
-                        <span class="s-mikro">{{ k.label }}</span>
-                    </span>
-                    <template v-if="k.rekap?.total">
-                        <b class="s-angka">{{ k.rekap.persen_hadir }}<small>%</small></b>
-                        <span class="s-kecil">{{ k.rekap.hadir }} hadir dari {{ k.rekap.total }} sesi</span>
-                    </template>
-                    <template v-else>
-                        <b class="kosong">—</b>
-                        <span class="s-kecil">Belum ada sesi bulan ini</span>
-                    </template>
-                </RouterLink>
-            </div>
+            <RingkasanKehadiran :kbm="d?.kbm" :controlling="d?.controlling"
+                                :tren="d?.tren || []" :memuat="memuat" />
         </section>
 
         <!-- ══ Pengumuman internal pesantren ══
@@ -391,27 +367,6 @@ const potong = (t, n = 110) => {
     -webkit-tap-highlight-color: transparent;
 }
 @media (hover: hover) and (pointer: fine) { .tautan:hover { text-decoration: underline; } }
-
-/* ── Kehadiran ──────────────────────────────────────────────────────────── */
-.kehadiran { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
-.kehadiran-kartu {
-    display: flex; flex-direction: column; gap: var(--s1);
-    padding: var(--s4);
-    color: inherit; text-decoration: none;
-    transition: transform .2s var(--ease), box-shadow .2s var(--ease);
-}
-.kehadiran-kartu:active { transform: scale(.985); }
-@media (hover: hover) and (pointer: fine) {
-    .kehadiran-kartu:hover { transform: translateY(-3px); box-shadow: var(--bayang-2), var(--kaca-kilau); }
-}
-.kehadiran-atas { display: flex; align-items: center; gap: var(--s2); color: var(--s-text-muted); }
-.kehadiran-kartu b {
-    font-size: 26px; font-weight: 800; line-height: 1.1; color: var(--s-text);
-}
-.kehadiran-kartu b small { font-size: 15px; font-weight: 700; margin-left: 1px; }
-.kehadiran-kartu b.kosong { color: var(--s-text-muted); font-weight: 700; }
-.kehadiran-kartu span.s-kecil { color: var(--s-text-muted); }
-.rangka { min-height: 108px; opacity: .55; }
 
 /* ── Berita ─────────────────────────────────────────────────────────────── */
 .berita { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }

@@ -18,6 +18,7 @@ import Baris from '../components/Baris.vue'
 import KeadaanKosong from '../components/KeadaanKosong.vue'
 import KeadaanGalat from '../components/KeadaanGalat.vue'
 import Skeleton from '../components/Skeleton.vue'
+import RingkasanKehadiran from '../components/RingkasanKehadiran.vue'
 
 const tema = ref('sistem')
 
@@ -34,6 +35,39 @@ const absen = [
     { mapel: 'Matematika', info: '12 Nov 2026 · Ustadzah Dianita Wahyu Ningsih', status: 'telat' },
     { mapel: 'Al-Qur\'an Hadits', info: '11 Nov 2026 · Ust. M. Lutfi Syaifuddin Umar', status: 'izin' },
     { mapel: 'Pendidikan Kewarganegaraan dan Sejarah', info: '11 Nov 2026', status: 'alpha' },
+]
+
+/* Panel kehadiran beranda. Tiga keadaan ini yang menentukan apakah
+   rancangannya bertahan: bulan sehat, bulan bermasalah, dan bulan yang
+   belum punya satu sesi pun. Yang terakhir paling sering lupa diuji. */
+const trenContoh = [
+    { bulan: 'Jul', hadir: 0, telat: 0, alpha: 0, total: 0, persen: 0 },
+    { bulan: 'Agu', hadir: 13, telat: 2, alpha: 3, total: 18, persen: 72 },
+    { bulan: 'Sep', hadir: 19, telat: 1, alpha: 2, total: 22, persen: 86 },
+    { bulan: 'Okt', hadir: 22, telat: 1, alpha: 1, total: 24, persen: 91 },
+    { bulan: 'Nov', hadir: 20, telat: 2, alpha: 1, total: 23, persen: 88 },
+    { bulan: 'Des', hadir: 22, telat: 1, alpha: 0, total: 23, persen: 96 },
+]
+
+const kehadiranContoh = [
+    {
+        nama: 'Bulan sehat',
+        kbm: { hadir: 22, telat: 1, izin: 0, sakit: 0, alpha: 0, total: 23, persen_hadir: 96 },
+        controlling: { hadir: 48, telat: 3, alpha: 1, total: 52, persen_hadir: 92 },
+        tren: trenContoh,
+    },
+    {
+        nama: 'Bulan bermasalah',
+        kbm: { hadir: 17, telat: 3, izin: 1, sakit: 2, alpha: 2, total: 25, persen_hadir: 68 },
+        controlling: { hadir: 30, telat: 2, alpha: 8, total: 40, persen_hadir: 75 },
+        tren: trenContoh,
+    },
+    {
+        nama: 'Belum ada sesi',
+        kbm: { hadir: 0, telat: 0, izin: 0, sakit: 0, alpha: 0, total: 0, persen_hadir: 0 },
+        controlling: { hadir: 0, telat: 0, alpha: 0, total: 0, persen_hadir: 0 },
+        tren: trenContoh.map((m) => ({ ...m, hadir: 0, telat: 0, alpha: 0, total: 0, persen: 0 })),
+    },
 ]
 
 const setoran = [
@@ -61,6 +95,17 @@ const setoran = [
                     {{ t }}
                 </button>
             </div>
+        </div>
+
+        <!-- ══ Panel kehadiran (beranda) ══ -->
+        <p class="s-label mb-2" style="color: var(--s-text-muted)">Panel Kehadiran — Beranda</p>
+        <div class="mb-6 space-y-3">
+            <template v-for="k in kehadiranContoh" :key="k.nama">
+                <p class="s-kecil" style="color: var(--s-text-muted)">{{ k.nama }}</p>
+                <RingkasanKehadiran :kbm="k.kbm" :controlling="k.controlling" :tren="k.tren" />
+            </template>
+            <p class="s-kecil" style="color: var(--s-text-muted)">Sedang memuat</p>
+            <RingkasanKehadiran memuat />
         </div>
 
         <!-- ══ Kartu angka ══ -->
