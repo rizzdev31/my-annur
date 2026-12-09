@@ -18,6 +18,10 @@ import PengumumanPopup from '../components/PengumumanPopup.vue'
 import BannerSlider from '../components/BannerSlider.vue'
 import PengumumanKhusus from '../components/PengumumanKhusus.vue'
 import RingkasanKehadiran from '../components/RingkasanKehadiran.vue'
+import PanelPengumuman from '../components/PanelPengumuman.vue'
+import GulirBerita from '../components/GulirBerita.vue'
+import KartuPrestasi from '../components/KartuPrestasi.vue'
+import PanelCapaianQuran from '../components/PanelCapaianQuran.vue'
 
 const d = ref(null)
 const memuat = ref(true)
@@ -73,25 +77,15 @@ onMounted(() => { muat(); muatBerita() })
 // ada jalur kedua yang bisa memuat data tanpa memperbarui labelnya.
 watch(() => periode.kunci, () => muat())
 
-/* ── Capaian Qur'an ───────────────────────────────────────────────────────
-   Tiga angka ini DULU diberi judul "Prestasi Santri", padahal isinya
+/* Capaian Qur'an DULU diberi judul "Prestasi Santri", padahal isinya
    kemajuan Qur'an — bukan penghargaan yang diraih. Judulnya menjanjikan
    satu hal, angkanya bercerita hal lain, dan wali yang mencari prestasi
    anaknya tidak pernah menemukannya karena memang belum pernah ada yang
-   dicatat. Sekarang bagian ini memakai namanya sendiri. */
-const capaianQuran = computed(() => [
-    { ikon: 'chart-column', nilai: d.value?.tahfidz?.juz_selesai ?? 0, label: 'Juz' },
-    { ikon: 'medal', nilai: d.value?.tahfidz?.tasmi_lulus ?? 0, label: "Tasmi'" },
-    { ikon: 'book-open', nilai: d.value?.tahsin?.level ?? 1, label: 'Tahsin' },
-])
+   dicatat. Sejak itu keduanya jadi dua seksi dengan namanya sendiri —
+   dan sejak sekarang dua komponen: PanelCapaianQuran & KartuPrestasi. */
 
 /* Prestasi SUNGGUHAN — penghargaan yang benar-benar diraih. */
 const prestasi = computed(() => d.value?.prestasi ?? { total: 0, juara: 0, sorot: null })
-
-/* Juara 1–3 ditandai medali + warna aksen; selain itu tetap dihargai
-   tanpa berpura-pura juara. */
-const juaraUtama = computed(() =>
-    ['juara_1', 'juara_2', 'juara_3'].includes(prestasi.value.sorot?.peringkat))
 
 const berita = computed(() => d.value?.berita || [])
 
@@ -122,11 +116,6 @@ const bannerSlide = [
     { src: '/aset-santri/banner-1.webp', alt: 'Banner informasi PP An-Nur Sidoarjo' },
     { src: '/aset-santri/banner-2.webp', alt: 'Banner informasi PP An-Nur Sidoarjo' },
 ]
-
-const potong = (t, n = 110) => {
-    const bersih = String(t || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
-    return bersih.length > n ? bersih.slice(0, n).trimEnd() + '…' : bersih
-}
 </script>
 
 <template>
@@ -182,21 +171,9 @@ const potong = (t, n = 110) => {
             <div class="bagian-kepala">
                 <Ikon nama="info" />
                 <h2>Pengumuman</h2>
-                <button v-if="adaPengumuman" class="tautan" type="button" @click="pengRef.open()">Lihat Semua</button>
             </div>
-            <div class="berita">
-                <component v-for="b in berita.slice(0, 2)" :key="b.id"
-                           :is="b.link ? 'a' : 'div'" :href="b.link || undefined"
-                           :target="b.link ? '_blank' : undefined" :rel="b.link ? 'noopener' : undefined"
-                           class="s-kartu kartu-berita">
-                    <img v-if="b.gambar" :src="b.gambar" alt="" loading="lazy">
-                    <div class="isi">
-                        <time v-if="b.tanggal">{{ b.tanggal }}</time>
-                        <h3>{{ b.judul }}</h3>
-                        <p v-if="b.isi">{{ potong(b.isi) }}</p>
-                    </div>
-                </component>
-            </div>
+            <PanelPengumuman :item="berita" :memuat="memuat" :ada-semua="adaPengumuman"
+                             @semua="pengRef.open()" />
         </section>
 
         <!-- ══ Berita pesantren (CMS) ══
@@ -213,31 +190,7 @@ const potong = (t, n = 110) => {
                    target="_blank" rel="noopener">Lihat Semua</a>
             </div>
 
-            <div v-if="beritaCms.length" class="gulir-berita">
-                <a v-for="(b, i) in beritaCms" :key="i" class="s-kartu kartu-cms"
-                   :href="b.link || beritaSumber" target="_blank" rel="noopener">
-                    <div class="kartu-cms-gambar">
-                        <img v-if="b.gambar" :src="b.gambar" :alt="b.judul" loading="lazy">
-                        <span v-else class="kartu-cms-kosong" aria-hidden="true">
-                            <Ikon nama="newspaper" />
-                        </span>
-                    </div>
-                    <div class="kartu-cms-isi">
-                        <h3>{{ b.judul }}</h3>
-                        <p v-if="b.ringkasan">{{ b.ringkasan }}</p>
-                        <time v-if="b.tanggal">{{ b.tanggal }}</time>
-                    </div>
-                </a>
-            </div>
-
-            <a v-else class="s-kartu berita-kosong" :href="beritaSumber" target="_blank" rel="noopener">
-                <span class="berita-kosong-ikon"><Ikon nama="newspaper" /></span>
-                <span class="berita-kosong-teks">
-                    <b>Berita &amp; Info Pesantren</b>
-                    <small>Kunjungi situs resmi PP An-Nur Sidoarjo</small>
-                </span>
-                <Ikon nama="chevron-right" />
-            </a>
+            <GulirBerita :item="beritaCms" :sumber="beritaSumber" />
         </section>
 
         <!-- ══ Banner info (tanpa slider) ══ -->
@@ -256,50 +209,7 @@ const potong = (t, n = 110) => {
                 <h2>Prestasi Santri</h2>
                 <RouterLink class="tautan" :to="{ name: 'prestasi' }">Lihat Semua</RouterLink>
             </div>
-            <RouterLink class="s-kartu kartu-prestasi" :to="{ name: 'prestasi' }">
-                <!-- Ada prestasi → pimpin dengan yang terbaik, bukan dengan angka. -->
-                <template v-if="prestasi.sorot">
-                    <div class="kp-sorot">
-                        <span class="kp-gambar" :class="{ 'kp-gambar--kosong': !prestasi.sorot.foto }">
-                            <img v-if="prestasi.sorot.foto" :src="prestasi.sorot.foto" alt="" loading="lazy">
-                            <Ikon v-else nama="medal" />
-                        </span>
-
-                        <span class="kp-teks">
-                            <span class="kp-lencana" :class="juaraUtama ? 'kp-lencana--juara' : 'kp-lencana--ikut'">
-                                <Ikon :nama="juaraUtama ? 'medal' : 'badge-check'" />
-                                {{ prestasi.sorot.peringkat_label }} · {{ prestasi.sorot.tingkat_label }}
-                            </span>
-                            <b class="kp-judul">{{ prestasi.sorot.judul }}</b>
-                            <small class="kp-waktu">{{ prestasi.sorot.tanggal_teks }}</small>
-                        </span>
-
-                        <Ikon nama="chevron-right" class="kp-panah" />
-                    </div>
-
-                    <!-- Tanpa "Lihat semua" di sini: judul seksi sudah punya
-                         tautan itu dan panah di atas sudah menandakan kartunya
-                         bisa diketuk — tiga ajakan untuk satu tujuan hanya
-                         memenuhi ruang yang lebih berguna untuk angkanya. -->
-                    <div class="kp-kaki">
-                        <span><b>{{ prestasi.total }}</b> prestasi</span>
-                        <span v-if="prestasi.juara"><b>{{ prestasi.juara }}</b> juara 1–3</span>
-                        <span v-if="prestasi.sorot.tingkat_label" class="kp-kaki-akhir">
-                            tertinggi {{ prestasi.sorot.tingkat_label }}
-                        </span>
-                    </div>
-                </template>
-
-                <!-- Kosong: jangan pura-pura punya isi. -->
-                <div v-else class="kp-sorot kp-sorot--kosong">
-                    <span class="kp-gambar kp-gambar--kosong"><Ikon nama="medal" /></span>
-                    <span class="kp-teks">
-                        <b class="kp-judul">{{ memuat ? 'Memuat…' : 'Belum ada prestasi tercatat' }}</b>
-                        <small class="kp-waktu">Penghargaan yang diraih ananda akan muncul di sini beserta fotonya.</small>
-                    </span>
-                    <Ikon nama="chevron-right" class="kp-panah" />
-                </div>
-            </RouterLink>
+            <KartuPrestasi :prestasi="prestasi" :memuat="memuat" />
         </section>
 
         <!-- ══ Capaian Qur'an ══ -->
@@ -309,15 +219,7 @@ const potong = (t, n = 110) => {
                 <h2>Capaian Qur'an</h2>
                 <RouterLink class="tautan" :to="{ name: 'tahfidz' }">Lihat Semua</RouterLink>
             </div>
-            <div class="s-kartu prestasi">
-                <div v-for="p in capaianQuran" :key="p.label" class="statistik">
-                    <span class="lencana"><Ikon :nama="p.ikon" /></span>
-                    <div>
-                        <b class="s-angka">{{ memuat ? '–' : p.nilai }}</b>
-                        <span>{{ p.label }}</span>
-                    </div>
-                </div>
-            </div>
+            <PanelCapaianQuran :tahfidz="d?.tahfidz" :tahsin="d?.tahsin" :memuat="memuat" />
         </section>
     </template>
 
@@ -329,17 +231,34 @@ const potong = (t, n = 110) => {
 </template>
 
 <style scoped>
-.bagian { padding-inline: var(--gutter); margin-top: var(--s7); }
+/* Irama tegak beranda. Dulu s7 (32px) antar-seksi: dengan enam seksi, itu
+   192px ruang kosong dalam satu halaman — layar penuh yang digulir tanpa
+   satu pun informasi di dalamnya. s6 (24px) masih memisahkan seksi dengan
+   jelas karena tiap seksi kini punya tepi kaca sendiri; jaraknya tidak
+   perlu lagi memikul tugas pemisah sendirian. */
+.bagian { padding-inline: var(--gutter); margin-top: var(--s6); }
 
-/* Banner tidak lagi elemen pertama: ia menyusul seksi menu, jadi jaraknya
-   jarak antar-seksi (s6) — bukan s4 rapat seperti dulu ketika ia menempel
-   pada strip tanggal sebagai satu blok pembuka. */
-.banner-utama { margin-top: var(--s6); }
+/* ── Banner ─────────────────────────────────────────────────────────────────
+   Banner adalah satu-satunya hal di beranda yang bukan data, jadi ia mudah
+   terbaca sebagai tempelan. Cincin kaca setipis 1px + bayangan yang sama
+   dengan panel membuatnya duduk di dalam sistem, bukan di atasnya — dan
+   radiusnya diseragamkan ke --s-r-xl supaya sudutnya sejajar dengan panel
+   di atas dan di bawahnya.
 
+   Cincinnya `inset` (box-shadow), BUKAN border: border menambah 1px ke
+   kotaknya dan menggeser rasio yang sudah dihitung dari dimensi berkas. */
+.banner-utama { margin-top: var(--s5); }
+.banner-utama :deep(.rel) { border-radius: var(--s-r-xl); }
+.banner-utama :deep(.slide img),
+.banner-statis img {
+    border-radius: var(--s-r-xl);
+    box-shadow: inset 0 0 0 1px var(--kaca-tepi), var(--bayang-1);
+}
+
+.banner-statis { margin-top: var(--s5); }
 .banner-statis img {
     display: block; width: 100%;
     object-fit: cover;
-    border-radius: var(--s-r-lg);
     background: var(--s-surface-2);
 }
 /* Rasio dari dimensi berkas aslinya → nol pergeseran tata letak. */
@@ -349,6 +268,8 @@ const potong = (t, n = 110) => {
 /* Penutup butuh jarak bawah sendiri: bilah navigasi bawah menutupi area ini,
    dan padding-bottom halaman hanya memperhitungkan seksi terakhir. */
 .banner-statis--penutup { margin-bottom: var(--s5); }
+
+/* ── Kepala seksi ───────────────────────────────────────────────────────── */
 .bagian-kepala { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s3); }
 .bagian-kepala :deep(.ikon) { width: calc(var(--ikon) + 1px); height: calc(var(--ikon) + 1px); color: var(--s-text); }
 .bagian-kepala h2 {
@@ -368,124 +289,6 @@ const potong = (t, n = 110) => {
 }
 @media (hover: hover) and (pointer: fine) { .tautan:hover { text-decoration: underline; } }
 
-/* ── Berita ─────────────────────────────────────────────────────────────── */
-.berita { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
-.kartu-berita {
-    display: flex; flex-direction: column;
-    overflow: hidden; color: inherit; text-decoration: none;
-    transition: transform .2s var(--ease), box-shadow .2s var(--ease);
-}
-.kartu-berita:active { transform: scale(.985); }
-@media (hover: hover) and (pointer: fine) {
-    .kartu-berita:hover { transform: translateY(-3px); box-shadow: var(--bayang-2), var(--kaca-kilau); }
-}
-.kartu-berita img { width: 100%; height: 88px; object-fit: cover; object-position: center top; display: block; }
-.kartu-berita .isi { padding: var(--s2) var(--s3) var(--s3); display: flex; flex-direction: column; gap: var(--s1); }
-.kartu-berita time { font-size: var(--f-label); color: var(--s-text-muted); font-weight: 500; }
-.kartu-berita h3 {
-    margin: 0; font-size: var(--f-kecil); line-height: 1.35; font-weight: 700;
-    color: var(--s-primary);
-    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
-}
-.kartu-berita p {
-    margin: 0; font-size: var(--f-label); line-height: 1.45; color: var(--s-text-muted);
-    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-}
-
-/* ── Kartu prestasi (ringkasan di beranda) ─────────────────────────────────
-   Versi sebelumnya menaruh LIMA anak dalam grid berkolom EMPAT, sehingga
-   panahnya jatuh ke baris kedua di bawah angka — terlihat seperti kartu
-   yang rusak. Sekarang bentuknya dua baris yang memang disengaja: satu
-   prestasi disorot di atas, angkanya menyusul sebagai kaki. */
-.kartu-prestasi {
-    display: block; padding: 0; overflow: hidden;
-    text-decoration: none; -webkit-tap-highlight-color: transparent;
-    transition: transform .18s var(--ease);
-}
-.kartu-prestasi:active { transform: scale(.995); }
-
-.kp-sorot {
-    display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center; gap: var(--s3);
-    padding: var(--s4);
-}
-.kp-sorot--kosong { padding-block: var(--s4); }
-
-.kp-gambar {
-    width: 58px; height: 58px; flex: 0 0 auto;
-    border-radius: var(--s-r); overflow: hidden;
-    display: grid; place-items: center;
-    background: var(--s-surface-2);
-}
-.kp-gambar img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.kp-gambar--kosong { background: var(--s-accent-soft); color: var(--s-accent-soft-ink); }
-.kp-gambar--kosong :deep(.ikon) { width: 26px; height: 26px; }
-
-.kp-teks { min-width: 0; display: grid; gap: 3px; }
-.kp-lencana {
-    justify-self: start; display: inline-flex; align-items: center; gap: 4px;
-    padding: 2px 8px; border-radius: 999px;
-    font-size: var(--f-mikro); font-weight: 800; letter-spacing: .01em;
-}
-.kp-lencana :deep(.ikon) { width: 11px; height: 11px; }
-/* Juara ditandai warna DAN ikon medali — bukan warna saja. */
-.kp-lencana--juara { background: var(--s-accent); color: #fff; }
-.kp-lencana--ikut { background: var(--s-ok-soft); color: var(--s-ok-ink); }
-
-.kp-judul {
-    font-size: var(--f-sedang); font-weight: 800; color: var(--s-text);
-    line-height: 1.3;
-    /* Judul lomba sering panjang; dipotong dua baris agar tinggi kartu
-       tidak berubah-ubah dari satu santri ke santri lain. */
-    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-    overflow: hidden;
-}
-.kp-waktu { font-size: var(--f-label); color: var(--s-text-muted); line-height: 1.35; }
-.kp-panah { width: 18px; height: 18px; color: var(--s-text-muted); flex: 0 0 auto; }
-
-.kp-kaki {
-    display: flex; align-items: center; gap: var(--s4);
-    padding: 10px var(--s4);
-    border-top: 1px solid var(--s-border);
-    background: var(--lapis-isi);
-    font-size: var(--f-label); color: var(--s-text-muted);
-}
-.kp-kaki b { color: var(--s-text); font-weight: 800; }
-.kp-kaki-akhir {
-    margin-left: auto; min-width: 0;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .kartu-prestasi { transition: none; }
-}
-
-/* ── Capaian Qur'an ─────────────────────────────────────────────────────── */
-.prestasi { display: grid; grid-template-columns: repeat(3, 1fr); padding: var(--s5) var(--s2); }
-.statistik { position: relative; display: flex; align-items: center; justify-content: center; gap: var(--s2); }
-.statistik + .statistik::before {
-    content: ""; position: absolute; left: 0; top: 12%; bottom: 12%;
-    border-left: 1px solid var(--s-border);
-}
-/* Lingkaran digambar CSS dan ikonnya monokrom, jadi ikut tema sendirinya —
-   aset lencana berwarna tidak bisa diwarnai ulang di mode gelap. */
-.lencana {
-    width: 34px; height: 34px; flex: 0 0 auto;
-    display: grid; place-items: center; border-radius: 50%;
-    background: linear-gradient(160deg, var(--biru-madya), var(--biru-tua));
-    color: #fff;
-    box-shadow: 0 4px 10px -4px rgba(1, 41, 171, .7);
-}
-.lencana :deep(.ikon) { width: calc(var(--ikon) - 3px); height: calc(var(--ikon) - 3px); }
-.statistik b {
-    display: block; font-size: 18px; font-weight: 700; line-height: 1.1; color: var(--s-text);
-}
-.statistik div span {
-    display: block; font-size: var(--f-label); font-weight: 500;
-    color: var(--s-text-muted); margin-top: 1px;
-}
-@media (max-width: 360px) { .lencana { width: 30px; height: 30px; } }
-
 /* ── Keadaan galat ──────────────────────────────────────────────────────── */
 .keadaan { padding: var(--s6); text-align: center; }
 .keadaan p { margin: 0 0 var(--s1); color: var(--s-text); }
@@ -496,61 +299,4 @@ const potong = (t, n = 110) => {
     background: var(--s-primary); color: var(--s-primary-ink);
     font-weight: 700; font-size: var(--f-kecil); cursor: pointer;
 }
-
-/* ── Berita CMS ─────────────────────────────────────────────────────────── */
-/* Gulir mendatar: judul berita panjang-panjang, dan menumpuknya ke bawah
-   mendorong seluruh isi beranda terlalu jauh. */
-.gulir-berita {
-    display: flex; gap: var(--s3); overflow-x: auto;
-    margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter);
-    scroll-snap-type: x mandatory;
-    scrollbar-width: none;
-}
-.gulir-berita::-webkit-scrollbar { display: none; }
-
-.kartu-cms {
-    flex: 0 0 208px; scroll-snap-align: start;
-    overflow: hidden; padding: 0; text-decoration: none; color: inherit;
-    transition: transform .15s var(--ease);
-    -webkit-tap-highlight-color: transparent;
-}
-.kartu-cms:active { transform: scale(.985); }
-@media (hover: hover) and (pointer: fine) {
-    .kartu-cms:hover { transform: translateY(-3px); }
-}
-.kartu-cms-gambar { height: 104px; background: var(--s-surface-2); }
-.kartu-cms-gambar img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.kartu-cms-kosong {
-    width: 100%; height: 100%; display: grid; place-items: center;
-    background: linear-gradient(150deg, var(--biru-tua), var(--biru-muda));
-    color: rgba(255, 255, 255, .72);
-}
-.kartu-cms-kosong :deep(.ikon) { width: 26px; height: 26px; }
-.kartu-cms-isi { padding: var(--s3); }
-.kartu-cms-isi h3 {
-    margin: 0; font-size: var(--f-kecil); font-weight: 700; line-height: 1.35;
-    color: var(--s-text);
-    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-}
-.kartu-cms-isi p {
-    margin: 3px 0 0; font-size: var(--f-label); color: var(--s-text-muted); line-height: 1.45;
-    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-}
-.kartu-cms-isi time { display: block; margin-top: 5px; font-size: var(--f-label); color: var(--s-text-dekor); }
-
-/* Cache kosong → satu tautan, bukan kartu kosong yang menipu. */
-.berita-kosong {
-    display: flex; align-items: center; gap: var(--s3);
-    padding: var(--s4); text-decoration: none; color: inherit;
-    -webkit-tap-highlight-color: transparent;
-}
-.berita-kosong-ikon {
-    width: 40px; height: 40px; flex: 0 0 auto; display: grid; place-items: center;
-    border-radius: 12px; background: var(--lapis-isi); color: var(--s-primary);
-}
-.berita-kosong-ikon :deep(.ikon) { width: 19px; height: 19px; }
-.berita-kosong-teks { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
-.berita-kosong-teks b { font-size: var(--f-sedang); font-weight: 700; color: var(--s-text); }
-.berita-kosong-teks small { font-size: var(--f-label); color: var(--s-text-muted); }
-.berita-kosong :deep(.ikon) { color: var(--s-text-muted); }
 </style>

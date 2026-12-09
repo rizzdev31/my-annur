@@ -54,36 +54,50 @@ const potong = (t, n = 90) => {
             </span>
         </div>
 
-        <ul class="daftar">
-            <li v-for="p in pengumuman.khusus" :key="p.id">
-                <button type="button" class="kartu" :class="{ 'kartu--belum': !p.sudah_dibaca }"
-                        @click="buka(p)">
-                    <span class="tanda" aria-hidden="true"></span>
+        <!-- Satu panel berisi beberapa baris, bukan satu kartu per
+             pengumuman: daftar bergaya kotak masuk membuat "belum dibaca"
+             bisa dibedakan dengan latar barisnya sendiri — penanda yang
+             mustahil terbaca kalau setiap baris sudah punya kotak, tepi,
+             dan bayangannya masing-masing.
 
-                    <span class="isi">
-                        <span class="baris-atas">
-                            <b class="judul">{{ p.judul || 'Pengumuman' }}</b>
-                            <!-- Status belum dibaca ditulis, tidak hanya diwarnai. -->
-                            <span v-if="!p.sudah_dibaca" class="cip-baru">Belum dibaca</span>
+             Catatan bug yang ikut terbetulkan: kartu lama menulis
+             `box-shadow: inset 3px 0 0 ..., var(--s-bayang)` padahal token
+             bernama --bayang-1. Satu var() yang tidak ada membatalkan SELURUH
+             properti, jadi garis aksen di tepi kiri yang dijanjikan komentarnya
+             tidak pernah sekali pun tergambar. -->
+        <div class="s-panel">
+            <span class="s-panel-kilap" aria-hidden="true"></span>
+            <ul class="daftar">
+                <li v-for="p in pengumuman.khusus" :key="p.id">
+                    <button type="button" class="s-baris s-baris--tanda"
+                            :class="{ 'baris--belum': !p.sudah_dibaca }" @click="buka(p)">
+                        <span class="tanda" aria-hidden="true"></span>
+
+                        <span class="s-baris-isi">
+                            <span class="baris-atas">
+                                <b class="judul">{{ p.judul || 'Pengumuman' }}</b>
+                                <!-- Status belum dibaca ditulis, tidak hanya diwarnai. -->
+                                <span v-if="!p.sudah_dibaca" class="s-pil nada--aksen">Belum dibaca</span>
+                            </span>
+
+                            <span v-if="p.isi" class="cuplikan">{{ potong(p.isi) }}</span>
+
+                            <span class="kaki">
+                                <span v-if="p.tanggal" class="waktu">
+                                    <Ikon nama="calendar-days" /> {{ p.tanggal }}
+                                </span>
+                                <span v-if="p.file_url || p.gambar_url" class="lampiran">
+                                    <Ikon :nama="p.file_url ? 'file-text' : 'image'" />
+                                    {{ p.file_url ? (p.nama_file || 'Berkas') : 'Gambar' }}
+                                </span>
+                            </span>
                         </span>
 
-                        <span v-if="p.isi" class="cuplikan">{{ potong(p.isi) }}</span>
-
-                        <span class="kaki">
-                            <span v-if="p.tanggal" class="waktu">
-                                <Ikon nama="calendar-days" /> {{ p.tanggal }}
-                            </span>
-                            <span v-if="p.file_url || p.gambar_url" class="lampiran">
-                                <Ikon :nama="p.file_url ? 'file-text' : 'image'" />
-                                {{ p.file_url ? (p.nama_file || 'Berkas') : 'Gambar' }}
-                            </span>
-                        </span>
-                    </span>
-
-                    <Ikon nama="chevron-right" class="panah" />
-                </button>
-            </li>
-        </ul>
+                        <Ikon nama="chevron-right" class="s-baris-panah" />
+                    </button>
+                </li>
+            </ul>
+        </div>
     </section>
 
     <!-- ══ Lembar rincian ══ -->
@@ -132,7 +146,8 @@ const potong = (t, n = 90) => {
 </template>
 
 <style scoped>
-.bagian { padding-inline: var(--gutter); margin-top: var(--s7); }
+/* Irama tegak sama dengan beranda: s6, bukan s7. */
+.bagian { padding-inline: var(--gutter); margin-top: var(--s6); }
 
 /* ── Kepala ─────────────────────────────────────────────────────────── */
 .kepala { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s3); }
@@ -158,37 +173,27 @@ const potong = (t, n = 90) => {
     font-size: var(--f-label); font-weight: 800; white-space: nowrap;
 }
 
-/* ── Kartu ──────────────────────────────────────────────────────────── */
-.daftar { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); }
+/* ── Baris ──────────────────────────────────────────────────────────── */
+.daftar { list-style: none; margin: 0; padding: 0; }
+.daftar button { width: 100%; border: 0; background: none; font: inherit; cursor: pointer; }
+/* Garis pemisah tidak bisa mengandalkan `.s-baris + .s-baris`: tiap baris
+   terbungkus <li> sendiri, jadi keduanya bukan saudara langsung. */
+.daftar li + li .s-baris { border-top: 1px solid var(--s-border); }
 
-.kartu {
-    width: 100%; display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center; gap: var(--s3);
-    padding: var(--s4); border: 0; text-align: left; cursor: pointer;
-    border-radius: var(--s-r-lg);
-    background: var(--s-surface);
-    /* Garis aksen di tepi kiri — penanda kedua setelah warna latar. */
-    box-shadow: inset 3px 0 0 var(--s-accent-dekor), var(--s-bayang);
-    -webkit-tap-highlight-color: transparent;
-    transition: transform .18s var(--ease);
-}
-.kartu:active { transform: scale(.99); }
-.kartu--belum { background: var(--s-accent-soft); }
+/* Belum dibaca: latar beraksen + garis emas di tepi kiri + pil berteks.
+   Tiga penanda, dan dua di antaranya tetap terbaca tanpa warna. */
+/* Keadaan tekan DIBIARKAN milik `.s-baris` di santri.css: `button.s-baris:active`
+   lebih spesifik daripada kelas ini, jadi baris belum-dibaca tetap memberi
+   umpan balik sentuh alih-alih membeku di warna aksennya. */
+.baris--belum { background: var(--s-accent-soft); box-shadow: inset 3px 0 0 var(--s-accent-dekor); }
 
-.tanda { width: 8px; height: 8px; border-radius: 999px; background: transparent; }
-.kartu--belum .tanda { background: var(--s-accent); }
+.tanda { width: 10px; height: 10px; border-radius: 999px; background: transparent; }
+.baris--belum .tanda { background: var(--s-accent); }
 
-.isi { min-width: 0; display: grid; gap: 4px; }
 .baris-atas { display: flex; align-items: baseline; gap: var(--s2); flex-wrap: wrap; }
 .judul {
     font-size: var(--f-sedang); font-weight: 800; color: var(--s-text);
     line-height: 1.3; min-width: 0;
-}
-.cip-baru {
-    flex: 0 0 auto; padding: 2px 8px; border-radius: 999px;
-    background: var(--s-accent); color: #fff;
-    font-size: var(--f-mikro); font-weight: 800; letter-spacing: .02em;
 }
 .cuplikan {
     font-size: var(--f-kecil); color: var(--s-text-muted); line-height: 1.45;
@@ -200,7 +205,6 @@ const potong = (t, n = 90) => {
 .kaki > span { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 .kaki :deep(.ikon) { width: 13px; height: 13px; flex: 0 0 auto; }
 .lampiran { font-weight: 700; color: var(--s-accent-soft-ink); }
-.panah { width: 18px; height: 18px; color: var(--s-text-muted); flex: 0 0 auto; }
 
 /* ── Lembar rincian ─────────────────────────────────────────────────── */
 .tirai {

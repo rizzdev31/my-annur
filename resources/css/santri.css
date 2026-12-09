@@ -235,6 +235,110 @@
     :root { --kaca: var(--s-surface); --kaca-nav: var(--s-surface); }
 }
 
+/* ═══ PANEL — anatomi seksi beranda ════════════════════════════════════════
+   Satu permukaan kaca berisi beberapa baris berpemisah, bukan satu kotak
+   kaca per angka. Kelasnya hidup DI SINI, bukan di dalam masing-masing
+   komponen, karena itulah satu-satunya cara enam seksi beranda tetap
+   terlihat berasal dari sistem yang sama setahun dari sekarang: kalau tiap
+   komponen menyimpan `.panel`-nya sendiri, yang kelima akan punya padding
+   18px dan radius 20px tanpa seorang pun berniat begitu.
+
+   Aturan yang dibawanya:
+   • Satu seksi = satu panel. Kotak di dalam kotak dilarang.
+   • Baris dipisah garis tipis, bukan jarak + bayangan.
+   • Keadaan tekan lewat WARNA LATAR, bukan transform: barisnya duduk
+     bersama baris lain, menyusutkannya menggeser tetangganya.
+   • Pil hanya digambar kalau isinya ada. Pil "0 sakit" bukan informasi.
+   ═════════════════════════════════════════════════════════════════════════ */
+.s-panel {
+    position: relative; overflow: hidden;
+    background: var(--kaca);
+    -webkit-backdrop-filter: var(--kaca-buram);
+    backdrop-filter: var(--kaca-buram);
+    border: 1px solid var(--kaca-tepi);
+    border-radius: var(--s-r-xl);
+    box-shadow: var(--bayang-1), var(--kaca-kilau);
+}
+/* Kilap diagonal tipis — bahan kaca yang sama dengan banner laporan, tapi
+   seperempat kekuatannya: di sini ia latar angka, bukan hiasan utama. */
+.s-panel-kilap {
+    position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(118deg, transparent 34%, rgba(255, 255, 255, .5) 50%, transparent 66%);
+    opacity: .5;
+}
+
+/* Baris panel: [tanda] [isi] [panah]. Tandanya bisa cincin, foto, atau
+   petak ikon — lebarnya sama supaya enam seksi punya satu sumbu kiri. */
+.s-baris {
+    position: relative;
+    display: grid; grid-template-columns: 64px minmax(0, 1fr) 18px;
+    align-items: center; gap: var(--s4);
+    min-height: 76px; padding: var(--s4);
+    color: inherit; text-decoration: none;
+    -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+    transition: background-color .18s var(--ease);
+}
+.s-baris--rapat { grid-template-columns: 46px minmax(0, 1fr) 18px; min-height: 64px; gap: var(--s3); }
+.s-baris--tanpa-panah { grid-template-columns: 64px minmax(0, 1fr); }
+/* Baris bergaya kotak masuk: kolom kiri hanya setitik penanda, bukan cincin
+   atau foto — dipakai daftar yang barisnya dibedakan "sudah/belum dibaca". */
+.s-baris--tanda { grid-template-columns: 10px minmax(0, 1fr) 18px; min-height: 64px; gap: var(--s3); }
+.s-baris + .s-baris { border-top: 1px solid var(--s-border); }
+a.s-baris:active, button.s-baris:active { background: var(--lapis-isi); }
+@media (hover: hover) and (pointer: fine) {
+    a.s-baris:hover, button.s-baris:hover { background: var(--lapis-isi); }
+}
+.s-baris:focus-visible { outline-offset: -3px; }
+.s-baris-isi { min-width: 0; display: flex; flex-direction: column; gap: 3px; text-align: left; }
+.s-baris-kepala { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.s-baris-nama { font-size: var(--f-judul); font-weight: 800; letter-spacing: -.02em; color: var(--s-text); }
+.s-baris-fakta { font-size: var(--f-kecil); color: var(--s-text-muted); }
+.s-baris-fakta b { color: var(--s-text); font-weight: 700; }
+.s-baris-panah { width: 18px; height: 18px; color: var(--s-text-dekor); }
+
+/* Petak ikon sebagai pengganti cincin/foto pada baris yang tidak punya angka. */
+.s-petak {
+    width: 46px; height: 46px; border-radius: 14px;
+    display: grid; place-items: center; overflow: hidden;
+    background: var(--lapis-isi); color: var(--s-primary);
+}
+.s-petak img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.s-petak--aksen { background: var(--s-accent-soft); color: var(--s-accent-soft-ink); }
+
+/* Kaki panel: angka ringkasan atau satu ajakan, dengan latar setipis
+   mungkin supaya terbaca sebagai bagian panel, bukan baris keenam. */
+.s-kaki {
+    display: flex; align-items: center; gap: var(--s4);
+    padding: 10px var(--s4);
+    border-top: 1px solid var(--s-border);
+    background: linear-gradient(180deg, transparent, var(--lapis-isi));
+    font-size: var(--f-label); color: var(--s-text-muted);
+}
+.s-kaki b { color: var(--s-text); font-weight: 800; }
+/* Kaki yang isinya bukan sebaris angka, melainkan blok (mis. bilah tren). */
+.s-kaki--tegak { display: block; padding: var(--s3) var(--s4) var(--s4); }
+
+/* Pil rincian & pil penilaian. */
+.s-pil {
+    display: inline-flex; align-items: center; gap: 3px;
+    padding: 2px 8px; border-radius: 999px;
+    font-size: var(--f-label); font-weight: 600; line-height: 1.35;
+    background: var(--s-surface-2); color: var(--s-text-muted);
+}
+.s-pil b { font-weight: 800; }
+.s-pil .ikon { width: 11px; height: 11px; }
+.s-pil--kuat { font-weight: 700; padding-left: 5px; }
+.s-pil.nada--ok { background: var(--s-ok-soft); color: var(--s-ok-ink); }
+.s-pil.nada--warn { background: var(--s-warn-soft); color: var(--s-warn-ink); }
+.s-pil.nada--info { background: var(--s-info-soft); color: var(--s-info-ink); }
+.s-pil.nada--danger { background: var(--s-danger-soft); color: var(--s-danger-ink); }
+.s-pil.nada--aksen { background: var(--s-accent); color: #fff; }
+.s-pil-baris { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+
+@media (max-width: 360px) {
+    .s-baris { gap: var(--s3); padding: var(--s3); }
+}
+
 .s-tap { min-height: 44px; }
 .safe-b { padding-bottom: env(safe-area-inset-bottom); }
 .safe-t { padding-top: env(safe-area-inset-top); }

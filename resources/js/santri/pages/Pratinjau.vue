@@ -19,6 +19,10 @@ import KeadaanKosong from '../components/KeadaanKosong.vue'
 import KeadaanGalat from '../components/KeadaanGalat.vue'
 import Skeleton from '../components/Skeleton.vue'
 import RingkasanKehadiran from '../components/RingkasanKehadiran.vue'
+import PanelPengumuman from '../components/PanelPengumuman.vue'
+import GulirBerita from '../components/GulirBerita.vue'
+import KartuPrestasi from '../components/KartuPrestasi.vue'
+import PanelCapaianQuran from '../components/PanelCapaianQuran.vue'
 
 const tema = ref('sistem')
 
@@ -70,6 +74,54 @@ const kehadiranContoh = [
     },
 ]
 
+/* Pengumuman: satu bergambar, satu bertautan, satu berjudul panjang —
+   tiga bentuk yang benar-benar dikirim admin. */
+const pengumumanContoh = [
+    { id: 1, judul: 'Panggilan Wali Santri Kelas 9 — Persiapan Ujian Akhir Semester Gasal', tanggal: '8 Desember 2026', gambar: null, link: null },
+    { id: 2, judul: 'Jadwal Libur Akhir Semester', tanggal: '5 Desember 2026', gambar: null, link: 'https://ppmannursidoarjo.com' },
+    { id: 3, judul: 'Pembayaran SPP Desember', tanggal: '1 Desember 2026', gambar: null, link: null },
+    { id: 4, judul: 'Pengumuman keempat yang tidak ikut tampil di beranda', tanggal: '28 November 2026', gambar: null, link: null },
+]
+
+/* Berita CMS: satu tanpa gambar, supaya petak gradien penggantinya ikut
+   dinilai — bukan hanya kasus yang semua fotonya ada. */
+const beritaCmsContoh = [
+    { judul: 'Haflah Akhirussanah dan Wisuda Tahfidz Angkatan XII', ringkasan: '', gambar: '/aset-santri/banner-1.webp', link: 'https://ppmannursidoarjo.com', tanggal: '6 Des 2026' },
+    { judul: 'Santri An-Nur Raih Juara MTQ Tingkat Provinsi', ringkasan: '', gambar: null, link: 'https://ppmannursidoarjo.com', tanggal: '2 Des 2026' },
+    { judul: 'Pembangunan Asrama Putri Tahap Dua Dimulai', ringkasan: '', gambar: '/aset-santri/banner-2.webp', link: 'https://ppmannursidoarjo.com', tanggal: '27 Nov 2026' },
+]
+
+const prestasiContoh = [
+    {
+        nama: 'Juara 1–3 (beraura emas)',
+        data: {
+            total: 6, juara: 2,
+            sorot: { peringkat: 'juara_1', peringkat_label: 'Juara 1', tingkat_label: 'Provinsi', judul: 'Musabaqah Hifzhil Qur\'an 10 Juz Tingkat Provinsi Jawa Timur', tanggal_teks: '21 November 2026', foto: null },
+        },
+    },
+    {
+        nama: 'Ikut serta (tanpa aura)',
+        data: {
+            total: 2, juara: 0,
+            sorot: { peringkat: 'peserta', peringkat_label: 'Peserta', tingkat_label: 'Kabupaten', judul: 'Olimpiade Sains Madrasah', tanggal_teks: '3 Oktober 2026', foto: null },
+        },
+    },
+    { nama: 'Belum ada prestasi', data: { total: 0, juara: 0, sorot: null } },
+]
+
+const capaianContoh = [
+    {
+        nama: 'Sudah berjalan',
+        tahfidz: { persen: 34, juz_selesai: 4, total_ayat: 1250, tasmi_lulus: 3 },
+        tahsin: { level: 2, label: 'Mutawassith', materi_lulus: 7, materi_total: 12, persen: 58, tasnif_lulus: 1 },
+    },
+    {
+        nama: 'Santri baru (nol) & materi tahsin belum disetel',
+        tahfidz: { persen: 0, juz_selesai: 0, total_ayat: 0, tasmi_lulus: 0 },
+        tahsin: { level: 1, label: 'Mubtadi', materi_lulus: 0, materi_total: 0, persen: 0, tasnif_lulus: 0 },
+    },
+]
+
 const setoran = [
     { jenis: 'Setoran baru', info: '12 Nov 2026 · 18 ayat · lancar, perbaiki mad', nilai: 88, lulus: true },
     { jenis: 'Murojaah', info: '11 Nov 2026 · 40 ayat', nilai: 76, lulus: true },
@@ -106,6 +158,38 @@ const setoran = [
             </template>
             <p class="s-kecil" style="color: var(--s-text-muted)">Sedang memuat</p>
             <RingkasanKehadiran memuat />
+        </div>
+
+        <!-- ══ Panel pengumuman ══ -->
+        <p class="s-label mb-2" style="color: var(--s-text-muted)">Panel Pengumuman — Beranda</p>
+        <div class="mb-6 space-y-3">
+            <PanelPengumuman :item="pengumumanContoh" ada-semua />
+            <p class="s-kecil" style="color: var(--s-text-muted)">Sedang memuat</p>
+            <PanelPengumuman memuat />
+        </div>
+
+        <!-- ══ Berita pesantren ══ -->
+        <p class="s-label mb-2" style="color: var(--s-text-muted)">Berita Pesantren — Beranda</p>
+        <div class="mb-3"><GulirBerita :item="beritaCmsContoh" sumber="https://ppmannursidoarjo.com" /></div>
+        <p class="s-kecil mb-2" style="color: var(--s-text-muted)">Cache CMS kosong</p>
+        <div class="mb-6"><GulirBerita :item="[]" sumber="https://ppmannursidoarjo.com" /></div>
+
+        <!-- ══ Prestasi ══ -->
+        <p class="s-label mb-2" style="color: var(--s-text-muted)">Kartu Prestasi — Beranda</p>
+        <div class="mb-6 space-y-3">
+            <template v-for="k in prestasiContoh" :key="k.nama">
+                <p class="s-kecil" style="color: var(--s-text-muted)">{{ k.nama }}</p>
+                <KartuPrestasi :prestasi="k.data" />
+            </template>
+        </div>
+
+        <!-- ══ Capaian Qur'an ══ -->
+        <p class="s-label mb-2" style="color: var(--s-text-muted)">Capaian Qur'an — Beranda</p>
+        <div class="mb-6 space-y-3">
+            <template v-for="k in capaianContoh" :key="k.nama">
+                <p class="s-kecil" style="color: var(--s-text-muted)">{{ k.nama }}</p>
+                <PanelCapaianQuran :tahfidz="k.tahfidz" :tahsin="k.tahsin" />
+            </template>
         </div>
 
         <!-- ══ Kartu angka ══ -->
