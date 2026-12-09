@@ -63,7 +63,10 @@ const rincian = computed(() => {
                 <h2 class="kepala-tanggal">{{ judul }}</h2>
             </div>
 
-            <Cincin v-if="hari" :persen="hari.persen" :nada="nada === 'kosong' ? 'merek' : nada" :ukuran="58" :tebal="6">
+            <!-- Cincin hanya kalau ADA sesi tercatat. Hari yang seluruh
+                 jadwalnya tidak terisi punya baris, tapi tidak punya persen:
+                 0% di situ akan terbaca sebagai "anaknya bolos sehari". -->
+            <Cincin v-if="hari?.total" :persen="hari.persen" :nada="nada === 'kosong' ? 'merek' : nada" :ukuran="58" :tebal="6">
                 <span class="cincin-angka s-angka">{{ hari.persen }}</span>
             </Cincin>
         </header>
@@ -85,25 +88,37 @@ const rincian = computed(() => {
 
         <template v-else>
             <p class="ikhtisar">
-                <b class="s-angka">{{ ikut }}</b> dari <b class="s-angka">{{ hari.total }}</b> sesi diikuti
+                <template v-if="hari.total">
+                    <b class="s-angka">{{ ikut }}</b> dari <b class="s-angka">{{ hari.total }}</b> sesi diikuti
+                </template>
+                <template v-else>Tidak ada sesi yang tercatat hari ini</template>
             </p>
-            <div v-if="rincian.length" class="s-pil-baris">
+            <div v-if="rincian.length || hari.bayangan" class="s-pil-baris">
                 <span v-for="r in rincian" :key="r.kode" class="s-pil" :class="`nada--${r.nada}`">
                     {{ r.nilai }} {{ r.label.toLowerCase() }}
                 </span>
+                <!-- Jumlah jadwal yang tidak menghasilkan catatan. Bukan
+                     kehadiran maupun ketidakhadiran, jadi tidak diberi nada
+                     peringatan — ini kabar tentang pencatatan, bukan tentang
+                     anaknya. -->
+                <span v-if="hari.bayangan" class="s-pil">{{ hari.bayangan }} tidak tercatat</span>
             </div>
 
             <!-- ── Linimasa: jadwal hari itu, berurutan jam ── -->
             <ol class="linimasa">
-                <li v-for="(s, i) in hari.sesi" :key="i" class="sesi">
+                <li v-for="(s, i) in hari.sesi" :key="i" class="sesi" :class="{ 'sesi--bayangan': s.bayangan }">
                     <span class="sesi-jam s-angka">{{ s.mulai || '—' }}</span>
                     <span class="sesi-rel" aria-hidden="true">
-                        <span class="sesi-titik" :class="`nada--${statusNada(s.status)}`"></span>
+                        <span class="sesi-titik" :class="s.bayangan ? 'titik--bayangan' : `nada--${statusNada(s.status)}`"></span>
                     </span>
                     <div class="sesi-isi">
                         <p class="sesi-kepala">
                             <b class="sesi-nama">{{ s[sumbu] }}</b>
-                            <span class="s-pil" :class="`nada--${statusNada(s.status)}`">{{ statusLabel(s.status) }}</span>
+                            <!-- Sesi bayangan memakai KEADAANNYA, bukan status
+                                 kehadiran: anaknya tidak hadir maupun absen di
+                                 sesi yang tidak pernah dicatat. -->
+                            <span v-if="s.bayangan" class="s-pil pil--bayangan">{{ s.keadaan }}</span>
+                            <span v-else class="s-pil" :class="`nada--${statusNada(s.status)}`">{{ statusLabel(s.status) }}</span>
                             <!-- Penanda blok hanya untuk pelajaran pesantren
                                  malam: "Bahasa Arab pukul 20.00" tidak bisa
                                  dibedakan dari Bahasa Arab sekolah tanpa ini.
@@ -181,6 +196,20 @@ const rincian = computed(() => {
 .sesi-isi { min-width: 0; }
 .sesi-kepala { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; }
 .sesi-nama { font-size: var(--f-sedang); font-weight: 700; color: var(--s-text); }
+/* ── Sesi bayangan ──
+   Jadwal yang tidak meninggalkan catatan apa pun. Digambar meredup dengan
+   titik berongga dan garis putus-putus: hadir di harinya supaya jadwalnya
+   utuh, tapi jelas bukan baris kehadiran. */
+.sesi--bayangan .sesi-nama { color: var(--s-text-muted); font-weight: 600; }
+.sesi--bayangan .sesi-jam { color: var(--s-text-dekor); }
+.titik--bayangan {
+    background: none !important;
+    box-shadow: 0 0 0 3px var(--s-surface), inset 0 0 0 1.5px var(--s-border-kuat) !important;
+}
+.pil--bayangan {
+    background: var(--s-surface-2); color: var(--s-text-muted);
+    border: 1px dashed var(--s-border-kuat);
+}
 .sesi-blok {
     padding: 1px 7px; border-radius: 999px;
     font-size: var(--f-label); font-weight: 700;

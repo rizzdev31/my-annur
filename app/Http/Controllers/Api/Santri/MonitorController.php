@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Santri;
 
 use App\Http\Controllers\Controller;
+use App\Models\AbsensiMengajar;
 use App\Models\AbsensiSantri;
 use App\Models\ControllingAbsensi;
 use App\Models\IzinSantri;
@@ -153,10 +154,12 @@ class MonitorController extends Controller
         $s = $request->user();
         [$dari, $sampai, $label] = $this->periode($request);
 
-        $rows = AbsensiSantri::where('santri_id', $s->id)
+        $sumber = AbsensiSantri::where('santri_id', $s->id)
             ->whereHas('absensiMengajar', fn($q) => $q->whereBetween('tanggal', [$dari, $sampai]))
             ->with(['absensiMengajar.jadwalMengajar.mataPelajaran', 'absensiMengajar.tenagaPendidik.user:id,name'])
-            ->get()
+            ->get();
+
+        $rows = $sumber
             ->sortByDesc(fn($a) => optional($a->absensiMengajar)->tanggal)
             ->map(function ($a) {
                 $j = $a->absensiMengajar?->jadwalMengajar;
@@ -204,12 +207,15 @@ class MonitorController extends Controller
                 ];
             })->values();
 
+        // Sesi kelasnya yang TIDAK menghasilkan satu baris pun untuk anak ini.
+        $bayangan = $this->sesiTanpaCatatan($s, $dari, $sampai, $sumber->pluck('absensi_mengajar_id'));
+
         $rekap = $rows->groupBy('status')->map->count();
         return response()->json(['success' => true, 'data' => [
             'periode' => $label,
             'rekap'   => ['hadir' => (int) ($rekap['hadir'] ?? 0), 'telat' => (int) ($rekap['telat'] ?? 0), 'izin' => (int) ($rekap['izin'] ?? 0), 'sakit' => (int) ($rekap['sakit'] ?? 0), 'alpha' => (int) ($rekap['alpha'] ?? 0), 'total' => $rows->count()],
             'per_mapel' => $this->kelompokkan($rows, 'mapel'),
-            'per_hari'  => $this->perHari($rows),
+            'per_hari'  => $this->perHari($rows, $bayangan),
             'per_blok'  => $this->perBlok($rows),
             // Hanya dihitung atas sesi yang MEMANG mencatat materi.
             'materi_kosong' => $rows->filter(fn($r) => ($r['materi_berlaku'] ?? true) && blank($r['materi'] ?? null))->count(),
@@ -544,6 +550,91 @@ class MonitorController extends Controller
     }
 
     /**
+     * Sesi kelas yang tidak meninggalkan satu baris pun untuk santri ini.
+     *
+     * Tanpa ini, jadwal yang tidak terisi HILANG dari laporan, dan hari yang
+     * dijadwalkan lima pelajaran terlihat persis sama dengan hari yang
+     * memang cuma tiga. Diukur Desember 2026: 145 dari 506 sesi (29%) tidak
+     * punya roster sama sekali.
+     *
+     * Labelnya TIDAK diseragamkan jadi "tidak terlaksana", karena datanya
+     * menunjukkan dua hal yang berbeda:
+     *   • 107 sesi berstatus tidak_terlaksana — jurnal dibuka 0, materi 0.
+     *     Gurunya memang tidak pernah menyentuhnya.
+     *   •  30 sesi berstatus terlaksana — jurnal dibuka 29, ada materi 28.
+     *     Pelajarannya JALAN dan gurunya mencatat materinya; yang kosong
+     *     cuma absensi santrinya. Menyebut ini "tidak terlaksana" berarti
+     *     membantah catatan gurunya sendiri.
+     * Jadi penentunya sudah_buka_jurnal, bukan dugaan.
+     *
+     * Baris bayangan ini TIDAK pernah masuk rekap, persen, atau per_blok:
+     * ia bukan kehadiran maupun ketidakhadiran, dan memasukkannya ke
+     * penyebut akan menghukum anak atas sesi yang tidak pernah ada.
+     */
+    private function sesiTanpaCatatan($santri, $dari, $sampai, $idTercatat)
+    {
+        // Keanggotaan kelas yang menyentuh periode ini — bukan sekadar
+        // is_aktif. Santri yang pindah kelas pertengahan bulan tidak boleh
+        // diberi bayangan sesi kelas yang belum/sudah bukan miliknya.
+        $anggota = $santri->kelas()->get()
+            ->map(fn($k) => [
+                'id' => $k->id,
+                'masuk' => $k->pivot->tanggal_masuk,
+                'keluar' => $k->pivot->tanggal_keluar,
+            ])
+            ->filter(fn($a) => (blank($a['masuk']) || $a['masuk'] <= $sampai->toDateString())
+                && (blank($a['keluar']) || $a['keluar'] >= $dari->toDateString()));
+
+        if ($anggota->isEmpty()) return collect();
+
+        return AbsensiMengajar::whereBetween('tanggal', [$dari, $sampai])
+            ->whereNotIn('id', $idTercatat)
+            ->whereHas('jadwalMengajar', fn($q) => $q->whereIn('kelas_id', $anggota->pluck('id')))
+            ->with(['jadwalMengajar.mataPelajaran', 'tenagaPendidik.user:id,name'])
+            ->get()
+            ->filter(function ($am) use ($anggota) {
+                $tgl = $am->tanggal?->toDateString();
+                $kelasId = $am->jadwalMengajar?->kelas_id;
+                return $anggota->contains(fn($a) => $a['id'] === $kelasId
+                    && (blank($a['masuk']) || $a['masuk'] <= $tgl)
+                    && (blank($a['keluar']) || $a['keluar'] >= $tgl));
+            })
+            ->map(function ($am) {
+                $j = $am->jadwalMengajar;
+                $mulai = $j?->jam_mulai ? substr((string) $j->jam_mulai, 0, 5) : null;
+                $selesai = $j?->jam_selesai ? substr((string) $j->jam_selesai, 0, 5) : null;
+                $tipe = $j?->mataPelajaran?->tipe ?? 'reguler';
+
+                return [
+                    'bayangan' => true,
+                    'iso'      => $am->tanggal?->toDateString(),
+                    'tanggal'  => $am->tanggal?->locale('id')->isoFormat('dd, D MMM'),
+                    'mapel'    => $j?->mataPelajaran?->nama ?? '—',
+                    'guru'     => $am->tenagaPendidik?->user?->name ?? '—',
+                    'jam'      => $mulai && $selesai ? "{$mulai}–{$selesai}" : $mulai,
+                    'mulai'    => $mulai,
+                    'blok'     => in_array($tipe, ['tahfidz', 'tahsin'], true)
+                        ? 'quran'
+                        : (($j?->sifat ?? 'reguler') === 'pesantren' ? 'pesantren' : 'sekolah'),
+                    'keadaan'  => $this->labelTanpaCatatan($am),
+                ];
+            })->values();
+    }
+
+    /** Kata yang dipakai untuk sesi tanpa catatan — dari bukti, bukan dugaan. */
+    private function labelTanpaCatatan(AbsensiMengajar $am): string
+    {
+        if ($am->sudah_buka_jurnal) return 'Absensi belum diisi';
+
+        return match ($am->status) {
+            'tidak_terlaksana' => 'Tidak terlaksana',
+            'izin'             => 'Guru berhalangan',
+            'libur'            => 'Libur pembelajaran',
+            default            => 'Belum tercatat',
+        };
+    }
+
+    /**
      * Rekap per BLOK hari: sekolah, Al-Qur'an, pesantren malam.
      *
      * Satu angka untuk seluruh halaman menyembunyikan selisih yang nyata.
@@ -590,17 +681,25 @@ class MonitorController extends Controller
      * di antara keduanya akan jadi tuduhan kepada anak yang tidak bersalah.
      * Klien yang menggambar hari kosong itu apa adanya.
      */
-    private function perHari(\Illuminate\Support\Collection $rows)
+    private function perHari(\Illuminate\Support\Collection $rows, \Illuminate\Support\Collection $bayangan = null)
     {
-        return $rows->filter(fn($r) => filled($r['iso'] ?? null))
-            ->groupBy('iso')
-            ->map(function ($sesi, $iso) {
+        $bayangan = ($bayangan ?? collect())->filter(fn($r) => filled($r['iso'] ?? null))->groupBy('iso');
+        $nyata = $rows->filter(fn($r) => filled($r['iso'] ?? null))->groupBy('iso');
+
+        // Hari yang SELURUH sesinya tak tercatat tetap muncul. Hari seperti
+        // itu justru yang paling perlu dilihat wali, dan kalau dibuang ia
+        // tidak bisa dibedakan dari hari libur.
+        return collect($nyata->keys())->merge($bayangan->keys())->unique()->sort()
+            ->map(function ($iso) use ($nyata, $bayangan) {
+                $sesi = $nyata->get($iso, collect());
+                $bay = $bayangan->get($iso, collect());
                 $t = Carbon::parse($iso)->locale('id');
                 $total = $sesi->count();
                 $ikut = $sesi->whereIn('status', ['hadir', 'telat'])->count();
 
                 return [
                     'iso'    => $iso,
+                    'bayangan' => $bay->count(),
                     'label'  => $t->isoFormat('dddd, D MMMM YYYY'),
                     'total'  => $total,
                     'hadir'  => $sesi->where('status', 'hadir')->count(),
@@ -615,10 +714,11 @@ class MonitorController extends Controller
                     // Urut jam: inilah "jadwal harian" yang dibaca wali.
                     // Yang jamnya tidak diketahui turun ke bawah, bukan naik
                     // ke pukul 00.00 yang tidak pernah terjadi.
-                    'sesi'   => $sesi->sortBy(fn($x) => $x['mulai'] ?? '99:99')->values(),
+                    // Bayangan ikut diurutkan bersama sesi nyata: yang dibaca
+                    // wali adalah SATU hari berurutan jam, bukan dua daftar.
+                    'sesi'   => $sesi->concat($bay)->sortBy(fn($x) => $x['mulai'] ?? '99:99')->values(),
                 ];
             })
-            ->sortKeys()
             ->values();
     }
 
