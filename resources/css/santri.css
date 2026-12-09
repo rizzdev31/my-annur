@@ -90,6 +90,16 @@
     --ikon: 20px;
 
     --s-r-sm: 8px; --s-r: 12px; --s-r-lg: 18px; --s-r-xl: 24px;
+    /* Sampul (gambar) sengaja LEBIH TAJAM daripada panel (24px). Panel itu
+       kartu kaca yang lunak; sampul itu pelat cetak. Radius besar pada
+       gambar selebar layar membuatnya terbaca sebagai gelembung, bukan
+       sebagai bidang — dan tiga gelembung putih berjajar di satu halaman
+       persis yang membuat beranda terasa longgar tanpa alasan. */
+    --s-r-sampul: 14px;
+    /* Tepi sampul BERNADA MEREK, bukan putih: ketiga sampul An-Nur berlatar
+       putih, jadi cincin kaca putih di atasnya sama saja dengan tidak ada
+       tepi sama sekali. Inilah sebab sampulnya selama ini "mengambang". */
+    --s-sampul-tepi: rgba(10, 39, 166, .16);
     --bayang-1: 0 1px 2px rgba(16, 24, 40, .04), 0 10px 24px -14px rgba(16, 24, 40, .25);
     --bayang-2: 0 2px 8px rgba(16, 24, 40, .06), 0 24px 48px -26px rgba(10, 39, 166, .45);
     --ease: cubic-bezier(.16, 1, .3, 1);
@@ -135,7 +145,8 @@
         --lapis-isi: rgba(90, 170, 255, .16);
         --lapis-tepi: rgba(125, 190, 255, .28);
         --lapis-pendar: rgba(90, 175, 255, .5);
-        --kaca: rgba(30, 36, 47, .62);
+        --s-sampul-tepi: rgba(255, 255, 255, .18);
+    --kaca: rgba(30, 36, 47, .62);
         --kaca-tepi: rgba(255, 255, 255, .12);
         --kaca-kilau: inset 0 1px 0 rgba(255, 255, 255, .08);
         --kaca-nav: rgba(16, 20, 28, .86);
@@ -162,6 +173,7 @@
     --lapis-isi: rgba(90, 170, 255, .16);
     --lapis-tepi: rgba(125, 190, 255, .28);
     --lapis-pendar: rgba(90, 175, 255, .5);
+    --s-sampul-tepi: rgba(255, 255, 255, .18);
     --kaca: rgba(30, 36, 47, .62);
     --kaca-tepi: rgba(255, 255, 255, .12);
     --kaca-kilau: inset 0 1px 0 rgba(255, 255, 255, .08);
@@ -337,6 +349,27 @@ a.s-baris:active, button.s-baris:active { background: var(--lapis-isi); }
 
 @media (max-width: 360px) {
     .s-baris { gap: var(--s3); padding: var(--s3); }
+}
+
+/* ═══ SAMPUL ═══════════════════════════════════════════════════════════════
+   Satu bingkai untuk setiap gambar lebar di portal (banner geser, lajur
+   logo, pelat penutup). Dipakai bersama supaya ketiganya sejajar persis:
+   radius sama, tepi sama, bayangan sama, lebar sama dengan panel di atas
+   dan di bawahnya.
+
+   Tepinya `outline` dengan offset negatif, BUKAN `box-shadow: inset`:
+   bayangan inset pada <img> dilukis DI BAWAH isi gambarnya, jadi cincin
+   yang ditulis begitu tidak pernah terlihat sama sekali. Bukan `border`
+   juga — border menambah 1px ke kotaknya dan menggeser rasio yang sudah
+   dihitung dari dimensi berkas. */
+.s-sampul {
+    display: block; width: 100%;
+    object-fit: cover;
+    border-radius: var(--s-r-sampul);
+    background: var(--s-surface);
+    outline: 1px solid var(--s-sampul-tepi);
+    outline-offset: -1px;
+    box-shadow: 0 2px 12px -8px rgba(16, 24, 40, .45);
 }
 
 .s-tap { min-height: 44px; }

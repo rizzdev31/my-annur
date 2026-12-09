@@ -193,10 +193,18 @@ const bannerSlide = [
             <GulirBerita :item="beritaCms" :sumber="beritaSumber" />
         </section>
 
-        <!-- ══ Banner info (tanpa slider) ══ -->
-        <div class="bagian banner-statis banner-statis--info">
-            <img src="/aset-santri/banner-info.webp"
-                 alt="Banner informasi PP An-Nur Sidoarjo" loading="lazy" decoding="async">
+        <!-- ══ Lajur logo unit ══
+             Berkasnya 804×108 dan isinya HANYA dua logo di tengah: MUBOSTA
+             dan MA èMAS. Digambar selebar layar apa adanya, ia jadi pita
+             putih kosong dengan dua logo mungil di tengahnya — ruang kosong
+             yang paling kentara di beranda. Kotaknya dipersempit jadi
+             480:108 dan gambarnya di-`cover`, sehingga marjin putih kiri-
+             kanan terpangkas dan logonya tampil ±1,7× lebih besar. Tidak ada
+             piksel logo yang hilang: keduanya duduk di 47% tengah berkas,
+             sementara jendela ini memperlihatkan 60% tengahnya. -->
+        <div class="bagian sampul sampul--logo">
+            <img class="s-sampul" src="/aset-santri/banner-info.webp"
+                 alt="Logo MUBOSTA dan MA èMAS" loading="lazy" decoding="async">
         </div>
 
         <!-- ══ Prestasi sungguhan ══
@@ -223,10 +231,13 @@ const bannerSlide = [
         </section>
     </template>
 
-    <!-- Banner penutup — elemen terakhir halaman, di luar cabang galat. -->
-    <div class="bagian banner-statis banner-statis--penutup">
-        <img src="/aset-santri/banner-penutup.webp"
-             alt="Banner penutup PP An-Nur Sidoarjo" loading="lazy" decoding="async">
+    <!-- Pelat penutup — elemen terakhir halaman, di luar cabang galat.
+         Isinya nama dan versi aplikasi, jadi ia memang penutup, bukan
+         konten: rasionya dibiarkan utuh karena maskot di kedua tepinya
+         akan terpotong kalau dipersempit. -->
+    <div class="bagian sampul sampul--penutup">
+        <img class="s-sampul" src="/aset-santri/banner-penutup.webp"
+             alt="Santri Smart System versi 1.0.0" loading="lazy" decoding="async">
     </div>
 </template>
 
@@ -238,36 +249,31 @@ const bannerSlide = [
    perlu lagi memikul tugas pemisah sendirian. */
 .bagian { padding-inline: var(--gutter); margin-top: var(--s6); }
 
-/* ── Banner ─────────────────────────────────────────────────────────────────
-   Banner adalah satu-satunya hal di beranda yang bukan data, jadi ia mudah
-   terbaca sebagai tempelan. Cincin kaca setipis 1px + bayangan yang sama
-   dengan panel membuatnya duduk di dalam sistem, bukan di atasnya — dan
-   radiusnya diseragamkan ke --s-r-xl supaya sudutnya sejajar dengan panel
-   di atas dan di bawahnya.
+/* ── Sampul ─────────────────────────────────────────────────────────────────
+   Bingkainya (radius 14px, tepi bernada merek, bayangan) datang dari
+   `.s-sampul` di santri.css dan dipakai bersama banner geser — tiga sampul
+   di satu halaman wajib punya sudut dan tepi yang persis sama, kalau tidak
+   ketiganya terbaca sebagai tiga tempelan dari tiga tempat.
 
-   Cincinnya `inset` (box-shadow), BUKAN border: border menambah 1px ke
-   kotaknya dan menggeser rasio yang sudah dihitung dari dimensi berkas. */
+   Kenapa 14px dan bukan 24px seperti panel: panel itu kartu kaca yang lunak,
+   sampul itu pelat cetak. Gambar selebar layar dengan sudut 24px terbaca
+   sebagai gelembung — dan karena ketiga sampul An-Nur berlatar PUTIH,
+   gelembung itu melebur dengan latar halaman alih-alih berdiri sebagai
+   bidang. Sudut lebih tajam + tepi bernada merek yang menggantikan cincin
+   kaca putih (yang di atas karya putih sama saja dengan tidak ada tepi)
+   membuat ketiganya akhirnya punya batas.
+
+   Di sini tinggal rasio dan jaraknya. */
 .banner-utama { margin-top: var(--s5); }
-.banner-utama :deep(.rel) { border-radius: var(--s-r-xl); }
-.banner-utama :deep(.slide img),
-.banner-statis img {
-    border-radius: var(--s-r-xl);
-    box-shadow: inset 0 0 0 1px var(--kaca-tepi), var(--bayang-1);
-}
+.sampul { margin-top: var(--s5); }
 
-.banner-statis { margin-top: var(--s5); }
-.banner-statis img {
-    display: block; width: 100%;
-    object-fit: cover;
-    background: var(--s-surface-2);
-}
 /* Rasio dari dimensi berkas aslinya → nol pergeseran tata letak. */
-.banner-statis--info img { aspect-ratio: 804 / 108; }
-.banner-statis--penutup img { aspect-ratio: 804 / 258; }
+.sampul--logo img { aspect-ratio: 480 / 108; }
+.sampul--penutup img { aspect-ratio: 804 / 258; }
 
 /* Penutup butuh jarak bawah sendiri: bilah navigasi bawah menutupi area ini,
    dan padding-bottom halaman hanya memperhitungkan seksi terakhir. */
-.banner-statis--penutup { margin-bottom: var(--s5); }
+.sampul--penutup { margin-bottom: var(--s5); }
 
 /* ── Kepala seksi ───────────────────────────────────────────────────────── */
 .bagian-kepala { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s3); }

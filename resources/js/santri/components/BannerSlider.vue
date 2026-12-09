@@ -90,15 +90,22 @@ onUnmounted(() => {
                      tampil, jadi perpindahan otomatis pertama akan
                      memperlihatkan kotak kosong sesaat. Sisanya tetap
                      ditunda bila kelak slide-nya bertambah banyak. -->
-                <img :src="g.src" :alt="g.alt || ''"
+                <img class="s-sampul" :src="g.src" :alt="g.alt || ''"
                      :loading="i < 2 ? 'eager' : 'lazy'" decoding="async"
                      :fetchpriority="i === 0 ? 'high' : 'auto'">
             </div>
         </div>
 
-        <div v-if="banyak > 1" class="titik" role="tablist" aria-label="Pilih banner">
+        <!-- Indikator DI BAWAH gambar, bukan di atasnya.
+             Ketiga sampul An-Nur berlatar putih, sementara titiknya putih
+             dengan bayangan tipis — titik aktif (#fff penuh) praktis tidak
+             terlihat sama sekali di atas slide seperti itu. Di bawah gambar
+             ia duduk pada latar halaman yang biru muda, jadi batang
+             mereknya terbaca tanpa perlu scrim yang menggelapkan karya
+             desainnya. -->
+        <div v-if="banyak > 1" class="rel-indikator" role="tablist" aria-label="Pilih banner">
             <button v-for="(g, i) in gambar" :key="i" type="button" role="tab"
-                    class="titik-tombol" :class="{ aktif: aktif === i }"
+                    class="batang" :class="{ aktif: aktif === i }"
                     :aria-selected="aktif === i"
                     :aria-label="`Banner ${i + 1} dari ${banyak}`"
                     @click="keSlide(i)">
@@ -115,7 +122,9 @@ onUnmounted(() => {
     display: flex;
     overflow-x: auto;
     scroll-snap-type: x mandatory;
-    border-radius: var(--s-r-lg);
+    /* Radius penggulir disamakan dengan sampulnya; kalau lebih kecil ia
+       akan memangkas sudut gambar yang sudah dibulatkan. */
+    border-radius: var(--s-r-sampul);
     /* Sentuhan tegak tetap menggulir halaman; hanya geser mendatar yang
        ditangkap slider. Tanpa ini banner "menangkap" jari saat orang
        bermaksud menggulir beranda. */
@@ -130,38 +139,33 @@ onUnmounted(() => {
     scroll-snap-align: start;
     scroll-snap-stop: always;
 }
+/* Bingkai, radius, tepi, dan bayangannya datang dari `.s-sampul` di
+   santri.css — di sini tinggal rasionya. */
 .slide img {
-    display: block;
-    width: 100%;
     /* Tinggi mengikuti lebar — nol pergeseran tata letak saat gambar dimuat. */
     aspect-ratio: var(--rasio);
-    object-fit: cover;
-    border-radius: var(--s-r-lg);
-    background: var(--s-surface-2);
 }
 
-.titik {
-    position: absolute; left: 0; right: 0; bottom: 10px;
-    display: flex; justify-content: center; gap: 6px;
-}
-/* Bidang sentuh 24px walau titiknya kecil — titik 7px mustahil ditekan. */
-.titik-tombol {
-    width: 24px; height: 24px; padding: 0;
+/* Batang, bukan titik: bentuk bersudut yang sejajar dengan tepi sampul di
+   atasnya, dan panjangnya langsung memberi tahu ada berapa slide. */
+.rel-indikator { display: flex; justify-content: center; gap: 5px; margin-top: var(--s2); }
+/* Bidang sentuh 24px walau batangnya setipis 4px. */
+.batang {
+    width: 34px; height: 24px; padding: 0;
     display: grid; place-items: center;
     background: none; border: 0; cursor: pointer;
     -webkit-tap-highlight-color: transparent; touch-action: manipulation;
 }
-.titik-tombol span {
-    width: 7px; height: 7px; border-radius: 999px;
-    background: rgba(255, 255, 255, .55);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, .35);
+.batang span {
+    width: 18px; height: 4px; border-radius: 999px;
+    background: var(--s-border-kuat);
     transition: width .25s var(--ease), background .25s var(--ease);
 }
-.titik-tombol.aktif span { width: 20px; background: #fff; }
-.titik-tombol:focus-visible { outline: 2px solid #fff; outline-offset: -2px; border-radius: 999px; }
+.batang.aktif span { width: 30px; background: var(--s-primary); }
+.batang:focus-visible { outline: 2px solid var(--s-primary); outline-offset: 2px; border-radius: 999px; }
 
 @media (prefers-reduced-motion: reduce) {
     .rel { scroll-behavior: auto; }
-    .titik-tombol span { transition: none; }
+    .batang span { transition: none; }
 }
 </style>
