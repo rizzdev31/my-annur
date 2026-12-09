@@ -128,10 +128,17 @@
     /* Teks pita WAJIB navy: putih di atas #D6B065 hanya 2,05:1; navy 7,1:1. */
     --kartu-pita-ink: #1A2849;
     --kartu-panel: transparent;
+    /* Kendali bawaan sistem (pemilih bulan, bilah gulir, kotak centang)
+       digambar peramban, bukan oleh CSS kita. Tanpa color-scheme ia selalu
+       memakai palet terang — di mode gelap, pemilih bulan di laporan
+       pembelajaran muncul sebagai kotak putih menyilaukan dengan teks yang
+       nyaris tak terbaca. */
+    color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
     :root:not([data-tema="terang"]) {
+        color-scheme: dark;
         --s-bg: #0C1018; --s-surface: #161A21; --s-surface-2: #1C212B;
         --s-border: rgba(255, 255, 255, .09);
         --s-border-kuat: rgba(255, 255, 255, .18);
@@ -160,6 +167,7 @@
     }
 }
 :root[data-tema="gelap"] {
+    color-scheme: dark;
     --s-bg: #0C1018; --s-surface: #161A21; --s-surface-2: #1C212B;
     --s-border: rgba(255, 255, 255, .09);
     --s-border-kuat: rgba(255, 255, 255, .18);

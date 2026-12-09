@@ -548,8 +548,6 @@ class MonitorController extends Controller
                 return [
                     'iso'    => $iso,
                     'label'  => $t->isoFormat('dddd, D MMMM YYYY'),
-                    'hari'   => $t->isoFormat('dd'),
-                    'angka'  => (int) $t->format('j'),
                     'total'  => $total,
                     'hadir'  => $sesi->where('status', 'hadir')->count(),
                     'telat'  => $sesi->where('status', 'telat')->count(),
