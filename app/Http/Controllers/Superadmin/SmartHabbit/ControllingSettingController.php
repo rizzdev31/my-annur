@@ -89,6 +89,8 @@ class ControllingSettingController extends Controller
                         'hari' => $j->hari, 'jam_mulai' => substr($j->jam_mulai, 0, 5),
                         'jam_selesai' => substr($j->jam_selesai, 0, 5),
                         'ambang_telat_menit' => $j->ambang_telat_menit, 'is_aktif' => $j->is_aktif,
+                        'berlaku_dari'   => $j->berlaku_dari?->toDateString(),
+                        'berlaku_sampai' => $j->berlaku_sampai?->toDateString(),
                     ])
                 : [],
             'hariOpsi' => ['senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu', 'ahad'],
@@ -171,7 +173,15 @@ class ControllingSettingController extends Controller
         return back()->with('success', "Periode {$nama} dibuat dari salinan {$periode->nama}.");
     }
 
-    /** Salin semua baris jadwal dari satu periode ke periode lain. */
+    /**
+     * Salin semua baris jadwal dari satu periode ke periode lain.
+     *
+     * Masa berlaku (`berlaku_dari`/`berlaku_sampai`) DENGAN SENGAJA tidak
+     * disalin. Rentang tanggal milik bulan lalu — mis. jadwal Ramadhan
+     * 1–10 Des — bila ikut tersalin ke Januari akan membuat jadwalnya tidak
+     * pernah berlaku, dan tidak ada yang tahu sampai sesi harian hilang.
+     * Salinannya berlaku terus; pembatasannya diisi ulang bila memang perlu.
+     */
     private function salinJadwal(int $fromId, int $toId): int
     {
         $rows = ControllingJadwal::where('periode_id', $fromId)->get();
@@ -183,6 +193,8 @@ class ControllingSettingController extends Controller
                 'jam_mulai'          => $r->jam_mulai,
                 'jam_selesai'        => $r->jam_selesai,
                 'ambang_telat_menit' => $r->ambang_telat_menit,
+                'berlaku_dari'       => null,
+                'berlaku_sampai'     => null,
                 'is_aktif'           => $r->is_aktif,
             ]);
         }
@@ -386,6 +398,11 @@ class ControllingSettingController extends Controller
             'jam_mulai'          => 'required|date_format:H:i',
             'jam_selesai'        => 'required|date_format:H:i|after:jam_mulai',
             'ambang_telat_menit' => 'nullable|integer|min:0|max:120',
+            // Masa berlaku (T4): dipakai saat jamnya bergeser untuk sebagian
+            // bulan (Ramadhan, pekan ujian). Kosong = berlaku terus, dan itu
+            // yang normal — bukan "tidak berlaku".
+            'berlaku_dari'       => 'nullable|date',
+            'berlaku_sampai'     => 'nullable|date|after_or_equal:berlaku_dari',
         ]);
 
         $dibuat = 0; $lewat = 0;
@@ -402,6 +419,8 @@ class ControllingSettingController extends Controller
                 'jam_mulai'          => $d['jam_mulai'],
                 'jam_selesai'        => $d['jam_selesai'],
                 'ambang_telat_menit' => $d['ambang_telat_menit'] ?? 0,
+                'berlaku_dari'       => $d['berlaku_dari'] ?? null,
+                'berlaku_sampai'     => $d['berlaku_sampai'] ?? null,
                 'is_aktif'           => true,
             ]);
             $dibuat++;

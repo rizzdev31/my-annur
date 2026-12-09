@@ -21,6 +21,12 @@
                 {{ pesan }}
             </div>
 
+            <!-- Daftar kosong harus punya sebab yang terbaca, bukan menyangka
+                 aplikasinya rusak -->
+            <div v-if="libur" class="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                <b>{{ libur.nama }}</b> — hari ini santri pulang, tidak ada absen kegiatan.
+            </div>
+
             <div v-for="s in sesi" :key="s.jadwal_id"
                 class="bg-white rounded-2xl border border-slate-200 p-4">
                 <div class="flex items-start justify-between gap-2">
@@ -83,7 +89,7 @@
                 </div>
             </div>
 
-            <p v-if="!sesi.length" class="text-center text-sm text-slate-400 py-10">
+            <p v-if="!sesi.length && !libur" class="text-center text-sm text-slate-400 py-10">
                 Tidak ada kegiatan terjadwal untuk lingkup Anda hari ini.
             </p>
 
@@ -104,6 +110,7 @@ const props = defineProps({
     tanggal: { type: String, required: true },
     tanggalLabel: { type: String, default: '' },
     sesi: { type: Array, default: () => [] },
+    libur: { type: Object, default: null },
 })
 
 const sibuk = ref(null)

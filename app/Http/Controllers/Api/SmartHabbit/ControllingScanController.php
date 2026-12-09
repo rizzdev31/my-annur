@@ -29,6 +29,7 @@ class ControllingScanController extends Controller
 
         $data = ControllingJadwal::with('kegiatan')
             ->where('periode_id', $periode->id)->where('hari', $hari)->where('is_aktif', true)
+            ->berlakuPada($today)       // T4 — HARUS sama dengan ControllingService::scan()
             ->get()
             // Window absen = [jam_mulai .. jam_selesai + ambang_telat] — HARUS sama
             // dengan ControllingService::scan() agar fase telat (toleransi) tidak

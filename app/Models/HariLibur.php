@@ -15,6 +15,7 @@ class HariLibur extends Model
         'tanggal_selesai',
         'tipe',
         'sumber',         // nasional | pesantren | darurat
+        'libur_santri',   // santri PULANG (bukan sekadar libur gaji/tendik)
         'is_aktif',       // bisa di-toggle (berguna untuk nasional)
         'is_darurat',
         'keterangan',
@@ -34,6 +35,7 @@ class HariLibur extends Model
             'dibatalkan_pada'  => 'datetime',
             'pengaruh_gaji'    => 'boolean',
             'is_aktif'         => 'boolean',
+            'libur_santri'     => 'boolean',
             'is_darurat'       => 'boolean',
             'absensi_terdampak'=> 'integer',
         ];
@@ -90,6 +92,29 @@ class HariLibur extends Model
                   ->orWhere('tanggal_selesai', '>=', $tanggal)
             )
             ->exists();
+    }
+
+    /**
+     * Hari di mana SANTRI TIDAK ADA di pesantren.
+     *
+     * Beda dari isLibur(): libur nasional tidak memulangkan santri — mereka
+     * tetap sholat jamaah dan tetap diabsen. Hanya libur yang ditandai
+     * `libur_santri` yang membatalkan kegiatan pesantren.
+     */
+    public static function liburSantriPada(string $tanggal): ?self
+    {
+        return static::where('is_aktif', true)
+            ->where('libur_santri', true)
+            ->whereNull('dibatalkan_pada')
+            ->whereDate('tanggal', '<=', $tanggal)
+            ->where(fn($q) => $q->whereNull('tanggal_selesai')
+                                ->orWhereDate('tanggal_selesai', '>=', $tanggal))
+            ->first();
+    }
+
+    public function scopeLiburSantri($query)
+    {
+        return $query->where('libur_santri', true);
     }
 
     /**

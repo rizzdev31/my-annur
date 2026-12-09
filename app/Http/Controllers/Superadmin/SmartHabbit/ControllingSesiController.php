@@ -44,7 +44,10 @@ class ControllingSesiController extends Controller
 
         $hitung = collect($papan);
 
+        $libur = $this->sesi->liburSantri($tanggal);
+
         return Inertia::render('Admin/SmartHabbit/Controlling/Sesi', [
+            'libur'        => $libur ? ['nama' => $libur->nama, 'sumber' => $libur->sumber_label] : null,
             'tanggal'      => $tanggal,
             'tanggalLabel' => TimezoneHelper::parse($tanggal)->locale('id')->isoFormat('dddd, D MMMM YYYY'),
             'lingkup'      => $lingkup,

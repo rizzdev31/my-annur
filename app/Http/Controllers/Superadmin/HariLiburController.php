@@ -43,6 +43,7 @@ class HariLiburController extends Controller
                 'is_darurat'        => $h->is_darurat,
                 'is_dibatalkan'     => $h->is_dibatalkan,
                 'pengaruh_gaji'     => $h->pengaruh_gaji,
+                'libur_santri'      => $h->libur_santri,
                 'keterangan'        => $h->keterangan,
                 'absensi_terdampak' => $h->absensi_terdampak,
                 'alasan_pembatalan' => $h->alasan_pembatalan,
@@ -114,6 +115,10 @@ class HariLiburController extends Controller
             'sumber'          => 'required|in:nasional,pesantren',
             'keterangan'      => 'nullable|string|max:500',
             'pengaruh_gaji'   => 'boolean',
+            // Santri PULANG — beda dari libur gaji/tendik. Hanya tanda ini yang
+            // membatalkan kegiatan pesantren (sholat jamaah dsb); libur nasional
+            // tidak, karena santri tetap di pesantren.
+            'libur_santri'    => 'boolean',
         ]);
 
         $hariLibur = HariLibur::create(array_merge($data, [
@@ -141,6 +146,7 @@ class HariLiburController extends Controller
             'tanggal_selesai' => 'nullable|date|after_or_equal:tanggal',
             'keterangan'      => 'nullable|string|max:500',
             'pengaruh_gaji'   => 'boolean',
+            'libur_santri'    => 'boolean',
         ]);
 
         $hariLibur->update($data);

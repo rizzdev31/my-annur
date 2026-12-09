@@ -39,7 +39,12 @@ class AbsenKegiatanController extends Controller
         $petugas = $this->petugas($request);
         $tanggal = TimezoneHelper::today()->toDateString();
 
+        $libur = $this->sesi->liburSantri($tanggal);
+
         return Inertia::render('Publik/AbsenKegiatan/Papan', [
+            // Hari santri pulang: daftarnya memang kosong, dan petugas harus
+            // tahu SEBABNYA — bukan menyangka aplikasinya rusak.
+            'libur'   => $libur ? ['nama' => $libur->nama] : null,
             'petugas' => [
                 'nama'    => $petugas->nama,
                 'lingkup' => $petugas->lingkup,

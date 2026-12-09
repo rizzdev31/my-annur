@@ -163,6 +163,10 @@
                             <span class="text-gray-500"> · {{ j.kegiatan }}</span>
                             <span :class="['ml-1 text-[10px] px-1.5 py-0.5 rounded font-semibold', lingkupWarna[j.lingkup]]">{{ lingkupLabel[j.lingkup] }}</span>
                             <span class="text-gray-400 text-xs"> {{ j.jam_mulai }}–{{ j.jam_selesai }}<span v-if="j.jenis !== 'kajian'"> · telat &gt;{{ j.ambang_telat_menit }}m</span></span>
+                            <span v-if="j.berlaku_dari || j.berlaku_sampai"
+                                class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 font-semibold">
+                                {{ j.berlaku_dari || '…' }} → {{ j.berlaku_sampai || '…' }}
+                            </span>
                         </div>
                         <button @click="hapusJadwal(j)" class="p-1 text-gray-400 hover:text-red-500" title="Hapus">✕</button>
                     </div>
@@ -189,6 +193,15 @@
                         <input v-model="fJadwal.jam_mulai" type="time" :class="inp" />
                         <input v-model="fJadwal.jam_selesai" type="time" :class="inp" />
                         <input v-model.number="fJadwal.ambang_telat_menit" type="number" min="0" placeholder="telat(m)" :class="inp" />
+                    </div>
+                    <!-- Masa berlaku: untuk jam yang bergeser sebagian bulan
+                         (Ramadhan, pekan ujian). Kosong = berlaku terus. -->
+                    <div>
+                        <span class="text-xs font-medium text-gray-500">Masa berlaku (opsional — kosongkan bila berlaku terus)</span>
+                        <div class="grid grid-cols-2 gap-2 mt-1">
+                            <input v-model="fJadwal.berlaku_dari" type="date" :class="inp" />
+                            <input v-model="fJadwal.berlaku_sampai" type="date" :class="inp" />
+                        </div>
                     </div>
                     <button @click="tambahJadwal" class="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">
                         + Jadwal<span v-if="fJadwal.hari.length"> ({{ fJadwal.hari.length }} hari)</span>
@@ -305,7 +318,7 @@ const programOpsi = ['tahsin', 'tahfidz']
 const kegiatanKosong = () => ({ nama: '', jenis: 'harian', lingkup: 'putra', tempat: '', sasaran: 'semua', sasaran_nilai: [] })
 const fKegiatan = reactive(kegiatanKosong())
 const editId = ref(null)
-const fJadwal = reactive({ periode_id: props.periodeId, kegiatan_id: null, hari: [], jam_mulai: '', jam_selesai: '', ambang_telat_menit: 0 })
+const fJadwal = reactive({ periode_id: props.periodeId, kegiatan_id: null, hari: [], jam_mulai: '', jam_selesai: '', ambang_telat_menit: 0, berlaku_dari: '', berlaku_sampai: '' })
 
 const opt = { preserveScroll: true }
 const lihatPeriode = (id) => router.get(route('admin.smart-habbit.controlling.index'), { periode_id: id }, { preserveScroll: true, preserveState: true })
@@ -355,7 +368,10 @@ const hapusKegiatan = async (k) => { if (await confirm({ title: `Hapus kegiatan 
 
 function tambahJadwal() {
     if (!fJadwal.kegiatan_id || !fJadwal.hari.length || !fJadwal.jam_mulai || !fJadwal.jam_selesai) return
-    router.post(route('admin.smart-habbit.controlling.jadwal.store'), { ...fJadwal, periode_id: props.periodeId }, { ...opt, onSuccess: () => { fJadwal.kegiatan_id = null; fJadwal.hari = []; fJadwal.jam_mulai = ''; fJadwal.jam_selesai = ''; fJadwal.ambang_telat_menit = 0 } })
+    router.post(route('admin.smart-habbit.controlling.jadwal.store'),
+        { ...fJadwal, periode_id: props.periodeId,
+          berlaku_dari: fJadwal.berlaku_dari || null, berlaku_sampai: fJadwal.berlaku_sampai || null },
+        { ...opt, onSuccess: () => { fJadwal.kegiatan_id = null; fJadwal.hari = []; fJadwal.jam_mulai = ''; fJadwal.jam_selesai = ''; fJadwal.ambang_telat_menit = 0; fJadwal.berlaku_dari = ''; fJadwal.berlaku_sampai = '' } })
 }
 const hapusJadwal = (j) => router.delete(route('admin.smart-habbit.controlling.jadwal.destroy', j.id), opt)
 

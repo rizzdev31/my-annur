@@ -62,6 +62,16 @@ Schedule::command('inventaris:auto-selesai')->everyFifteenMinutes()->withoutOver
 Schedule::command('controlling:tutup-sesi')->everyTenMinutes()->withoutOverlapping();
 Schedule::command('controlling:tutup-sesi --kemarin')->dailyAt('01:10')->withoutOverlapping();
 
+// Penjaga periode controlling (T5). Dijalankan tiap hari, dan dari tanggal 25
+// ke atas sekalian menyiapkan bulan berikutnya — supaya pergantian bulan tidak
+// pernah dimulai tanpa periode. Periode yang lapse tidak melahirkan pesan
+// kesalahan apa pun: jadwalnya ikut hilang bersama periodenya dan sesi berhenti
+// terbuat diam-diam, seperti libur paten guru asrama yang pernah berhenti di
+// November dan baru ketahuan setelahnya.
+Schedule::command('controlling:pastikan-periode')->dailyAt('00:25');
+Schedule::command('controlling:pastikan-periode --bulan-depan')->dailyAt('00:30')
+    ->when(fn () => (int) \App\Services\TimezoneHelper::now()->format('j') >= 25);
+
 // Auto-isi absensi mengajar (reguler/tahfidz/tahsin) jadi 'libur' tiap hari libur.
 // Dini hari agar siap sebelum jam mengajar; tidak bergantung guru membuka aplikasi.
 Schedule::command('mengajar:isi-libur')->dailyAt('00:30');

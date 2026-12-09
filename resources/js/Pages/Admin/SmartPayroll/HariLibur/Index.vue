@@ -147,6 +147,10 @@
                                 h.pengaruh_gaji ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-400']">
                                 {{ h.pengaruh_gaji ? 'Ya' : 'Tidak' }}
                             </span>
+                            <span v-if="h.libur_santri"
+                                class="ml-1 text-[10px] px-1.5 py-0.5 rounded font-semibold bg-amber-100 text-amber-800">
+                                SANTRI PULANG
+                            </span>
                         </td>
                         <td class="px-5 py-4 text-center">
                             <button v-if="!h.is_darurat && !h.is_dibatalkan" @click="toggleAktif(h)"
@@ -370,6 +374,26 @@
                             style="width:40px;height:22px">
                             <span :class="['absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform duration-200',
                                 form.pengaruh_gaji ? 'translate-x-5' : 'translate-x-0.5']" />
+                        </div>
+                    </div>
+
+                    <!-- Toggle libur santri — DUA HAL BERBEDA yang dulu tertukar:
+                         libur yang mengubah gaji/absen tendik, dan libur yang
+                         membuat santri tidak ada di pesantren. Libur nasional
+                         tidak memulangkan santri; mereka tetap sholat jamaah. -->
+                    <div class="flex items-center justify-between p-4 bg-gray-50 rounded-xl cursor-pointer select-none"
+                        @click="form.libur_santri = !form.libur_santri">
+                        <div>
+                            <p class="text-sm font-medium text-gray-800">Santri pulang (libur santri)</p>
+                            <p class="text-xs text-gray-400 mt-0.5">
+                                Kegiatan pesantren (sholat jamaah dll) tidak dijalankan &amp; tidak dinilai pada hari ini.
+                                Jangan dinyalakan untuk tanggal merah biasa — santri tetap di pesantren.
+                            </p>
+                        </div>
+                        <div :class="[`relative rounded-full transition-colors shrink-0`, form.libur_santri ? `bg-amber-500` : `bg-gray-300`]"
+                            style="width:40px;height:22px">
+                            <span :class="['absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform duration-200',
+                                form.libur_santri ? 'translate-x-5' : 'translate-x-0.5']" />
                         </div>
                     </div>
                 </div>
@@ -1037,7 +1061,7 @@ function hapus(h) {
 // ── Form Tambah / Edit ─────────────────────────────────────────────────────────
 const loadingForm = ref(false)
 const editTarget = ref(null)
-const form = reactive({ nama: '', tanggal: '', tanggal_selesai: '', sumber: 'pesantren', keterangan: '', pengaruh_gaji: true })
+const form = reactive({ nama: '', tanggal: '', tanggal_selesai: '', sumber: 'pesantren', keterangan: '', pengaruh_gaji: true, libur_santri: false })
 const errForm = reactive({ nama: '', tanggal: '' })
 
 function openTambah() {
@@ -1046,6 +1070,8 @@ function openTambah() {
         nama: '', tanggal: '', tanggal_selesai: '', keterangan: '',
         sumber: activeTab.value === 'darurat' ? 'pesantren' : activeTab.value,
         pengaruh_gaji: true,
+        // Libur pesantren biasanya memang memulangkan santri; libur nasional tidak.
+        libur_santri: activeTab.value === 'pesantren',
     })
     errForm.nama = ''; errForm.tanggal = ''
     showForm.value = true
@@ -1060,6 +1086,7 @@ function openEdit(h) {
         sumber: h.sumber,
         keterangan: h.keterangan ?? '',
         pengaruh_gaji: h.pengaruh_gaji,
+        libur_santri: !!h.libur_santri,
     })
     errForm.nama = ''; errForm.tanggal = ''
     showForm.value = true

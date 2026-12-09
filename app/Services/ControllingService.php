@@ -67,6 +67,7 @@ class ControllingService
 
         $jadwalList = ControllingJadwal::with('kegiatan')
             ->where('periode_id', $periode->id)->where('hari', $hari)->where('is_aktif', true)
+            ->berlakuPada($today)                     // T4: masa berlaku jadwal
             ->when($kegiatanId, fn($q) => $q->where('kegiatan_id', $kegiatanId))
             ->get();
 
@@ -176,16 +177,18 @@ class ControllingService
         $tgl  = $tanggal ?: TimezoneHelper::today()->toDateString();
         $hari = TimezoneHelper::namaHariDB(Carbon::parse($tgl));
 
-        // Skip hari libur aktif.
-        $libur = HariLibur::where('is_aktif', true)->whereNull('dibatalkan_pada')
-            ->where('tanggal', '<=', $tgl)
-            ->where(fn($q) => $q->whereNull('tanggal_selesai')->orWhere('tanggal_selesai', '>=', $tgl))
-            ->exists();
-        if ($libur) return 0;
+        // T5: hanya libur yang MEMULANGKAN SANTRI yang membatalkan kegiatan.
+        // Sebelumnya baris libur aktif apa pun cukup — termasuk libur nasional
+        // dan libur yang maksudnya untuk gaji/tendik — padahal santri tetap di
+        // pesantren dan tetap sholat jamaah, sehingga absensi kegiatan hilang
+        // tanpa jejak di setiap tanggal merah.
+        if (HariLibur::liburSantriPada($tgl)) return 0;
 
         $now = TimezoneHelper::now();
         $jadwalList = ControllingJadwal::with('kegiatan')
-            ->where('periode_id', $periode->id)->where('hari', $hari)->where('is_aktif', true)->get()
+            ->where('periode_id', $periode->id)->where('hari', $hari)->where('is_aktif', true)
+            ->berlakuPada($tgl)                       // T4: masa berlaku jadwal
+            ->get()
             ->filter(function ($j) use ($now, $tgl) {
                 // window + masa tenggang sudah tutup (telat sudah tidak mungkin).
                 $close = Carbon::parse("$tgl {$j->jam_selesai}", TimezoneHelper::TZ)

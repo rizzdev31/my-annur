@@ -7,6 +7,7 @@ use App\Models\ControllingJadwal;
 use App\Models\ControllingPeriode;
 use App\Models\ControllingPetugas;
 use App\Models\ControllingSesi;
+use App\Models\HariLibur;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -85,6 +86,20 @@ class ControllingSesiService
         return 'boleh_dibuka';
     }
 
+    /**
+     * Libur yang membuat santri TIDAK ADA di pesantren — satu gerbang untuk
+     * seluruh jalur sesi (T5).
+     *
+     * Bukan `HariLibur::isLibur()`. Libur nasional tidak memulangkan santri:
+     * mereka tetap sholat jamaah dan tetap diabsen. Dulu auto-alpha melewatkan
+     * hari bila ada baris libur aktif apa pun, sehingga setiap tanggal merah
+     * absensi kegiatan hilang tanpa jejak.
+     */
+    public function liburSantri(string $tanggal): ?HariLibur
+    {
+        return HariLibur::liburSantriPada($tanggal);
+    }
+
     // ══════════════════════════════════════════════════════════════════════
     // Papan sesi
     // ══════════════════════════════════════════════════════════════════════
@@ -101,6 +116,10 @@ class ControllingSesiService
         $periode = ControllingPeriode::untukTanggal($tanggal);
         if (!$periode) return [];
 
+        // Santri pulang → tidak ada kegiatan untuk dibuka, dan tidak ada sesi
+        // yang layak dicatat sebagai "tidak terlaksana".
+        if ($this->liburSantri($tanggal)) return [];
+
         $hari = TimezoneHelper::namaHariDB(TimezoneHelper::parse($tanggal));
         $now  = TimezoneHelper::now();
 
@@ -108,6 +127,7 @@ class ControllingSesiService
             ->where('periode_id', $periode->id)
             ->where('hari', $hari)
             ->where('is_aktif', true)
+            ->berlakuPada($tanggal)
             ->whereHas('kegiatan', fn($q) => $q->where('is_aktif', true)->whereIn('lingkup', $lingkup))
             ->orderBy('jam_mulai')
             ->get();
@@ -196,6 +216,12 @@ class ControllingSesiService
         }
         if ($petugas && !$petugas->bolehLingkup($kegiatan->lingkup)) {
             throw new \DomainException('Kegiatan ini bukan lingkup Anda.', 403);
+        }
+        if ($libur = $this->liburSantri($tanggal)) {
+            throw new \DomainException("Tanggal ini libur santri ({$libur->nama}) — santri tidak di pesantren.", 422);
+        }
+        if (!$jadwal->berlakuPadaTanggal($tanggal)) {
+            throw new \DomainException('Jadwal ini tidak berlaku pada tanggal tersebut.', 422);
         }
         if ($petugas) {
             $hariIni = TimezoneHelper::today()->toDateString();
@@ -626,11 +652,19 @@ class ControllingSesiService
         $periode = ControllingPeriode::untukTanggal($tgl);
         if (!$periode) return ['ditutup' => 0, 'tidak_terlaksana' => 0, 'diperiksa' => 0];
 
+        // Hari santri pulang: TIDAK menandai apa pun. Menuliskan
+        // `tidak_terlaksana` di hari libur berarti menyalahkan pengurus atas
+        // kegiatan yang memang tidak ada.
+        if ($this->liburSantri($tgl)) {
+            return ['ditutup' => 0, 'tidak_terlaksana' => 0, 'diperiksa' => 0, 'libur' => true];
+        }
+
         $hari = TimezoneHelper::namaHariDB(TimezoneHelper::parse($tgl));
         $now  = TimezoneHelper::now();
 
         $jadwalList = ControllingJadwal::with('kegiatan')
             ->where('periode_id', $periode->id)->where('hari', $hari)->where('is_aktif', true)
+            ->berlakuPada($tgl)
             ->whereHas('kegiatan', fn($q) => $q->where('is_aktif', true))
             ->get()
             ->filter(fn($j) => $now->gt($this->batasJam($j, $tgl)['tutup_sampai']));

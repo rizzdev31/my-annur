@@ -28,6 +28,12 @@
             <p class="text-sm text-gray-500 pb-2">{{ tanggalLabel }}</p>
         </div>
 
+        <div v-if="libur" class="mb-4 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <b>{{ libur.nama }}</b> ditandai <b>santri pulang</b> ({{ libur.sumber }}), jadi tidak ada sesi kegiatan
+            pada tanggal ini — dan tidak ada yang dicatat tidak terlaksana. Bila santri sebenarnya tetap di pesantren,
+            matikan tanda "santri pulang" pada hari libur itu.
+        </div>
+
         <!-- Ringkasan -->
         <div class="grid grid-cols-2 md:grid-cols-6 gap-2 mb-4">
             <div v-for="k in kartu" :key="k.label"
@@ -129,6 +135,7 @@ const props = defineProps({
     lingkup: { type: String, default: null },
     hariIni: { type: String, default: '' },
     papan: { type: Array, default: () => [] },
+    libur: { type: Object, default: null },
     ringkasan: { type: Object, default: () => ({}) },
 })
 

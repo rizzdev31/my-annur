@@ -225,8 +225,8 @@ terlambat tidak membuat semua orang telat.
 | **T1** | `lingkup` + `ControllingPesertaService` (satu pintu roster, dari `jenis_kelamin`) + `sasaran`/`sasaran_nilai` + jumlah peserta tampil di layar kegiatan | **dikerjakan** |
 | **T2** | `controlling_sesi` + `controlling_petugas` + buka/tutup/tutup-paksa/ditiadakan/buka-ulang + `controlling:tutup-sesi` (terjadwal tiap 10 menit) | **dikerjakan** |
 | **T3** | **Form absen** petugas di `/absen-kegiatan`: default kosong, simpan bertahap, "tandai sisanya", bilah kemajuan, enum `belum`+`sakit`, prefill izin/sakit, cari nama, kelompok per kelas | **dikerjakan** |
-| **T4** | Papan sesi admin per lingkup (`tidak_terlaksana`/`tidak_lengkap`) **sudah ada**; sisa T4 = `berlaku_dari/sampai` pada jadwal | papan **dikerjakan** |
-| **T5** | `libur_santri` + sinkron `libur_pembelajaran` + `controlling:pastikan-periode` | |
+| **T4** | Papan sesi admin per lingkup (`tidak_terlaksana`/`tidak_lengkap`) + `berlaku_dari/sampai` pada jadwal (scope `berlakuPada`, dipakai 4 pembaca) | **dikerjakan** |
+| **T5** | `libur_santri` (gerbang tunggal `liburSantriPada`) + `controlling:pastikan-periode` (harian + bulan depan dari tgl 25) | **dikerjakan** |
 | **T6** | Sakelar "tampilkan data uji" di rekap admin → bersihkan data uji → mulai sungguhan. **Tidak lagi menyalakan pengiriman**: WA/RamahAnak tetap dipending sampai K7 dilepas tersendiri | |
 | **T7** | Barcode hidup berdampingan + kajian → vakasi guru ngaji | |
 
@@ -271,16 +271,44 @@ Berkas intinya:
 | Papan admin | `/admin/smart-habbit/controlling/sesi` → `Admin/SmartHabbit/Controlling/{Sesi,SesiDetail}.vue` |
 | Penutup | `controlling:tutup-sesi` (tiap 10 menit + `--kemarin` pukul 01.10) |
 
+### T4 — masa berlaku jadwal
+
+`controlling_jadwal.berlaku_dari/sampai` + scope `berlakuPada($tgl)`, dipakai
+SEMUA pembaca jadwal: `papan()`, `tutupKedaluwarsa()`, `ControllingService::scan()`,
+`autoAlpha()`, dan `/api/controlling/aktif`. Kosong berarti berlaku terus.
+
+Masa berlaku **tidak** ikut tersalin saat periode diduplikat (baik dari layar
+admin maupun `controlling:pastikan-periode`): rentang "1–10 Des" yang tersalin
+ke Januari akan membuat jadwalnya tidak pernah berlaku, dan tidak ada yang tahu
+sampai sesi hariannya hilang.
+
+### T5 — libur santri & penjaga periode
+
+`hari_libur.libur_santri` memisahkan dua hal yang dulu tertukar: libur yang
+mengubah gaji/absen tendik, dan libur yang membuat santri **tidak ada** di
+pesantren. Gerbang tunggalnya `HariLibur::liburSantriPada()`, dipakai
+`buka()`, `papan()`, `tutupKedaluwarsa()`, dan `autoAlpha()` — yang sebelumnya
+melewatkan hari bila ada baris libur aktif **apa pun**, sehingga absensi
+kegiatan hilang tanpa jejak di setiap tanggal merah. Nilai awal diturunkan dari
+`sumber` (pesantren → true); darurat sengaja false, karena banjir belum tentu
+memulangkan santri dan menebak di sini berarti kegiatan sebulan hilang diam-diam.
+Sakelarnya ada di layar Hari Libur ("Santri pulang").
+
+`controlling:pastikan-periode` jalan harian 00.25, dan dari tanggal 25 sekalian
+menyiapkan bulan berikutnya. Sifat `is_uji` ikut tersalin **dan diberitakan
+nyaring**: periode uji yang tersalin jadi uji masih bisa dibetulkan, sedangkan
+yang tersalin jadi sungguhan langsung mengalirkan latihan petugas ke laporan wali.
+
 ### Yang SENGAJA belum dipasang
 
 - **WA wali & RamahAnak tidak tersambung ke jalur form.** K7 masih berlaku, dan
   form yang menandai 88 santri sekaligus bukan tempat membangunkan 88 kiriman.
   Menyambungkannya adalah langkah tersendiri setelah penerimanya siap.
-- **`libur_santri` (T5)** belum ada, jadi sesi tetap dibuat pada hari libur
-  nasional — yang justru perilaku yang diinginkan (santri tetap di pesantren),
-  tetapi hari "santri pulang" belum bisa dinyatakan.
-- **`controlling:pastikan-periode` (T5)** belum ada: periode bulan berikutnya
-  masih harus dibuat/diduplikat manual, atau ia akan lapse diam-diam.
+- **Sinkron `libur_pembelajaran`** (hari yang pembelajarannya diganti kegiatan):
+  santri tetap masuk, jadi kegiatan pesantren tetap berjalan — pergeseran jamnya
+  ditangani lewat `ditiadakan` atau membuka sesi di jam sebenarnya, belum otomatis.
+- **Barcode (T7)** belum hidup berdampingan; jalur scan lama tetap ada dan
+  sekarang sudah sadar peserta + masa berlaku, tetapi belum menulis ke sesi.
 
 ### Pembaca yang sudah disesuaikan dengan status baru
 
