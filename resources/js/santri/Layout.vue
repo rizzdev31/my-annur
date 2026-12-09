@@ -99,7 +99,12 @@ const namaSantri = computed(() => auth.santri?.nama || '')
 
 function buka() { laci.value = true }
 function tutup() { laci.value = false }
-function pergi(name) { tutup(); if (route.name !== name) router.push({ name }) }
+/* `pergi()` dihapus: item laci sekarang <RouterLink>, bukan <button>.
+   Tombol + router.push() berarti menu navigasi yang tidak punya href —
+   tidak bisa ditahan-lalu-buka, tidak bisa disalin tautannya, dan tidak
+   terbaca pembaca layar sebagai tautan. RouterLink juga yang memasang
+   aria-current="page" sendiri, jadi keadaan aktifnya tidak perlu lagi
+   dibandingkan dengan tangan. */
 async function keluar() { tutup(); await auth.logout(); router.replace({ name: 'login' }) }
 
 // Kunci gulir halaman selagi laci terbuka.
@@ -181,31 +186,60 @@ function padaTombol(e) { if (e.key === 'Escape' && laci.value) tutup() }
                 <div class="tirai" @click="tutup"></div>
 
                 <aside class="laci" aria-label="Menu santri">
-                    <div class="laci-kepala">
-                        <img v-if="auth.santri?.foto" class="laci-foto" :src="auth.santri.foto" alt="">
-                        <span v-else class="laci-foto laci-foto--huruf">{{ initial(auth.santri?.nama) }}</span>
-                        <div class="laci-id">
-                            <b>{{ auth.santri?.nama || 'Santri' }}</b>
-                            <span>{{ auth.santri?.nisn || '—' }} &middot; {{ auth.santri?.kelas || '—' }}</span>
-                        </div>
-                        <button class="laci-tutup" type="button" aria-label="Tutup menu" @click="tutup"><i></i></button>
+                    <!-- Hero identitas: satu-satunya blok biru di laci.
+                         Sebelumnya kepala laci sewarna daftarnya, jadi laci
+                         terbuka hanya terbaca sebagai daftar sebelas baris
+                         tanpa pangkal. Blok gradien merek di pucuk memberi
+                         laci ini jangkar — dan menjawab pertanyaan pertama
+                         orang yang membukanya: "ini portal siapa?" -->
+                    <div class="laci-hero">
+                        <span class="hero-kilap" aria-hidden="true"></span>
+
+                        <button class="laci-tutup" type="button" aria-label="Tutup menu" @click="tutup">
+                            <i></i>
+                        </button>
+
+                        <img v-if="auth.santri?.foto" class="hero-foto" :src="auth.santri.foto" alt="">
+                        <span v-else class="hero-foto hero-foto--huruf">{{ initial(auth.santri?.nama) }}</span>
+
+                        <b class="hero-nama">{{ auth.santri?.nama || 'Santri' }}</b>
+                        <!-- Kelas dan NISN jadi dua pil, bukan satu baris
+                             "123456 · VII A" yang terpotong di tengah angka
+                             pada nama panjang. -->
+                        <span class="hero-pil-baris">
+                            <span v-if="auth.santri?.kelas" class="hero-pil">{{ auth.santri.kelas }}</span>
+                            <span class="hero-pil hero-pil--nomor">
+                                NISN {{ auth.santri?.nisn || '—' }}
+                            </span>
+                        </span>
                     </div>
 
                     <nav class="laci-isi">
                         <div v-for="g in grup" :key="g.judul" class="laci-grup">
-                            <h3>{{ g.judul }}</h3>
-                            <button v-for="m in g.item" :key="m.name" type="button" class="laci-item"
-                                    :aria-current="route.name === m.name ? 'page' : undefined"
-                                    @click="pergi(m.name)">
-                                <Ikon :nama="m.ikon" />
+                            <!-- Label grup + garis yang menjangkau tepi:
+                                 pemisah yang tidak memakan tinggi satu baris
+                                 penuh seperti garis utuh, tapi tetap membuat
+                                 tiga grup terbaca sebagai tiga kelompok. -->
+                            <h2><span>{{ g.judul }}</span><i aria-hidden="true"></i></h2>
+
+                            <RouterLink v-for="m in g.item" :key="m.name" class="laci-item"
+                                        :to="{ name: m.name }" @click="tutup">
+                                <!-- Ubin ikon HANYA pada item aktif. Memberi
+                                     ubin pada sebelas baris sekaligus membuat
+                                     lacinya terasa penuh — persis alasan versi
+                                     sebelumnya memilih ikon telanjang. Di sini
+                                     ubinnya dipakai sebagai penanda, bukan
+                                     hiasan: satu-satunya baris berubin adalah
+                                     halaman yang sedang dibuka. -->
+                                <span class="item-ikon"><Ikon :nama="m.ikon" /></span>
                                 <span>{{ m.label }}</span>
-                            </button>
+                            </RouterLink>
                         </div>
                     </nav>
 
                     <div class="laci-kaki">
                         <button class="laci-keluar" type="button" @click="keluar">
-                            <Ikon nama="log-out" />
+                            <span class="item-ikon"><Ikon nama="log-out" /></span>
                             <span>Keluar</span>
                         </button>
                         <p class="laci-versi">Portal Santri An-Nur</p>
@@ -414,49 +448,73 @@ function padaTombol(e) { if (e.key === 'Escape' && laci.value) tutup() }
     -webkit-backdrop-filter: blur(3px);
     backdrop-filter: blur(3px);
 }
+/* Laci tidak lagi menempel rata ke tepi layar: sudut kanannya dibulatkan
+   sehingga ia terbaca sebagai LEMBAR yang menutupi halaman, bukan dinding
+   yang memotongnya. Bayangannya menggantikan border-right — garis 1px di
+   tepi lembar melengkung hanya terlihat seperti kesalahan gambar. */
 .laci {
     position: absolute; top: 0; bottom: 0; left: 0;
-    width: min(304px, 84vw);
+    width: min(312px, 86vw);
     display: flex; flex-direction: column;
+    overflow: hidden;
+    border-radius: 0 var(--s-r-xl) var(--s-r-xl) 0;
     background: var(--laci-latar);
-    border-right: 1px solid var(--s-border);
-    box-shadow: 18px 0 48px -28px rgba(6, 10, 30, .7);
+    box-shadow: 22px 0 60px -30px rgba(6, 10, 30, .75);
     overscroll-behavior: contain;
 }
-.laci-kepala {
-    display: flex; align-items: center; gap: var(--s3);
-    padding: calc(var(--s5) + env(safe-area-inset-top)) var(--s4) var(--s4);
-    border-bottom: 1px solid var(--s-border);
+
+/* ── Hero identitas ─────────────────────────────────────────────────────── */
+.laci-hero {
+    position: relative; overflow: hidden; flex: 0 0 auto;
+    padding: calc(var(--s5) + env(safe-area-inset-top)) var(--s4) var(--s5);
+    /* Gradien yang SAMA dengan bilah kepala halaman (--bilah-gradien), bukan
+       gradien baru: laci yang terbuka harus terasa keluar dari kepala itu. */
+    background: var(--bilah-gradien);
+    color: #fff;
+    border-radius: 0 0 var(--s-r-xl) 0;
 }
-.laci-foto {
-    width: 44px; height: 44px; border-radius: 14px;
-    object-fit: cover; flex: 0 0 auto;
-    box-shadow: 0 4px 12px -4px rgba(10, 39, 166, .45);
+/* Kilap diagonal — bahan kaca yang sama dengan panel beranda. */
+.hero-kilap {
+    position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(118deg, transparent 30%, rgba(255, 255, 255, .16) 47%, transparent 64%);
 }
-.laci-foto--huruf {
+.hero-foto {
+    position: relative;
+    display: block; width: 52px; height: 52px;
+    border-radius: 16px; object-fit: cover;
+    /* Cincin putih tipis: foto santri sering berlatar terang, dan tanpa
+       cincin tepinya lebur ke dalam gradien birunya. */
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, .34), 0 8px 20px -8px rgba(2, 10, 40, .6);
+}
+.hero-foto--huruf {
     display: grid; place-items: center;
-    background: linear-gradient(160deg, var(--biru-madya), var(--biru-tua));
-    color: #fff; font-weight: 800; font-size: var(--f-sedang);
+    background: rgba(255, 255, 255, .18);
+    color: #fff; font-weight: 800; font-size: var(--f-judul);
 }
-.laci-id { flex: 1 1 auto; min-width: 0; }
-.laci-id b {
-    display: block; font-size: 14px; font-weight: 800; line-height: 1.25;
-    letter-spacing: -.01em; color: var(--s-text);
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+.hero-nama {
+    position: relative; display: block; margin-top: var(--s3);
+    font-size: 15.5px; font-weight: 800; line-height: 1.3; letter-spacing: -.015em;
+    /* Nama santri pesantren sering tiga sampai empat kata; dua baris penuh
+       lebih baik daripada ellipsis yang memotong nama orang. */
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
-.laci-id span {
-    display: block; margin-top: 2px; font-size: var(--f-kecil);
-    color: var(--s-text-muted); font-variant-numeric: tabular-nums;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+.hero-pil-baris { position: relative; display: flex; flex-wrap: wrap; gap: 5px; margin-top: var(--s2); }
+.hero-pil {
+    padding: 3px 9px; border-radius: 999px;
+    background: rgba(255, 255, 255, .16);
+    border: 1px solid rgba(255, 255, 255, .26);
+    font-size: var(--f-label); font-weight: 700; line-height: 1.35;
 }
+.hero-pil--nomor { font-variant-numeric: tabular-nums; }
+
 /* Lingkaran 34px, kotak tombol 44px — pelebar tak terlihat yang bisa
    terpotong induknya adalah pola rapuh; di sini kotaknya yang dibesarkan. */
 .laci-tutup {
-    position: relative; flex: 0 0 auto;
-    width: 44px; height: 44px; margin-right: -5px;
+    position: absolute; top: calc(var(--s4) + env(safe-area-inset-top)); right: var(--s3);
+    width: 44px; height: 44px;
     display: grid; place-items: center;
     border: 0; padding: 0; background: transparent;
-    color: var(--s-text-muted); cursor: pointer;
+    color: #fff; cursor: pointer;
     transition: transform .15s var(--ease);
     -webkit-tap-highlight-color: transparent;
 }
@@ -465,9 +523,8 @@ function padaTombol(e) { if (e.key === 'Escape' && laci.value) tutup() }
     position: absolute; left: 50%; top: 50%;
     width: 34px; height: 34px; margin: -17px 0 0 -17px;
     border-radius: 50%;
-    background: var(--s-surface);
-    border: 1px solid var(--s-border);
-    box-shadow: 0 2px 8px -3px rgba(16, 24, 40, .25);
+    background: rgba(255, 255, 255, .16);
+    border: 1px solid rgba(255, 255, 255, .3);
 }
 .laci-tutup:active { transform: scale(.92); }
 .laci-tutup i, .laci-tutup i::before {
@@ -477,49 +534,74 @@ function padaTombol(e) { if (e.key === 'Escape' && laci.value) tutup() }
 .laci-tutup i { transform: rotate(45deg); }
 .laci-tutup i::before { transform: rotate(-90deg); }
 
-.laci-isi { flex: 1 1 auto; overflow-y: auto; padding: var(--s4) 0 var(--s6); }
-.laci-grup + .laci-grup { margin-top: var(--s6); }
-.laci-grup > h3 {
-    margin: 0 0 var(--s2) 22px;
-    font-size: 10.5px; font-weight: 700; letter-spacing: .1em;
-    text-transform: uppercase; color: var(--s-text-muted); opacity: .8;
+/* ── Daftar menu ────────────────────────────────────────────────────────── */
+.laci-isi { flex: 1 1 auto; overflow-y: auto; padding: var(--s4) 0 var(--s5); }
+.laci-grup + .laci-grup { margin-top: var(--s5); }
+/* Label grup + garis yang memudar ke tepi. */
+.laci-grup > h2 {
+    display: flex; align-items: center; gap: var(--s2);
+    margin: 0 var(--s4) var(--s2) 18px;
 }
-/* Ikon telanjang di kolom tetap 24px — semua ikon segaris persis, berapa pun
-   lebar glifnya. Tanpa ubin ikon dan tanpa panah: dua hiasan itu yang membuat
-   daftar sepuluh baris terasa penuh. */
+.laci-grup > h2 span {
+    flex: 0 0 auto;
+    font-size: 10px; font-weight: 800; letter-spacing: .1em;
+    text-transform: uppercase; color: var(--s-text-muted);
+}
+.laci-grup > h2 i {
+    flex: 1 1 auto; height: 1px;
+    background: linear-gradient(90deg, var(--s-border-kuat), transparent);
+}
+
 .laci-item {
-    position: relative; width: 100%;
-    display: grid; grid-template-columns: 24px 1fr;
+    position: relative;
+    display: grid; grid-template-columns: 30px 1fr;
     align-items: center; gap: var(--s3);
-    min-height: 46px; margin: 2px var(--s2); padding: 0 var(--s3);
+    min-height: 48px; margin: 2px var(--s2); padding: 0 var(--s2) 0 var(--s3);
     width: calc(100% - var(--s4));
-    border: 0; border-radius: var(--s-r);
-    background: transparent; text-align: left;
+    border: 0; border-radius: 14px;
+    background: transparent; text-align: left; text-decoration: none;
     color: var(--s-text-muted); cursor: pointer;
     font-size: 14.5px; font-weight: 600; letter-spacing: -.01em;
-    transition: background .18s var(--ease), color .18s var(--ease),
-                box-shadow .18s var(--ease), transform .15s var(--ease);
+    transition: background .18s var(--ease), color .18s var(--ease), box-shadow .18s var(--ease);
     -webkit-tap-highlight-color: transparent;
 }
-.laci-item :deep(.ikon) { justify-self: center; }
+/* Ubin ikon: kotak 30px yang kosong sampai barisnya jadi halaman aktif. */
+.item-ikon {
+    width: 30px; height: 30px; flex: 0 0 auto;
+    display: grid; place-items: center; border-radius: 10px;
+    background: transparent;
+    transition: background .18s var(--ease), color .18s var(--ease);
+}
+.item-ikon :deep(.ikon) { width: 19px; height: 19px; }
+
 @media (hover: hover) and (pointer: fine) {
     .laci-item:hover {
-        background: var(--s-surface); color: var(--s-text);
-        box-shadow: 0 2px 10px -2px rgba(16, 24, 40, .14);
+        background: var(--kaca); color: var(--s-text);
+        box-shadow: inset 0 0 0 1px var(--kaca-tepi), 0 2px 10px -4px rgba(16, 24, 40, .18);
     }
     .tombol-bilah:hover { background: rgba(255, 255, 255, .26); }
-    /* Terlewat saat porting: di referensi tombol tutup punya keadaan hover,
-       di sini belum — satu-satunya kendali laci yang diam saat disentuh
-       kursor. */
-    .laci-tutup:hover { color: var(--s-text); }
-    .laci-tutup:hover::before { background: var(--s-surface-2); }
+    .laci-tutup:hover::before { background: rgba(255, 255, 255, .26); }
 }
-.laci-item:active { transform: scale(.99); background: var(--s-surface); }
-.laci-item[aria-current="page"] { color: var(--s-primary); font-weight: 700; }
+.laci-item:active { background: var(--lapis-isi); color: var(--s-text); }
+
+/* Halaman yang sedang dibuka: lembar kaca + ubin ikon bernada merek + batang
+   aksen di tepi. Tiga penanda sekaligus, dan dua di antaranya tetap terbaca
+   tanpa warna — di laci inilah orang paling sering kehilangan jejak posisi. */
+.laci-item[aria-current="page"] {
+    color: var(--s-primary-kuat); font-weight: 800;
+    background: var(--kaca);
+    -webkit-backdrop-filter: var(--kaca-buram);
+    backdrop-filter: var(--kaca-buram);
+    box-shadow: inset 0 0 0 1px var(--kaca-tepi), 0 6px 18px -10px rgba(10, 39, 166, .55);
+}
+.laci-item[aria-current="page"] .item-ikon {
+    background: var(--lapis-isi);
+    color: var(--s-primary);
+}
 .laci-item[aria-current="page"]::after {
     content: "";
     position: absolute; left: calc(var(--s2) * -1); top: 50%;
-    width: 4px; height: 22px; margin-top: -11px;
+    width: 4px; height: 24px; margin-top: -12px;
     border-radius: 0 4px 4px 0; background: var(--s-primary);
 }
 
@@ -528,22 +610,25 @@ function padaTombol(e) { if (e.key === 'Escape' && laci.value) tutup() }
     flex: 0 0 auto;
     border-top: 1px solid var(--s-border);
     padding: var(--s2) 0 calc(var(--s3) + env(safe-area-inset-bottom));
+    background: linear-gradient(180deg, transparent, var(--lapis-isi));
 }
 .laci-keluar {
-    display: grid; grid-template-columns: 24px 1fr;
+    display: grid; grid-template-columns: 30px 1fr;
     align-items: center; gap: var(--s3);
-    width: calc(100% - var(--s4)); min-height: 46px;
-    margin: 0 var(--s2); padding: 0 var(--s3);
-    border: 0; border-radius: var(--s-r);
-    background: transparent; color: #B42318;
+    width: calc(100% - var(--s4)); min-height: 48px;
+    margin: 0 var(--s2); padding: 0 var(--s2) 0 var(--s3);
+    border: 0; border-radius: 14px;
+    background: transparent; color: var(--s-danger);
     font-size: 14.5px; font-weight: 700; letter-spacing: -.01em;
     cursor: pointer; text-align: left;
-    transition: background .18s var(--ease), transform .15s var(--ease);
+    transition: background .18s var(--ease);
     -webkit-tap-highlight-color: transparent;
 }
-.laci-keluar :deep(.ikon) { justify-self: center; }
-.laci-keluar:active { transform: scale(.99); background: rgba(180, 35, 24, .1); }
-.laci-versi { margin: var(--s2) 0 0 22px; font-size: var(--f-label); color: var(--s-text-muted); opacity: .8; }
+.laci-keluar:active { background: var(--s-danger-soft); }
+@media (hover: hover) and (pointer: fine) {
+    .laci-keluar:hover { background: var(--s-danger-soft); }
+}
+.laci-versi { margin: var(--s2) 0 0 18px; font-size: var(--f-label); color: var(--s-text-muted); }
 
 /* ── Gerak laci ─────────────────────────────────────────────────────────── */
 .laci-enter-active .laci, .laci-leave-active .laci { transition: transform .32s var(--ease); }
