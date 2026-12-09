@@ -146,10 +146,20 @@ const kelompok = computed(() => {
     return [...k].sort((a, b) => a.persen - b.persen || b.total - a.total)
 })
 
-/** Materi kosong bukan kesalahan santri — jurnalnya yang belum diisi guru. */
-const materiKosong = computed(() => {
-    if (!props.materi) return 0
-    return kelompok.value.reduce((n, g) => n + (g.total - g.materi_terisi), 0)
+/**
+ * Materi kosong bukan kesalahan santri — jurnalnya yang belum diisi guru.
+ *
+ * Dihitung di server, atas sesi yang MEMANG mencatat materi saja. Rumus
+ * lamanya (total − materi_terisi, semua sesi) melaporkan 1.610 sesi untuk
+ * Desember 2026, padahal 1.496 di antaranya sesi Tahfidz/Tahsin yang tidak
+ * pernah mencatat materi. Yang benar-benar bolong: 114.
+ */
+const materiKosong = computed(() => (props.materi ? (d.value?.materi_kosong ?? 0) : 0))
+
+/** Rekap per blok hari. Disembunyikan kalau cuma satu blok (laporan pesantren). */
+const perBlok = computed(() => {
+    const b = d.value?.per_blok || []
+    return b.length > 1 ? b : []
 })
 
 const labelBulan = computed(() => d.value?.periode || '')
@@ -217,6 +227,24 @@ const labelBulan = computed(() => d.value?.periode || '')
                 <p v-if="nilaiKehadiran" class="rekap-nilai">
                     <span class="s-pil s-pil--kuat" :class="`nada--${nilaiKehadiran.nada}`">{{ nilaiKehadiran.teks }}</span>
                 </p>
+
+                <!-- ── Per blok hari ──
+                     Satu angka untuk seluruh halaman menyembunyikan selisih
+                     yang nyata: Desember 2026 sekolah 95%, Qur'an 85%,
+                     pesantren 98% — gabungannya 92%, yang tidak
+                     menggambarkan satu pun di antaranya. -->
+                <ul v-if="perBlok.length" class="blok">
+                    <li v-for="b in perBlok" :key="b.kode" class="blok-baris">
+                        <span class="blok-nama">{{ b.label }}</span>
+                        <span class="blok-bilah" role="img"
+                              :aria-label="`${b.label}: ${b.ikut} dari ${b.total} sesi diikuti, ${b.persen} persen`">
+                            <span :class="`isi--${nadaPersen(b.persen)}`"
+                                  :style="{ width: Math.min(100, b.persen) + '%' }"></span>
+                        </span>
+                        <span class="blok-angka s-angka" :class="`nada--${nadaPersen(b.persen)}`">{{ b.persen }}%</span>
+                        <span class="blok-sesi">{{ b.ikut }}/{{ b.total }}</span>
+                    </li>
+                </ul>
 
                 <div v-if="total" class="status-kisi">
                     <div v-for="s in ringkasan" :key="s.kode" class="s-kartu status-sel" :class="`nada--${s.nada}`">
@@ -376,6 +404,27 @@ const labelBulan = computed(() => d.value?.periode || '')
 
 .rekap-isi { margin-top: var(--s3); }
 .rekap-nilai { margin: 0 0 var(--s3); }
+
+/* ── Rekap per blok hari ───────────────────────────────────────────────── */
+.blok { list-style: none; margin: 0 0 var(--s4); padding: 0; display: flex; flex-direction: column; gap: var(--s3); }
+.blok-baris {
+    display: grid; grid-template-columns: minmax(74px, auto) minmax(0, 1fr) 38px 40px;
+    align-items: center; gap: var(--s2);
+    font-size: var(--f-label);
+}
+.blok-nama { font-weight: 700; color: var(--s-text); }
+.blok-bilah {
+    height: 6px; border-radius: 999px; background: var(--s-surface-2); overflow: hidden;
+}
+.blok-bilah span { display: block; height: 100%; border-radius: 999px; }
+.blok-bilah .isi--ok { background: var(--s-ok); }
+.blok-bilah .isi--warn { background: var(--s-warn); }
+.blok-bilah .isi--danger { background: var(--s-danger); }
+.blok-angka { text-align: right; font-weight: 800; }
+.blok-angka.nada--ok { color: var(--s-ok-ink); }
+.blok-angka.nada--warn { color: var(--s-warn-ink); }
+.blok-angka.nada--danger { color: var(--s-danger-ink); }
+.blok-sesi { text-align: right; color: var(--s-text-muted); }
 
 /* ── Ringkasan status ──────────────────────────────────────────────────── */
 .status-kisi { display: grid; grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); gap: var(--s2); }

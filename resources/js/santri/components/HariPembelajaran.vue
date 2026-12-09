@@ -104,6 +104,12 @@ const rincian = computed(() => {
                         <p class="sesi-kepala">
                             <b class="sesi-nama">{{ s[sumbu] }}</b>
                             <span class="s-pil" :class="`nada--${statusNada(s.status)}`">{{ statusLabel(s.status) }}</span>
+                            <!-- Penanda blok hanya untuk pelajaran pesantren
+                                 malam: "Bahasa Arab pukul 20.00" tidak bisa
+                                 dibedakan dari Bahasa Arab sekolah tanpa ini.
+                                 Sesi Qur'an tidak diberi penanda karena nama
+                                 pelajarannya sudah "Tahfidz"/"Tahsin". -->
+                            <span v-if="s.blok === 'pesantren'" class="sesi-blok">Pesantren</span>
                         </p>
                         <p class="sesi-meta">
                             <span v-if="s.guru && s.guru !== '—'">{{ s.guru }}</span>
@@ -111,7 +117,12 @@ const rincian = computed(() => {
                             <span v-if="materi && s.jp">{{ s.jp }} JP</span>
                         </p>
                         <p v-if="materi && s.materi" class="sesi-materi">{{ s.materi }}</p>
-                        <p v-else-if="materi" class="sesi-materi sesi-materi--kosong">Materi belum dicatat guru</p>
+                        <!-- Baris "belum dicatat" HANYA untuk sesi yang memang
+                             mencatat materi. Sesi Tahfidz/Tahsin tidak, dan
+                             tanpa penjaga ini tiap hari akan memuat dua
+                             tuduhan palsu kepada guru Qur'an. -->
+                        <p v-else-if="materi && s.materi_berlaku !== false"
+                           class="sesi-materi sesi-materi--kosong">Materi belum dicatat guru</p>
                         <p v-if="s.catatan" class="sesi-catatan">
                             <Ikon nama="file-text" /> {{ s.catatan }}
                         </p>
@@ -170,6 +181,11 @@ const rincian = computed(() => {
 .sesi-isi { min-width: 0; }
 .sesi-kepala { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; }
 .sesi-nama { font-size: var(--f-sedang); font-weight: 700; color: var(--s-text); }
+.sesi-blok {
+    padding: 1px 7px; border-radius: 999px;
+    font-size: var(--f-label); font-weight: 700;
+    background: var(--lapis-isi); color: var(--s-primary);
+}
 .sesi-meta {
     display: flex; flex-wrap: wrap; gap: 4px 10px;
     margin: 2px 0 0; font-size: var(--f-label); color: var(--s-text-muted);

@@ -163,6 +163,17 @@ class MonitorController extends Controller
                 $mulai = $j?->jam_mulai ? substr((string) $j->jam_mulai, 0, 5) : null;
                 $selesai = $j?->jam_selesai ? substr((string) $j->jam_selesai, 0, 5) : null;
 
+                // Satu hari santri An-Nur punya TIGA blok yang berbeda sifat,
+                // dan ketiganya masuk ke endpoint ini (diukur Desember 2026:
+                // 4.962 baris — 1.496 Qur'an, 3.000 sekolah, 466 pesantren).
+                // Pembedanya mata_pelajaran.tipe, BUKAN jadwal.sifat: sesi
+                // Tahfidz & Tahsin pukul 05.00/18.00 tercatat sifat 'reguler'
+                // sama seperti pelajaran sekolah.
+                $tipe = $j?->mataPelajaran?->tipe ?? 'reguler';
+                $blok = in_array($tipe, ['tahfidz', 'tahsin'], true)
+                    ? 'quran'
+                    : (($j?->sifat ?? 'reguler') === 'pesantren' ? 'pesantren' : 'sekolah');
+
                 return [
                     'tanggal' => optional(optional($a->absensiMengajar)->tanggal)?->locale('id')->isoFormat('dd, D MMM'),
                     // Tanggal mesin: dipakai mengelompokkan per hari di sisi
@@ -182,6 +193,14 @@ class MonitorController extends Controller
                     // "gurunya menekan tombol pukul berapa".
                     'jam'     => $mulai && $selesai ? "{$mulai}–{$selesai}" : $mulai,
                     'mulai'   => $mulai,
+                    'blok'    => $blok,
+                    // Sesi Qur'an TIDAK mencatat materi — setorannya dicatat
+                    // di modul Tahfidz/Tahsin. Terukur: 1.496 dari 1.496 sesi
+                    // Qur'an kosong materinya, sementara sesi sekolah hanya
+                    // 48 dari 3.000. Tanpa bendera ini, layar akan menuduh
+                    // guru Qur'an lalai 1.496 kali sebulan atas catatan yang
+                    // memang bukan urusan mereka.
+                    'materi_berlaku' => $blok !== 'quran',
                 ];
             })->values();
 
@@ -191,6 +210,9 @@ class MonitorController extends Controller
             'rekap'   => ['hadir' => (int) ($rekap['hadir'] ?? 0), 'telat' => (int) ($rekap['telat'] ?? 0), 'izin' => (int) ($rekap['izin'] ?? 0), 'sakit' => (int) ($rekap['sakit'] ?? 0), 'alpha' => (int) ($rekap['alpha'] ?? 0), 'total' => $rows->count()],
             'per_mapel' => $this->kelompokkan($rows, 'mapel'),
             'per_hari'  => $this->perHari($rows),
+            'per_blok'  => $this->perBlok($rows),
+            // Hanya dihitung atas sesi yang MEMANG mencatat materi.
+            'materi_kosong' => $rows->filter(fn($r) => ($r['materi_berlaku'] ?? true) && blank($r['materi'] ?? null))->count(),
         ]]);
     }
 
@@ -522,6 +544,38 @@ class MonitorController extends Controller
     }
 
     /**
+     * Rekap per BLOK hari: sekolah, Al-Qur'an, pesantren malam.
+     *
+     * Satu angka untuk seluruh halaman menyembunyikan selisih yang nyata.
+     * Desember 2026: sekolah 95%, Qur'an 85%, pesantren 98% — angka
+     * gabungannya 92%, yang tidak menggambarkan satu pun di antaranya.
+     * Wali yang membaca "92%" tidak akan tahu bahwa yang bolong justru
+     * subuh, dan wali yang anaknya rajin subuh ikut tertarik turun oleh
+     * rata-rata yang bukan miliknya.
+     */
+    private function perBlok(\Illuminate\Support\Collection $rows)
+    {
+        $label = ['sekolah' => 'Sekolah', 'quran' => "Al-Qur'an", 'pesantren' => 'Pesantren malam'];
+
+        return collect(array_keys($label))
+            ->map(function ($kode) use ($rows, $label) {
+                $sesi = $rows->where('blok', $kode);
+                $total = $sesi->count();
+                if (!$total) return null;
+                $ikut = $sesi->whereIn('status', ['hadir', 'telat'])->count();
+
+                return [
+                    'kode'   => $kode,
+                    'label'  => $label[$kode],
+                    'total'  => $total,
+                    'ikut'   => $ikut,
+                    'persen' => (int) round($ikut / $total * 100),
+                ];
+            })
+            ->filter()->values();
+    }
+
+    /**
      * Kelompokkan baris sesi menurut HARI.
      *
      * Pelengkap kelompokkan(), bukan penggantinya. Rekap per mata pelajaran
@@ -591,7 +645,6 @@ class MonitorController extends Controller
                 'sakit'  => $sesi->where('status', 'sakit')->count(),
                 'alpha'  => $sesi->where('status', 'alpha')->count(),
                 'persen' => $total ? (int) round($hadir / $total * 100) : 0,
-                'materi_terisi' => $sesi->filter(fn($x) => filled($x['materi'] ?? null))->count(),
                 'sesi'   => $sesi->values(),
             ];
         })->sortBy($sumbu)->values();
