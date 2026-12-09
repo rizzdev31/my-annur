@@ -22,7 +22,14 @@ class ControllingRekapController extends Controller
         $dari   = $request->dari   ?: null;
         $sampai = $request->sampai ?: null;
 
+        // Karantina pengujian: bawaannya rekap hanya menghitung data SUNGGUHAN.
+        // `?uji=1` memperlihatkan data uji coba — dan hanya data uji coba, tidak
+        // dicampur, karena persentase kehadiran dari dua dunia yang berbeda tidak
+        // berarti apa-apa.
+        $lihatUji = $request->boolean('uji');
+
         $base = fn() => ControllingAbsensi::where('periode_id', $periodeId)
+            ->where('is_uji', $lihatUji)
             ->when($dari,   fn($q) => $q->whereDate('tanggal', '>=', $dari))
             ->when($sampai, fn($q) => $q->whereDate('tanggal', '<=', $sampai));
 
@@ -32,18 +39,24 @@ class ControllingRekapController extends Controller
             : collect();
         $byS = [];
         foreach ($perSantriRaw as $r) {
-            $byS[$r->santri_id] ??= ['hadir' => 0, 'telat' => 0, 'alpha' => 0, 'izin' => 0];
+            $byS[$r->santri_id] ??= ['hadir' => 0, 'telat' => 0, 'alpha' => 0, 'izin' => 0, 'sakit' => 0, 'belum' => 0];
             $byS[$r->santri_id][$r->status] = (int) $r->c;
         }
         $nama = Santri::whereIn('id', array_keys($byS))->pluck('nama_lengkap', 'id');
         $nip  = Santri::whereIn('id', array_keys($byS))->pluck('nip', 'id');
         $perSantri = collect($byS)->map(function ($v, $id) use ($nama, $nip) {
-            // Izin dikecualikan dari penilaian kehadiran (bukan hadir, bukan alfa).
+            // Penyebut = yang DINILAI saja. Tiga hal sengaja di luar:
+            //   • izin & sakit  → dimaafkan; sudah ada catatan yang menjelaskannya;
+            //   • 'belum'       → petugas belum menandainya. Memasukkannya ke
+            //     penyebut membuat kelalaian pencatatan terbaca sebagai
+            //     ketidakhadiran santri — persis kekeliruan yang dulu dilakukan
+            //     auto-alpha, hanya dalam bentuk persentase.
             $total = $v['hadir'] + $v['telat'] + $v['alpha'];
             return [
                 'santri_id' => $id, 'nama' => $nama[$id] ?? '—', 'nip' => $nip[$id] ?? '',
                 'hadir' => $v['hadir'], 'telat' => $v['telat'], 'alpha' => $v['alpha'],
-                'izin' => $v['izin'], 'total' => $total,
+                'izin' => $v['izin'], 'sakit' => $v['sakit'], 'belum' => $v['belum'],
+                'total' => $total,
                 'pct_hadir' => $total > 0 ? round($v['hadir'] / $total * 100, 1) : 0,
             ];
         })->sortBy('nama')->values();
@@ -53,7 +66,7 @@ class ControllingRekapController extends Controller
             ? $base()->selectRaw('kegiatan_id, status, COUNT(*) c')->groupBy('kegiatan_id', 'status')->get()
             : collect();
         $hariBerjalan = $periodeId
-            ? $base()->whereIn('status', ['hadir', 'telat'])
+            ? $base()->whereIn('status', \App\Models\ControllingAbsensi::DINILAI)
                 ->selectRaw('kegiatan_id, COUNT(DISTINCT tanggal) h')->groupBy('kegiatan_id')->pluck('h', 'kegiatan_id')
             : collect();
         $hariTercatat = $periodeId
@@ -61,7 +74,7 @@ class ControllingRekapController extends Controller
             : collect();
         $byK = [];
         foreach ($perKegRaw as $r) {
-            $byK[$r->kegiatan_id] ??= ['hadir' => 0, 'telat' => 0, 'alpha' => 0, 'izin' => 0];
+            $byK[$r->kegiatan_id] ??= ['hadir' => 0, 'telat' => 0, 'alpha' => 0, 'izin' => 0, 'sakit' => 0, 'belum' => 0];
             $byK[$r->kegiatan_id][$r->status] = (int) $r->c;
         }
         $kegNama = ControllingKegiatan::whereIn('id', array_keys($byK))->get(['id', 'nama', 'jenis'])->keyBy('id');
@@ -69,7 +82,8 @@ class ControllingRekapController extends Controller
             'kegiatan_id'   => $id,
             'nama'          => $kegNama[$id]->nama ?? '—',
             'jenis'         => $kegNama[$id]->jenis ?? '-',
-            'hadir' => $v['hadir'], 'telat' => $v['telat'], 'alpha' => $v['alpha'], 'izin' => $v['izin'],
+            'hadir' => $v['hadir'], 'telat' => $v['telat'], 'alpha' => $v['alpha'],
+            'izin' => $v['izin'], 'sakit' => $v['sakit'], 'belum' => $v['belum'],
             'hari_berjalan' => (int) ($hariBerjalan[$id] ?? 0),
             'hari_tercatat' => (int) ($hariTercatat[$id] ?? 0),
         ])->sortBy('nama')->values();
@@ -90,9 +104,10 @@ class ControllingRekapController extends Controller
             : collect();
 
         return Inertia::render('Admin/SmartHabbit/Controlling/Rekap', [
-            'periodeList'  => ControllingPeriode::orderByDesc('tahun')->orderByDesc('bulan')->get(['id', 'nama', 'is_aktif']),
+            'periodeList'  => ControllingPeriode::orderByDesc('tahun')->orderByDesc('bulan')->get(['id', 'nama', 'is_aktif', 'is_uji']),
             'periodeId'    => $periodeId,
-            'filter'       => ['periode_id' => $periodeId, 'dari' => $dari, 'sampai' => $sampai, 'santri_id' => $santriId],
+            'filter'       => ['periode_id' => $periodeId, 'dari' => $dari, 'sampai' => $sampai,
+                               'santri_id' => $santriId, 'uji' => $lihatUji],
             'perSantri'    => $perSantri,
             'perKegiatan'  => $perKegiatan,
             'detailSantri' => $detailSantri,
@@ -102,6 +117,8 @@ class ControllingRekapController extends Controller
                 'telat'  => $perSantri->sum('telat'),
                 'alpha'  => $perSantri->sum('alpha'),
                 'izin'   => $perSantri->sum('izin'),
+                'sakit'  => $perSantri->sum('sakit'),
+                'belum'  => $perSantri->sum('belum'),
             ],
         ]);
     }
@@ -114,8 +131,10 @@ class ControllingRekapController extends Controller
     {
         $tanggal    = $request->tanggal ?: now()->toDateString();
         $kegiatanId = $request->kegiatan_id ? (int) $request->kegiatan_id : null;
+        $lihatUji   = $request->boolean('uji');   // lihat catatan di index()
 
         $rows = ControllingAbsensi::with(['santri:id,nip,nama_lengkap', 'kegiatan:id,nama,jenis'])
+            ->where('is_uji', $lihatUji)
             ->whereDate('tanggal', $tanggal)
             ->when($kegiatanId, fn($q) => $q->where('kegiatan_id', $kegiatanId))
             ->get()
@@ -129,12 +148,14 @@ class ControllingRekapController extends Controller
                 'petugas'   => $a->petugas,
                 'terkirim'  => (bool) $a->dikirim_outbox,
             ])
-            ->sortBy(fn($r) => [['hadir' => 0, 'telat' => 1, 'alpha' => 2, 'izin' => 3][$r['status']] ?? 9, $r['nama']])
+            ->sortBy(fn($r) => [['belum' => 0, 'alpha' => 1, 'telat' => 2, 'hadir' => 3,
+                                 'izin' => 4, 'sakit' => 5][$r['status']] ?? 9, $r['nama']])
             ->values();
 
         return Inertia::render('Admin/SmartHabbit/Controlling/Harian', [
             'tanggal'      => $tanggal,
             'kegiatanId'   => $kegiatanId,
+            'uji'          => $lihatUji,
             'kegiatanOpsi' => ControllingKegiatan::where('is_aktif', true)->orderBy('nama')->get(['id', 'nama', 'jenis']),
             'rows'         => $rows,
             'ringkasan'    => [
@@ -142,6 +163,8 @@ class ControllingRekapController extends Controller
                 'telat' => $rows->where('status', 'telat')->count(),
                 'alpha' => $rows->where('status', 'alpha')->count(),
                 'izin'  => $rows->where('status', 'izin')->count(),
+                'sakit' => $rows->where('status', 'sakit')->count(),
+                'belum' => $rows->where('status', 'belum')->count(),
                 'total' => $rows->count(),
             ],
         ]);

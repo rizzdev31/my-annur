@@ -8,9 +8,12 @@ class ControllingPeriode extends Model
 {
     protected $table = 'controlling_periode';
 
-    protected $fillable = ['nama', 'bulan', 'tahun', 'is_aktif'];
+    protected $fillable = ['nama', 'bulan', 'tahun', 'is_aktif', 'is_uji'];
 
-    protected $casts = ['is_aktif' => 'boolean', 'bulan' => 'integer', 'tahun' => 'integer'];
+    protected $casts = [
+        'is_aktif' => 'boolean', 'is_uji' => 'boolean',
+        'bulan' => 'integer', 'tahun' => 'integer',
+    ];
 
     public function jadwal()
     {
@@ -32,6 +35,24 @@ class ControllingPeriode extends Model
                 ->where('tahun', (int) $now->format('Y'))
                 ->first()
             ?? static::where('is_aktif', true)->latest('id')->first();
+    }
+
+    /**
+     * Periode pemilik satu TANGGAL — bukan tanggal hari ini.
+     *
+     * Sesi kegiatan selalu lahir dengan tanggalnya sendiri (termasuk sesi yang
+     * dicatat admin untuk kemarin), dan baris yang nyangkut di periode bulan
+     * lain membuat rekap bulanan tidak pernah bisa dipercaya. Fallback-nya
+     * sama dengan aktif(): sistem tidak boleh mati di pergantian bulan.
+     */
+    public static function untukTanggal(string $tanggal): ?self
+    {
+        $t = \App\Services\TimezoneHelper::parse($tanggal);
+
+        return static::where('bulan', (int) $t->format('n'))
+                ->where('tahun', (int) $t->format('Y'))
+                ->first()
+            ?? static::aktif();
     }
 
     /** Apakah sudah ada periode untuk bulan sistem saat ini (agar admin bisa diingatkan). */

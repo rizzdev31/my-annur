@@ -428,11 +428,19 @@ class DashboardController extends Controller
         $tahsinHariIni   = TahsinPenilaian::whereDate('tanggal', $tgl)->count();
         $tasmiPending    = TugasTasmi::where('status', 'ditugaskan')->count();
 
-        $ctrlHariIni     = ControllingAbsensi::whereDate('tanggal', $tgl)->count();
-        $ctrlAlert       = ControllingAbsensi::whereDate('tanggal', $tgl)->whereIn('status', ['telat', 'alpha'])->count();
+        // `bukanUji()`: angka kegiatan santri di dashboard tidak boleh ikut
+        // menghitung baris hasil uji coba absensi kegiatan.
+        // `dinilai()`: membuka sesi menulis roster lebih dulu ('belum'), jadi
+        // tanpa penyaring ini kartu dashboard melaporkan 88 "absensi hari ini"
+        // pada detik sesi dibuka — padahal belum ada satu pun yang diabsen.
+        $ctrlHariIni     = ControllingAbsensi::bukanUji()->dinilai()->whereDate('tanggal', $tgl)->count();
+        $ctrlAlert       = ControllingAbsensi::bukanUji()->whereDate('tanggal', $tgl)->whereIn('status', ['telat', 'alpha'])->count();
 
         $eksekusiHariIni = OutboxLaporan::whereIn('jenis', ['pelanggaran', 'apresiasi', 'konselor'])->whereDate('created_at', $tgl)->count();
-        $eksekusiPending = OutboxLaporan::whereIn('jenis', ['pelanggaran', 'apresiasi', 'konselor'])->whereIn('status', ['pending', 'failed'])->count();
+        // `ditahan` ikut dihitung: laporan yang menunggu integrasi dinyalakan
+        // tetap pekerjaan yang belum selesai. Tanpa ini, menyalakan mode pending
+        // membuat angka ini jatuh ke nol dan laporannya lenyap dari pandangan.
+        $eksekusiPending = OutboxLaporan::whereIn('jenis', ['pelanggaran', 'apresiasi', 'konselor'])->whereIn('status', ['pending', 'failed', 'ditahan'])->count();
 
         $piketHariIni    = PiketJadwal::whereDate('tanggal', $tgl)->count();
         $sanggahPending  = PiketPenilaian::where('status_sanggah', 'diajukan')->count();

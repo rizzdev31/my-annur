@@ -27,6 +27,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'role'      => \App\Http\Middleware\RoleMiddleware::class,
             'role.api'  => \App\Http\Middleware\RoleApiMiddleware::class,
             'device.token' => \App\Http\Middleware\VerifyDeviceToken::class,
+            // Form absen kegiatan santri: kunci perangkat per lingkup, bukan akun.
+            'petugas.kegiatan' => \App\Http\Middleware\VerifyPetugasKegiatan::class,
             'akses'     => \App\Http\Middleware\AksesModul::class,
         ]);
     })

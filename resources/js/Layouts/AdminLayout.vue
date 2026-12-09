@@ -254,6 +254,7 @@
                     :active="isActive('admin.smart-habbit')"
                     :collapsed="!sidebarOpen">
                     <SidebarSubItem :href="route('admin.smart-habbit.controlling.index')" label="Setting Controlling" />
+                    <SidebarSubItem :href="route('admin.smart-habbit.controlling.sesi.index')" label="Papan Sesi Kegiatan" />
                     <SidebarSubItem :href="route('admin.smart-habbit.controlling.scan')" label="Scan Kiosk" />
                     <SidebarSubItem :href="route('admin.smart-habbit.controlling.kartu')" label="Kartu Barcode" />
                     <SidebarSubItem :href="route('admin.smart-habbit.controlling.rekap')" label="Rekap Controlling" />
@@ -794,6 +795,7 @@ const menuLinks = computed(() => {
         { label: 'Materi Tahsin', href: r('admin.smart-education.materi-tahsin.index'), icon: 'book' },
         { label: 'Monitoring Tahsin', href: r('admin.smart-education.tahsin-monitoring.index'), icon: 'bar-chart' },
         { label: 'Setting Controlling', href: r('admin.smart-habbit.controlling.index'), icon: 'qrcode' },
+        { label: 'Papan Sesi Kegiatan Santri', href: r('admin.smart-habbit.controlling.sesi.index'), icon: 'monitor' },
         { label: 'Scan Kiosk Controlling', href: r('admin.smart-habbit.controlling.scan'), icon: 'qrcode' },
         { label: 'Kartu Barcode', href: r('admin.smart-habbit.controlling.kartu'), icon: 'qrcode' },
         { label: 'Rekap Controlling', href: r('admin.smart-habbit.controlling.rekap'), icon: 'chart' },

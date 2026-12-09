@@ -77,6 +77,7 @@ use App\Http\Controllers\Superadmin\Education\TahsinController as EducationTahsi
 use App\Http\Controllers\Superadmin\SmartHabbit\ControllingSettingController;
 use App\Http\Controllers\Superadmin\SmartHabbit\EksekusiController as SmartEksekusiController;
 use App\Http\Controllers\Superadmin\SmartHabbit\ControllingRekapController;
+use App\Http\Controllers\Superadmin\SmartHabbit\ControllingSesiController;
 use App\Http\Controllers\Superadmin\Piket\KategoriController as PiketKategoriController;
 use App\Http\Controllers\Superadmin\Piket\JadwalController as PiketJadwalController;
 use App\Http\Controllers\Superadmin\Piket\SanggahController as PiketSanggahController;
@@ -110,6 +111,21 @@ Route::prefix('tamu')->name('tamu.')->group(function () {
     Route::get('/{token}/notulensi', [\App\Http\Controllers\Publik\BukuTamuController::class, 'notulensi'])
         ->middleware('throttle:60,1')->name('notulensi');
 });
+
+// ── ABSEN KEGIATAN SANTRI (PETUGAS SANTRI) ───────────────────────────────────
+// Tanpa login, tapi bukan publik: dijaga kunci perangkat per lingkup yang
+// disimpan di DB (lihat VerifyPetugasKegiatan & ControllingPetugas). Dipakai
+// di HP asrama — satu ketukan petugas = satu permintaan kecil, jadi batas
+// lajunya dibuat lapang untuk 88 nama berturut-turut.
+Route::prefix('absen-kegiatan')->name('absen-kegiatan.')
+    ->middleware(['petugas.kegiatan', 'throttle:240,1'])->group(function () {
+        Route::get('/', [\App\Http\Controllers\Publik\AbsenKegiatanController::class, 'papan'])->name('papan');
+        Route::post('/buka', [\App\Http\Controllers\Publik\AbsenKegiatanController::class, 'buka'])->name('buka');
+        Route::get('/sesi/{sesi}', [\App\Http\Controllers\Publik\AbsenKegiatanController::class, 'form'])->name('form');
+        Route::post('/sesi/{sesi}/tandai', [\App\Http\Controllers\Publik\AbsenKegiatanController::class, 'tandai'])->name('tandai');
+        Route::post('/sesi/{sesi}/sisanya', [\App\Http\Controllers\Publik\AbsenKegiatanController::class, 'sisanya'])->name('sisanya');
+        Route::post('/sesi/{sesi}/tutup', [\App\Http\Controllers\Publik\AbsenKegiatanController::class, 'tutup'])->name('tutup');
+    });
 
 Route::get('/guru/{any?}', fn () => view('guru'))
     ->where('any', '.*')
@@ -907,6 +923,22 @@ Route::prefix('admin')
             Route::delete('controlling/kegiatan/{kegiatan}', [ControllingSettingController::class, 'kegiatanDestroy'])->name('controlling.kegiatan.destroy');
             Route::post('controlling/jadwal', [ControllingSettingController::class, 'jadwalStore'])->name('controlling.jadwal.store');
             Route::delete('controlling/jadwal/{jadwal}', [ControllingSettingController::class, 'jadwalDestroy'])->name('controlling.jadwal.destroy');
+            // Papan sesi kegiatan santri (T2/T4): yang dibaca di sini adalah
+            // sesi yang TIDAK terlaksana & TIDAK lengkap — ukuran kedisiplinan
+            // pengurus, bukan bahan untuk mengalpha santri.
+            Route::get('controlling/sesi', [ControllingSesiController::class, 'index'])->name('controlling.sesi.index');
+            Route::get('controlling/sesi/{sesi}', [ControllingSesiController::class, 'detail'])->name('controlling.sesi.detail');
+            Route::post('controlling/sesi/buka', [ControllingSesiController::class, 'buka'])->name('controlling.sesi.buka');
+            Route::post('controlling/sesi/tiadakan', [ControllingSesiController::class, 'tiadakan'])->name('controlling.sesi.tiadakan');
+            Route::post('controlling/sesi/{sesi}/tutup', [ControllingSesiController::class, 'tutup'])->name('controlling.sesi.tutup');
+            Route::post('controlling/sesi/{sesi}/buka-ulang', [ControllingSesiController::class, 'bukaUlang'])->name('controlling.sesi.buka-ulang');
+            Route::post('controlling/sesi/{sesi}/tandai', [ControllingSesiController::class, 'tandai'])->name('controlling.sesi.tandai');
+
+            // Petugas absen kegiatan (kunci perangkat per lingkup)
+            Route::post('controlling/petugas', [ControllingSettingController::class, 'petugasStore'])->name('controlling.petugas.store');
+            Route::put('controlling/petugas/{petugas}', [ControllingSettingController::class, 'petugasUpdate'])->name('controlling.petugas.update');
+            Route::post('controlling/petugas/{petugas}/kunci', [ControllingSettingController::class, 'petugasKunci'])->name('controlling.petugas.kunci');
+            Route::delete('controlling/petugas/{petugas}', [ControllingSettingController::class, 'petugasDestroy'])->name('controlling.petugas.destroy');
             // Kiosk scan (web admin)
             Route::get('controlling/scan', [ControllingSettingController::class, 'scanPage'])->name('controlling.scan');
             Route::post('controlling/scan', [ControllingSettingController::class, 'scanSubmit'])->name('controlling.scan.submit');

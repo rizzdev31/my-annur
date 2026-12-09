@@ -6,7 +6,7 @@
         <div class="flex items-center justify-between mb-5 gap-3 flex-wrap">
             <div>
                 <h2 class="text-xl font-semibold text-gray-900">Rekap Controlling</h2>
-                <p class="text-sm text-gray-400 mt-0.5">Kehadiran santri (hadir/telat/alpha) & kegiatan berjalan per periode.</p>
+                <p class="text-sm text-gray-400 mt-0.5">Kehadiran santri per periode. Persentase dihitung dari yang DINILAI saja — izin, sakit, dan yang belum ditandai petugas tidak ikut jadi penyebut.</p>
             </div>
             <div class="flex items-end gap-2">
                 <select v-model.number="f.periode_id" @change="apply" :class="inp">
@@ -162,6 +162,10 @@ const badge = (s) => ({
     telat: 'text-xs font-semibold px-2 py-0.5 rounded bg-amber-50 text-amber-700',
     alpha: 'text-xs font-semibold px-2 py-0.5 rounded bg-red-50 text-red-600',
     izin: 'text-xs font-semibold px-2 py-0.5 rounded bg-sky-50 text-sky-700',
+    sakit: 'text-xs font-semibold px-2 py-0.5 rounded bg-violet-50 text-violet-700',
+    // 'belum' bukan penilaian — petugas belum menandainya. Warnanya netral
+    // supaya tidak terbaca sebagai pelanggaran santri.
+    belum: 'text-xs font-semibold px-2 py-0.5 rounded bg-gray-100 text-gray-500',
 }[s] ?? 'text-xs text-gray-500')
 
 const inp = 'px-3 py-2 rounded-xl border border-gray-200 text-sm focus:outline-none focus:border-indigo-500 bg-white'

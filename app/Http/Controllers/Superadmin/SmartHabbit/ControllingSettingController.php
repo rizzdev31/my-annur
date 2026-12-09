@@ -6,7 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\ControllingPeriode;
 use App\Models\ControllingKegiatan;
 use App\Models\ControllingJadwal;
+use App\Models\ControllingPetugas;
+use App\Models\Kelas;
+use App\Services\ControllingPesertaService;
+use App\Services\SasaranSantriService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
@@ -22,7 +27,7 @@ class ControllingSettingController extends Controller
         7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
     ];
 
-    public function index(Request $request)
+    public function index(Request $request, ControllingPesertaService $peserta)
     {
         $periodeAktif = ControllingPeriode::aktif();
         $periodeId    = $request->periode_id ? (int) $request->periode_id : $periodeAktif?->id;
@@ -31,7 +36,7 @@ class ControllingSettingController extends Controller
             'periodeList'   => ControllingPeriode::orderByDesc('tahun')->orderByDesc('bulan')->get()
                 ->map(fn($p) => [
                     'id' => $p->id, 'nama' => $p->nama, 'bulan' => $p->bulan, 'tahun' => $p->tahun,
-                    'is_aktif' => $p->is_aktif,
+                    'is_aktif' => $p->is_aktif, 'is_uji' => $p->is_uji,
                     'bulan_label' => (self::NAMA_BULAN[$p->bulan] ?? $p->bulan) . ' ' . $p->tahun,
                     'jumlah_jadwal' => ControllingJadwal::where('periode_id', $p->id)->count(),
                 ]),
@@ -40,7 +45,35 @@ class ControllingSettingController extends Controller
             'bulanOpsi'     => collect(self::NAMA_BULAN)->map(fn($nama, $v) => ['v' => $v, 'label' => $nama])->values(),
             // Peringatan pergantian bulan: apakah periode untuk bulan sistem sudah dibuat.
             'bulanIni'          => ['ada' => ControllingPeriode::adaBulanIni(), 'label' => self::NAMA_BULAN[(int) now()->format('n')] . ' ' . now()->format('Y')],
-            'kegiatanList'  => ControllingKegiatan::orderBy('jenis')->orderBy('nama')->get(),
+            // Jumlah peserta ditampilkan di sini, SEBELUM kegiatan dijadwalkan.
+            // Lingkup yang salah paling murah ketahuan di layar ini: "Subuh Putri
+            // · 168 santri" langsung terlihat keliru, sedangkan kalau baru
+            // ketahuan dari form petugas, 88 ketukan sudah terbuang.
+            'kegiatanList'  => ControllingKegiatan::orderBy('jenis')->orderBy('nama')->get()
+                ->map(fn($k) => [
+                    'id' => $k->id, 'nama' => $k->nama, 'jenis' => $k->jenis,
+                    'lingkup' => $k->lingkup, 'tempat' => $k->tempat,
+                    'sasaran' => $k->sasaran, 'sasaran_nilai' => $k->sasaran_nilai ?? [],
+                    'keterangan' => $k->keterangan, 'is_aktif' => $k->is_aktif,
+                    'ringkas'    => $peserta->ringkasSasaran($k),
+                    'jumlah_peserta' => $peserta->jumlah($k),
+                ]),
+            // Hanya kelas yang keanggotaannya masih dipakai — kelas sekolah &
+            // pesantren. Kelas tahfidz/tahsin disaring lewat sasaran 'program'.
+            'kelasOpsi'     => Kelas::aktif()->reguler()->orderBy('nama')
+                ->get(['id', 'nama', 'jenis', 'tingkat'])
+                ->map(fn($k) => ['id' => $k->id, 'nama' => $k->nama, 'jenis' => $k->jenis]),
+            'lingkupOpsi'   => [
+                ['v' => 'putra', 'label' => 'Putra saja'],
+                ['v' => 'putri', 'label' => 'Putri saja'],
+                ['v' => 'semua', 'label' => 'Putra & Putri (gabungan)'],
+            ],
+            'sasaranOpsi'   => [
+                ['v' => 'semua',   'label' => 'Semua dalam lingkup'],
+                ['v' => 'jenjang', 'label' => 'Jenjang tertentu (SMP / SMA)'],
+                ['v' => 'kelas',   'label' => 'Kelas tertentu'],
+                ['v' => 'program', 'label' => 'Program Quran (tahsin / tahfidz)'],
+            ],
             'jadwalList'    => $periodeId
                 ? ControllingJadwal::with('kegiatan')
                     ->where('periode_id', $periodeId)
@@ -49,12 +82,31 @@ class ControllingSettingController extends Controller
                     ->map(fn($j) => [
                         'id' => $j->id, 'kegiatan_id' => $j->kegiatan_id,
                         'kegiatan' => $j->kegiatan?->nama ?? '—', 'jenis' => $j->kegiatan?->jenis,
+                        // Lingkup dibawa ke baris jadwal: dua kegiatan bernama mirip
+                        // di asrama berbeda tidak boleh terlihat sama di layar.
+                        'lingkup' => $j->kegiatan?->lingkup ?? 'semua',
+                        'tempat'  => $j->kegiatan?->tempat,
                         'hari' => $j->hari, 'jam_mulai' => substr($j->jam_mulai, 0, 5),
                         'jam_selesai' => substr($j->jam_selesai, 0, 5),
                         'ambang_telat_menit' => $j->ambang_telat_menit, 'is_aktif' => $j->is_aktif,
                     ])
                 : [],
             'hariOpsi' => ['senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu', 'ahad'],
+
+            // Petugas absen = kunci perangkat per lingkup, bukan akun (K5).
+            'petugasList' => ControllingPetugas::orderBy('lingkup')->orderBy('nama')->get()
+                ->map(fn($p) => [
+                    'id' => $p->id, 'nama' => $p->nama, 'lingkup' => $p->lingkup,
+                    'is_aktif' => $p->is_aktif, 'keterangan' => $p->keterangan,
+                    'terakhir_dipakai' => $p->terakhir_dipakai?->timezone(\App\Services\TimezoneHelper::TZ)
+                        ->format('d/m/Y H:i'),
+                ]),
+
+            // Kunci HANYA pernah muncul sekali, lewat flash — begitu halaman
+            // disegarkan ia hilang dan tidak ada cara membacanya lagi (yang
+            // tersimpan hanya sha256-nya). Pola yang sama dengan kode
+            // aktivasi akun wali.
+            'kunciBaru' => session('kunci_baru'),
         ]);
     }
 
@@ -67,6 +119,9 @@ class ControllingSettingController extends Controller
             // Opsional: salin seluruh jadwal dari periode lain → kegiatan berjalan
             // di bulan ini juga (carry-over), lalu boleh ditambah/dikurangi (override).
             'salin_dari' => 'nullable|integer|exists:controlling_periode,id',
+            // Periode KARANTINA PENGUJIAN: absensinya tidak terkirim ke wali/RamahAnak,
+            // tidak terbaca laporan, dan bisa dibuang dengan `controlling:bersihkan-uji`.
+            'is_uji'     => 'boolean',
         ]);
 
         // Cegah duplikat bulan+tahun (1 periode per bulan).
@@ -78,6 +133,7 @@ class ControllingSettingController extends Controller
         DB::transaction(function () use ($d, $nama) {
             $periode = ControllingPeriode::create([
                 'nama' => $nama, 'bulan' => $d['bulan'], 'tahun' => $d['tahun'], 'is_aktif' => false,
+                'is_uji' => (bool) ($d['is_uji'] ?? false),
             ]);
             if (!empty($d['salin_dari'])) {
                 $this->salinJadwal((int) $d['salin_dari'], $periode->id);
@@ -85,6 +141,7 @@ class ControllingSettingController extends Controller
         });
 
         $extra = !empty($d['salin_dari']) ? ' (jadwal disalin dari periode lain)' : '';
+        $extra .= !empty($d['is_uji']) ? ' — MODE UJI COBA: datanya tidak dikirim ke wali/RamahAnak dan bisa dibuang.' : '';
         return back()->with('success', "Periode {$nama} ditambahkan{$extra}.");
     }
 
@@ -103,6 +160,10 @@ class ControllingSettingController extends Controller
         DB::transaction(function () use ($periode, $bulan, $tahun, $nama) {
             $baru = ControllingPeriode::create([
                 'nama' => $nama, 'bulan' => $bulan, 'tahun' => $tahun, 'is_aktif' => false,
+                // Sifat uji ikut tersalin. Tanpa ini, duplikat periode uji akan
+                // jadi periode SUNGGUHAN tanpa ada yang menyadarinya — dan WA ke
+                // wali mulai mengalir dari jadwal yang masih berisi latihan.
+                'is_uji' => (bool) $periode->is_uji,
             ]);
             $this->salinJadwal($periode->id, $baru->id);
         });
@@ -144,33 +205,172 @@ class ControllingSettingController extends Controller
     }
 
     // ── Kegiatan (master) ───────────────────────────────────────────────────
+
+    /**
+     * Validasi kegiatan + normalisasi sasaran.
+     *
+     * Dipakai store & update supaya aturan lingkup/sasaran tidak punya dua
+     * salinan yang bisa berbeda — persisnya alasan yang sama kenapa roster
+     * hanya boleh punya satu pintu.
+     */
+    private function validasiKegiatan(Request $request, bool $update = false): array
+    {
+        $aturan = [
+            'nama'          => 'required|string|max:100',
+            'jenis'         => 'required|in:harian,kajian',
+            'lingkup'       => 'required|in:putra,putri,semua',
+            'tempat'        => 'nullable|string|max:100',
+            'sasaran'       => 'required|in:semua,jenjang,kelas,program',
+            'sasaran_nilai' => 'nullable|array',
+            'keterangan'    => 'nullable|string|max:255',
+        ];
+        if ($update) {
+            $aturan['is_aktif'] = 'boolean';
+        }
+        $d = $request->validate($aturan);
+
+        $nilai = array_values(array_filter(
+            (array) ($d['sasaran_nilai'] ?? []),
+            fn($v) => $v !== null && $v !== '' && $v !== []
+        ));
+
+        // Penyempit yang nilainya kosong berarti kegiatan TANPA PESERTA (lihat
+        // ControllingPesertaService). Ditolak di sini, bukan dibiarkan terbit:
+        // kalau lolos, kesalahannya baru ketahuan saat petugas membuka form
+        // absen di masjid dan daftarnya kosong.
+        if ($d['sasaran'] !== 'semua' && !$nilai) {
+            throw ValidationException::withMessages([
+                'sasaran_nilai' => 'Isi sasarannya dulu — sasaran kosong berarti kegiatan ini tidak punya peserta.',
+            ]);
+        }
+
+        $sah = match ($d['sasaran']) {
+            'jenjang' => !array_diff($nilai, SasaranSantriService::JENJANG),
+            'program' => !array_diff($nilai, ['tahsin', 'tahfidz']),
+            'kelas'   => Kelas::whereIn('id', array_map('intval', $nilai))->count() === count($nilai),
+            default   => true,
+        };
+        if (!$sah) {
+            throw ValidationException::withMessages(['sasaran_nilai' => 'Isi sasaran tidak dikenali.']);
+        }
+
+        $d['sasaran_nilai'] = $d['sasaran'] === 'semua'
+            ? null
+            : ($d['sasaran'] === 'kelas' ? array_map('intval', $nilai) : $nilai);
+
+        return $d;
+    }
+
+    /** Pesan simpan yang menyebut jumlah peserta — lingkup salah ketahuan seketika. */
+    private function pesanKegiatan(ControllingKegiatan $kegiatan, string $kata): string
+    {
+        $svc = app(ControllingPesertaService::class);
+        $n   = $svc->jumlah($kegiatan);
+
+        return "Kegiatan {$kegiatan->nama} {$kata} — {$svc->ringkasSasaran($kegiatan)}: {$n} santri peserta."
+            . ($n === 0 ? ' PERIKSA LINGKUP/SASARANNYA: tidak ada santri yang menjadi pesertanya.' : '');
+    }
+
     public function kegiatanStore(Request $request)
     {
-        $d = $request->validate([
-            'nama'       => 'required|string|max:100',
-            'jenis'      => 'required|in:harian,kajian',
-            'keterangan' => 'nullable|string|max:255',
-        ]);
-        ControllingKegiatan::create($d + ['is_aktif' => true]);
-        return back()->with('success', 'Kegiatan ditambahkan.');
+        $kegiatan = ControllingKegiatan::create($this->validasiKegiatan($request) + ['is_aktif' => true]);
+
+        return back()->with('success', $this->pesanKegiatan($kegiatan, 'ditambahkan'));
     }
 
     public function kegiatanUpdate(Request $request, ControllingKegiatan $kegiatan)
     {
-        $d = $request->validate([
-            'nama'       => 'required|string|max:100',
-            'jenis'      => 'required|in:harian,kajian',
-            'keterangan' => 'nullable|string|max:255',
-            'is_aktif'   => 'boolean',
-        ]);
-        $kegiatan->update($d);
-        return back()->with('success', 'Kegiatan diperbarui.');
+        $kegiatan->update($this->validasiKegiatan($request, true));
+
+        return back()->with('success', $this->pesanKegiatan($kegiatan->refresh(), 'diperbarui'));
     }
 
     public function kegiatanDestroy(ControllingKegiatan $kegiatan)
     {
+        // Hapus kegiatan = hapus jadwal DAN absensinya (FK cascade). Untuk
+        // kegiatan yang sudah punya kehadiran SUNGGUHAN itu bukan "hapus
+        // master", itu menghapus riwayat santri tanpa jejak. Nonaktifkan saja.
+        $riwayat = \App\Models\ControllingAbsensi::where('kegiatan_id', $kegiatan->id)
+            ->where('is_uji', false)->count();
+        if ($riwayat > 0) {
+            return back()->withErrors(['nama' =>
+                "Kegiatan {$kegiatan->nama} sudah punya {$riwayat} baris absensi sungguhan. " .
+                'Nonaktifkan kegiatannya (ubah → tidak aktif) agar riwayat kehadiran santri tidak hilang.']);
+        }
+
         $kegiatan->delete();
+
         return back()->with('success', 'Kegiatan dihapus.');
+    }
+
+    // ── Petugas absen (kunci perangkat) ───────────────────────────────────
+
+    public function petugasStore(Request $request)
+    {
+        $d = $request->validate([
+            'nama'       => 'required|string|max:100',
+            'lingkup'    => 'required|in:putra,putri,semua',
+            'keterangan' => 'nullable|string|max:255',
+        ]);
+
+        $kunci = ControllingPetugas::kunciBaru();
+        $petugas = ControllingPetugas::create($d + [
+            'token_hash' => ControllingPetugas::hash($kunci),
+            'is_aktif'   => true,
+        ]);
+
+        return back()
+            ->with('kunci_baru', $this->bentukKunci($petugas, $kunci))
+            ->with('success', "Petugas {$petugas->nama} ditambahkan. Kunci di bawah hanya tampil SEKALI.");
+    }
+
+    public function petugasUpdate(Request $request, ControllingPetugas $petugas)
+    {
+        $d = $request->validate([
+            'nama'       => 'required|string|max:100',
+            'lingkup'    => 'required|in:putra,putri,semua',
+            'keterangan' => 'nullable|string|max:255',
+            'is_aktif'   => 'boolean',
+        ]);
+        $petugas->update($d);
+
+        return back()->with('success', "Petugas {$petugas->nama} diperbarui.");
+    }
+
+    /**
+     * Terbitkan kunci baru — yang lama MATI seketika.
+     *
+     * Itu inti K5: HP hilang atau pengurus berganti tidak memerlukan deploy,
+     * cukup satu tombol. Dan karena yang tersimpan hanya hashnya, kunci yang
+     * hilang memang tidak bisa dibacakan lagi — hanya diganti.
+     */
+    public function petugasKunci(ControllingPetugas $petugas)
+    {
+        $kunci = ControllingPetugas::kunciBaru();
+        $petugas->update(['token_hash' => ControllingPetugas::hash($kunci), 'is_aktif' => true]);
+
+        return back()
+            ->with('kunci_baru', $this->bentukKunci($petugas, $kunci))
+            ->with('success', "Kunci {$petugas->nama} diganti. Kunci lama tidak berlaku lagi.");
+    }
+
+    public function petugasDestroy(ControllingPetugas $petugas)
+    {
+        // Sesi yang pernah dibuka petugas ini tetap ada (FK nullOnDelete);
+        // jejak namanya sudah tersimpan sebagai teks di `dibuka_oleh`.
+        $petugas->delete();
+
+        return back()->with('success', 'Petugas dihapus. Kuncinya tidak berlaku lagi.');
+    }
+
+    private function bentukKunci(ControllingPetugas $petugas, string $kunci): array
+    {
+        return [
+            'nama'    => $petugas->nama,
+            'lingkup' => $petugas->labelLingkup(),
+            'kunci'   => $kunci,
+            'tautan'  => route('absen-kegiatan.papan') . '?kunci=' . $kunci,
+        ];
     }
 
     // ── Jadwal (per periode) ──────────────────────────────────────────────

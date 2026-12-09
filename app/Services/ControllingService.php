@@ -26,6 +26,7 @@ class ControllingService
     public function __construct(
         private AbsensiRamahAnak $absensi,
         private WaService $wa,
+        private ControllingPesertaService $peserta,
     ) {}
 
     /** Pesan WA kehadiran kegiatan untuk wali santri. */
@@ -47,6 +48,19 @@ class ControllingService
             throw new \DomainException('Belum ada periode controlling yang aktif.', 422);
         }
 
+        // Karantina pengujian: periode yang ditandai uji TIDAK pernah mengirim
+        // apa pun ke luar sistem (WA wali, RamahAnak) dan tidak terbaca laporan.
+        // Gerbangnya di sini — di hulu — bukan di FONNTE_ENABLED/RAMAHANAK_ENABLED,
+        // karena data uji tidak layak dicatat sebagai antrean sama sekali.
+        //
+        // Ini BUKAN yang menahan pengiriman saat integrasinya dipending (K7,
+        // 8 Des 2026). Penundaan itu urusan statusnya sendiri: selama
+        // ramahanak/fonnte `enabled=false`, barisnya lahir `ditahan` dan
+        // melepasnya butuh `ramahanak:lepas`. Dipisah karena dua hal yang
+        // berbeda: `is_uji` soal data yang tidak sungguhan, `ditahan` soal
+        // penerima yang belum siap — dan periode sungguhan tetap harus tertahan.
+        $uji = (bool) $periode->is_uji;
+
         $now   = TimezoneHelper::now();
         $today = $now->toDateString();
         $hari  = TimezoneHelper::namaHariDB($now);
@@ -66,6 +80,22 @@ class ControllingService
 
         if ($kandidat->isEmpty()) {
             throw new \DomainException('Tidak ada kegiatan absen yang aktif saat ini (window sudah tutup).', 422);
+        }
+
+        // Hanya kegiatan yang menjadikan santri ini PESERTA (T1). Satu pintu
+        // roster, sama dengan yang dipakai form petugas & penutup sesi.
+        //
+        // Dua hal sekaligus: (a) santri putra yang menempel kartunya saat subuh
+        // memilih kegiatan subuh PUTRA walau kegiatan putri juga sedang terbuka,
+        // dan (b) santri yang bukan peserta ditolak, bukan dicatat diam-diam di
+        // kegiatan asrama sebelah.
+        $kandidat = $kandidat->filter(
+            fn ($c) => $c['j']->kegiatan && $this->peserta->cocok($santri, $c['j']->kegiatan)
+        );
+
+        if ($kandidat->isEmpty()) {
+            throw new \DomainException(
+                "{$santri->nama_lengkap} bukan peserta kegiatan yang sedang dibuka saat ini.", 422);
         }
 
         // Prioritas: kegiatan yang MASIH dalam window utama (hadir) menang atas masa-tenggang
@@ -92,11 +122,12 @@ class ControllingService
                 'status'      => $status,
                 'jam_scan'    => $jamScan,
                 'petugas'     => $petugas,
+                'is_uji'      => $uji,
             ]
         );
 
         // Telat → kirim ke RamahAnak (kode dari config). Hadir tidak dikirim.
-        if ($status === 'telat' && !$abs->dikirim_outbox) {
+        if ($status === 'telat' && !$uji && !$abs->dikirim_outbox) {
             $terkirim = $this->absensi->kirim(
                 $santri->nip, 'telat', $today,
                 $jadwal->kegiatan?->nama ?? 'Kegiatan',
@@ -106,9 +137,11 @@ class ControllingService
         }
 
         // Notifikasi WA wali (hadir/telat) — idempotent per baris absensi.
-        $this->wa->enqueue('controlling', $santri,
-            $this->pesanControlling($santri, $status, $jadwal->kegiatan?->nama ?? 'Kegiatan', $today, $jamScan),
-            'WA-CTRL-' . $abs->id);
+        if (!$uji) {
+            $this->wa->enqueue('controlling', $santri,
+                $this->pesanControlling($santri, $status, $jadwal->kegiatan?->nama ?? 'Kegiatan', $today, $jamScan),
+                'WA-CTRL-' . $abs->id);
+        }
 
         return $this->hasil($santri, $jadwal, $status, $jamScan, false);
     }
@@ -125,15 +158,21 @@ class ControllingService
     }
 
     /**
-     * Tandai ALPHA santri yang tak hadir pada kegiatan yang window-nya sudah TUTUP
-     * (jam_selesai + ambang). Lewati hari libur. Alpha juga dikirim ke RamahAnak.
+     * Tandai ALPHA PESERTA yang tak hadir pada kegiatan yang window-nya sudah
+     * TUTUP (jam_selesai + ambang). Lewati hari libur. Alpha juga dikirim ke RamahAnak.
      * Return jumlah baris alpha dibuat.
+     *
+     * DIPENSIUNKAN (T0) — tidak lagi terjadwal dan hanya jalan dengan
+     * `controlling:auto-alpha --paksa`; penggantinya `controlling:tutup-sesi`
+     * (T2). Pesertanya tetap diperbaiki agar jalur paksa itu bukan jebakan:
+     * sejak T1 ia menagih peserta kegiatan, bukan seluruh santri aktif.
      */
     public function autoAlpha(?string $tanggal = null): int
     {
         $periode = ControllingPeriode::aktif();
         if (!$periode) return 0;
 
+        $uji  = (bool) $periode->is_uji;   // lihat catatan karantina di scan()
         $tgl  = $tanggal ?: TimezoneHelper::today()->toDateString();
         $hari = TimezoneHelper::namaHariDB(Carbon::parse($tgl));
 
@@ -154,8 +193,6 @@ class ControllingService
                 return $now->gt($close);
             });
 
-        $santri = Santri::where('is_aktif', true)->get(['id', 'nip', 'nama_lengkap', 'no_whatsapp']);
-
         // Santri yang IZIN (disetujui) mencakup tanggal ini — termasuk izin pulang
         // Smart Health. Mereka DIKECUALIKAN dari Alpha → tercatat 'izin', tanpa WA.
         $izinIds = IzinSantri::where('status', 'disetujui')
@@ -166,11 +203,17 @@ class ControllingService
         $dibuat = 0;
 
         foreach ($jadwalList as $j) {
+            // PESERTA, bukan "semua santri aktif" (T1). Jadwal tanpa master
+            // kegiatan dilewati: tanpa kegiatan, lingkup & sasarannya tidak
+            // dapat ditentukan — dan menebaknya berarti mengalpha orang yang salah.
+            if (!$j->kegiatan) continue;
+            $peserta = $this->peserta->peserta($j->kegiatan, $tgl);
+
             $sudah = ControllingAbsensi::where('jadwal_id', $j->id)->whereDate('tanggal', $tgl)
                 ->pluck('santri_id')->all();
             $namaKeg = $j->kegiatan?->nama ?? 'Kegiatan';
 
-            foreach ($santri->whereNotIn('id', $sudah) as $s) {
+            foreach ($peserta->whereNotIn('id', $sudah) as $s) {
                 // Sedang izin → tandai 'izin' (dimaafkan), tidak kirim WA/RamahAnak.
                 if ($izinIds->has($s->id)) {
                     ControllingAbsensi::create([
@@ -182,6 +225,7 @@ class ControllingService
                         'status'      => 'izin',
                         'jam_scan'    => null,
                         'keterangan'  => 'Auto: sedang izin (disetujui).',
+                        'is_uji'      => $uji,
                     ]);
                     continue;
                 }
@@ -195,11 +239,12 @@ class ControllingService
                     'status'      => 'alpha',
                     'jam_scan'    => null,
                     'keterangan'  => 'Auto: tidak scan sampai window tutup.',
+                    'is_uji'      => $uji,
                 ]);
                 $dibuat++;
 
                 // Alpha → kirim ke RamahAnak (kode dari config; bisa dimatikan via .env).
-                if ($s->nip) {
+                if ($s->nip && !$uji) {
                     $terkirim = $this->absensi->kirim(
                         $s->nip, 'alpha', $tgl, $namaKeg, null, 'sistem-controlling', 'CTRL'
                     );
@@ -207,9 +252,11 @@ class ControllingService
                 }
 
                 // Notifikasi WA wali (alfa).
-                $this->wa->enqueue('controlling', $s,
-                    $this->pesanControlling($s, 'alpha', $namaKeg, $tgl, null),
-                    'WA-CTRL-' . $abs->id);
+                if (!$uji) {
+                    $this->wa->enqueue('controlling', $s,
+                        $this->pesanControlling($s, 'alpha', $namaKeg, $tgl, null),
+                        'WA-CTRL-' . $abs->id);
+                }
             }
         }
         return $dibuat;

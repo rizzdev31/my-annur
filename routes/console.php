@@ -40,10 +40,27 @@ Schedule::command('berita:sync')->hourly()->withoutOverlapping()->runInBackgroun
 // Auto-selesai peminjaman inventaris yang jam pemakaiannya sudah lewat (tiap 15 menit).
 Schedule::command('inventaris:auto-selesai')->everyFifteenMinutes()->withoutOverlapping();
 
-// Auto-Alpha Smart Controlling tiap menit: begitu window + toleransi tutup
-// (mis. subuh 05:00–05:15 toleransi 3' → tutup 05:18), yang belum scan langsung
-// ditandai ALPHA (≤1 menit setelah tutup). Idempotent + lewati hari libur.
-Schedule::command('controlling:auto-alpha')->everyMinute()->withoutOverlapping();
+// Auto-Alpha Smart Controlling — DIPENSIUNKAN (T0, 7 Des 2026). JANGAN
+// dijadwalkan ulang; penggantinya `controlling:tutup-sesi` datang di T2.
+//
+// Alasannya terukur. Perintah ini memakai `Santri::where('is_aktif',true)` tanpa
+// konsep peserta kegiatan, sehingga satu jadwal saja cukup untuk menulis 168
+// baris alpha per kegiatan (±1.500 baris/hari untuk 9 kegiatan) — langsung
+// terbaca wali di halaman "Kegiatan Pesantren". Dan karena window absen kini
+// dibuka-tutup petugas, "tidak ada yang mengabsen" TIDAK berarti semua santri
+// alpha; itu berarti kegiatannya tidak tercatat. Alpha hanya boleh lahir dari
+// tindakan manusia yang sadar (petugas menandai, atau admin menutup paksa).
+// Rinciannya: docs/BRAINSTORM-Absensi-Kegiatan-Santri.md §3.
+//
+// Schedule::command('controlling:auto-alpha')->everyMinute()->withoutOverlapping();
+
+// Penggantinya (T2): merapikan KEADAAN SESI, tidak pernah menulis absensi.
+// Tiap 10 menit — cukup rapat agar papan admin tidak basi, dan tidak ada
+// alasan menjalankannya tiap menit karena tidak ada yang mendesak untuk
+// ditulis. `--kemarin` dipakai sekali di dini hari untuk sesi larut malam
+// (mis. kegiatan 20.00 dengan batas tutup panjang) yang melewati tengah malam.
+Schedule::command('controlling:tutup-sesi')->everyTenMinutes()->withoutOverlapping();
+Schedule::command('controlling:tutup-sesi --kemarin')->dailyAt('01:10')->withoutOverlapping();
 
 // Auto-isi absensi mengajar (reguler/tahfidz/tahsin) jadi 'libur' tiap hari libur.
 // Dini hari agar siap sebelum jam mengajar; tidak bergantung guru membuka aplikasi.

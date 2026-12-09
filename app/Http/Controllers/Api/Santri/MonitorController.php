@@ -43,8 +43,15 @@ class MonitorController extends Controller
         $kbmTotal = (int) $kbm->sum();
         $kbmHadir = (int) ($kbm['hadir'] ?? 0);
 
-        // Smart Controlling bulan ini (breakdown)
-        $ctrl = ControllingAbsensi::where('santri_id', $s->id)->whereBetween('tanggal', [$dari, $sampai])
+        // Smart Controlling bulan ini (breakdown). Dua penyaring yang wajib:
+        //   • `bukanUji()` — hasil latihan petugas tidak boleh terbaca wali
+        //     sebagai kehadiran anaknya;
+        //   • `dinilai()`  — peserta yang petugasnya belum sentuh ('belum')
+        //     bukan kehadiran DAN bukan ketidakhadiran. Bila ia ikut jadi
+        //     penyebut, kelalaian pengurus mengabsen akan terbaca wali sebagai
+        //     persentase kehadiran anaknya yang jatuh.
+        $ctrl = ControllingAbsensi::bukanUji()->dinilai()
+            ->where('santri_id', $s->id)->whereBetween('tanggal', [$dari, $sampai])
             ->selectRaw('status, COUNT(*) c')->groupBy('status')->pluck('c', 'status');
         $ctrlTotal = (int) $ctrl->sum();
 
@@ -338,7 +345,12 @@ class MonitorController extends Controller
         $s = $request->user();
         [$dari, $sampai, $label] = $this->periode($request);
 
-        $rows = ControllingAbsensi::where('santri_id', $s->id)->whereBetween('tanggal', [$dari, $sampai])
+        // 'belum' TIDAK dibawa ke sini. Baris itu memang ada di roster, tapi
+        // artinya "pengurus belum menandai", dan itu bukan kabar tentang
+        // anaknya — menampilkannya hanya melahirkan pertanyaan yang tidak bisa
+        // dijawab wali. Yang belum ditandai dibaca admin di papan sesi.
+        $rows = ControllingAbsensi::bukanUji()->where('santri_id', $s->id)
+            ->whereBetween('tanggal', [$dari, $sampai])->where('status', '!=', 'belum')
             ->with('kegiatan:id,nama')->orderByDesc('tanggal')->get()
             ->map(fn($a) => [
                 'tanggal' => Carbon::parse($a->tanggal)->locale('id')->isoFormat('dd, D MMM'),
@@ -353,7 +365,7 @@ class MonitorController extends Controller
             'periode' => $label,
             // 'izin' ada di enum controlling_absensi tapi dulu tidak ikut
             // dihitung, jadi jumlah ringkasan tidak pernah sama dengan total.
-            'rekap' => ['hadir' => (int) ($rekap['hadir'] ?? 0), 'telat' => (int) ($rekap['telat'] ?? 0), 'izin' => (int) ($rekap['izin'] ?? 0), 'alpha' => (int) ($rekap['alpha'] ?? 0), 'total' => $rows->count()],
+            'rekap' => ['hadir' => (int) ($rekap['hadir'] ?? 0), 'telat' => (int) ($rekap['telat'] ?? 0), 'izin' => (int) ($rekap['izin'] ?? 0), 'sakit' => (int) ($rekap['sakit'] ?? 0), 'alpha' => (int) ($rekap['alpha'] ?? 0), 'total' => $rows->count()],
             'per_kegiatan' => $this->kelompokkan($rows, 'kegiatan'),
         ]]);
     }
