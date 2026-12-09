@@ -28,6 +28,13 @@ class KirimLaporanJob implements ShouldQueue
         $row = OutboxLaporan::find($this->outboxId);
         if (!$row || in_array($row->status, ['sent', 'duplicate'], true)) return;
 
+        // `ditahan` ditolak DI SINI juga, bukan hanya di hulu. Inilah satu-satunya
+        // tempat yang benar-benar memanggil API RamahAnak, jadi penjaga terakhir
+        // harus ada di sini: job yang sudah terlanjur masuk antrean sebelum
+        // integrasinya dipending tidak boleh lolos hanya karena ia lebih dulu
+        // dibuat daripada keputusannya.
+        if ($row->status === 'ditahan') return;
+
         $row->increment('attempts');
 
         $resp = match ($row->jenis) {

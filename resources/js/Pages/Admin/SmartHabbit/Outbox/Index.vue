@@ -11,12 +11,19 @@
             <button @click="sinkron" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">Tarik Kode Variabel</button>
         </div>
 
+        <!-- Spanduk ini dulu berbunyi "menumpuk sebagai pending", dan itulah
+             persoalannya: tumpukan pending akan terkirim serentak oleh satu
+             `ramahanak:flush` begitu sakelarnya dinyalakan. Sekarang kirimannya
+             DITAHAN, dan pelepasannya harus disengaja. -->
         <div v-if="!enabled" class="mb-4 rounded-xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-sm text-amber-800">
-            Integrasi RamahAnak <b>nonaktif</b> — kiriman menumpuk sebagai <b>pending</b> sampai diaktifkan & queue berjalan.
+            Integrasi RamahAnak <b>dipending</b> — kiriman baru ditandai
+            <b>ditahan</b> dan tidak akan terkirim, bahkan saat queue berjalan.
+            Setelah RamahAnak siap menerima: nyalakan <code class="px-1 rounded bg-amber-100">RAMAHANAK_ENABLED</code>,
+            lalu lepas bertahap dengan <code class="px-1 rounded bg-amber-100">php artisan ramahanak:lepas</code>.
         </div>
 
         <!-- Ringkasan -->
-        <div class="grid grid-cols-4 gap-3 mb-5">
+        <div class="grid grid-cols-3 sm:grid-cols-5 gap-3 mb-5">
             <div v-for="s in statKeys" :key="s.k" class="bg-white rounded-xl border border-gray-200 px-3 py-2.5 text-center">
                 <p :class="['text-2xl font-bold', s.color]">{{ ringkasan[s.k] ?? 0 }}</p>
                 <p class="text-xs text-gray-400 mt-1">{{ s.label }}</p>
@@ -27,6 +34,7 @@
         <div class="flex gap-2 mb-3">
             <select v-model="fStatus" @change="applyFilter" :class="inp + ' w-40'">
                 <option value="">Semua status</option>
+                <option value="ditahan">Ditahan</option>
                 <option value="pending">Pending</option>
                 <option value="sent">Terkirim</option>
                 <option value="duplicate">Duplicate</option>
@@ -66,7 +74,7 @@
                             <p v-else-if="o.ramahanak_laporan_id" class="text-emerald-600">RA#{{ o.ramahanak_laporan_id }} · {{ o.sent_at }}</p>
                         </td>
                         <td class="px-4 py-3 text-right">
-                            <button v-if="['failed','pending'].includes(o.status)" @click="retry(o)"
+                            <button v-if="['failed','pending','ditahan'].includes(o.status)" @click="retry(o)"
                                 class="px-3 py-1.5 rounded-lg text-xs font-medium border border-indigo-200 text-indigo-600 hover:bg-indigo-50">Kirim ulang</button>
                         </td>
                     </tr>
@@ -90,6 +98,10 @@ const props = defineProps({
 })
 
 const statKeys = [
+    // 'Ditahan' didahulukan: selama integrasi dipending, inilah satu-satunya
+    // kotak yang berisi angka — dan dulu ia tidak ada sama sekali, sehingga
+    // layar ini memperlihatkan empat nol di atas 3.087 baris.
+    { k: 'ditahan', label: 'Ditahan', color: 'text-amber-600' },
     { k: 'pending', label: 'Pending', color: 'text-gray-500' },
     { k: 'sent', label: 'Terkirim', color: 'text-emerald-600' },
     { k: 'duplicate', label: 'Duplicate', color: 'text-sky-600' },
@@ -98,8 +110,8 @@ const statKeys = [
 const fStatus = ref(props.filter.status ?? '')
 const fJenis = ref(props.filter.jenis ?? '')
 
-const label = (s) => ({ pending: 'Pending', sent: 'Terkirim (tunggu BK)', duplicate: 'Duplicate', failed: 'Gagal' }[s] ?? s)
-const cls = (s) => ({ pending: 'bg-gray-100 text-gray-600', sent: 'bg-emerald-50 text-emerald-700', duplicate: 'bg-sky-50 text-sky-700', failed: 'bg-red-50 text-red-600' }[s] ?? 'bg-gray-100')
+const label = (s) => ({ ditahan: 'Ditahan', pending: 'Pending', sent: 'Terkirim (tunggu BK)', duplicate: 'Duplicate', failed: 'Gagal' }[s] ?? s)
+const cls = (s) => ({ ditahan: 'bg-amber-50 text-amber-700', pending: 'bg-gray-100 text-gray-600', sent: 'bg-emerald-50 text-emerald-700', duplicate: 'bg-sky-50 text-sky-700', failed: 'bg-red-50 text-red-600' }[s] ?? 'bg-gray-100')
 
 const applyFilter = () => router.get(route('admin.smart-habbit.outbox.index'), { status: fStatus.value, jenis: fJenis.value }, { preserveState: true, preserveScroll: true })
 const retry = (o) => router.post(route('admin.smart-habbit.outbox.retry', o.id), {}, { preserveScroll: true })

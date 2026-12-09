@@ -95,8 +95,9 @@ class DashboardApiController extends Controller
         $tasmiPerlu = \App\Models\TugasTasmi::where('penguji_id', $tp->id)->where('status', 'ditugaskan')->count();
 
         $nama = $request->user()->name ?? '';
+        // `ditahan` ikut — lihat catatan di DashboardController.
         $eksekusiPending = \App\Models\OutboxLaporan::whereIn('jenis', ['pelanggaran', 'apresiasi', 'konselor'])
-            ->whereIn('status', ['pending', 'failed'])
+            ->whereIn('status', ['pending', 'failed', 'ditahan'])
             ->when($nama !== '', fn($q) => $q->where('actor', 'like', "%{$nama}%"))->count();
 
         return response()->json(['success' => true, 'data' => [

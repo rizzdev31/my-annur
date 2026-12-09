@@ -27,6 +27,10 @@ class KirimWaJob implements ShouldQueue
     {
         $row = WaOutbox::find($this->waOutboxId);
         if (!$row || in_array($row->status, ['sent', 'skipped'], true)) return;
+
+        // Penjaga terakhir sebelum pesan benar-benar meninggalkan sistem —
+        // lihat catatan sejenis di KirimLaporanJob.
+        if ($row->status === 'ditahan') return;
         if (!$row->tujuan) { $row->update(['status' => 'skipped', 'error' => 'nomor kosong']); return; }
 
         $row->increment('attempts');

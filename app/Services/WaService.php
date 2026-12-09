@@ -23,6 +23,15 @@ class WaService
     {
         $tujuan = $santri ? FonnteClient::normalisasiNomor($santri->no_whatsapp) : null;
 
+        // Tiga keadaan yang berbeda, dan hanya satu di antaranya berarti "nanti
+        // dicoba lagi":
+        //   skipped : tidak ada nomor tujuan — tidak akan pernah terkirim.
+        //   ditahan : nomornya ada, tapi integrasi WA sedang dipending.
+        //   pending : boleh terkirim, menunggu antrean.
+        // Tanpa `ditahan`, pesan yang lahir selama WA dipending menumpuk sebagai
+        // `pending` dan ikut terkirim beruntun begitu sakelarnya dinyalakan.
+        $aktif = (bool) config('fonnte.enabled');
+
         $row = WaOutbox::firstOrCreate(
             ['ref_id' => $refId],
             [
@@ -31,11 +40,11 @@ class WaService
                 'pesan'     => $pesan,
                 'media_url' => $mediaUrl,
                 'tujuan'    => $tujuan,
-                'status'    => $tujuan ? 'pending' : 'skipped',
+                'status'    => !$tujuan ? 'skipped' : ($aktif ? 'pending' : 'ditahan'),
             ]
         );
 
-        if ($row->wasRecentlyCreated && $row->status === 'pending' && config('fonnte.enabled')) {
+        if ($row->wasRecentlyCreated && $row->status === 'pending' && $aktif) {
             KirimWaJob::dispatch($row->id);
         }
 

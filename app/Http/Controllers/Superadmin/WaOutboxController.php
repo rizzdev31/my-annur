@@ -42,6 +42,9 @@ class WaOutboxController extends Controller
                 'sent'    => WaOutbox::where('status', 'sent')->count(),
                 'failed'  => WaOutbox::where('status', 'failed')->count(),
                 'skipped' => WaOutbox::where('status', 'skipped')->count(),
+                // Nomornya ada, tapi WA sedang dipending — beda dari `skipped`
+                // (tidak punya nomor) dan beda dari `failed` (sudah dicoba).
+                'ditahan' => WaOutbox::where('status', 'ditahan')->count(),
             ],
             'fonnte' => [
                 'aktif'     => (bool) config('fonnte.enabled'),

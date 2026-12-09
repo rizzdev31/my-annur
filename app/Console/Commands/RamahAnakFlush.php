@@ -37,6 +37,18 @@ class RamahAnakFlush extends Command
 
         // Jangan pernah sentuh yang sudah sukses.
         $statuses = array_values(array_diff($statuses, ['sent', 'duplicate']));
+
+        // `ditahan` SENGAJA tidak bisa dilepas dari sini. Perintah ini dibuat
+        // untuk mencoba ulang kiriman yang gagal, dan ia memproses seluruh
+        // tabel tanpa batas umur — bukan tempat yang pantas untuk memutuskan
+        // bahwa tiga bulan kejadian boleh mengalir sekaligus. Pelepasan punya
+        // perintahnya sendiri yang berpratinjau dan bisa dibatasi jumlah.
+        if (in_array('ditahan', $statuses, true)) {
+            $this->error('Status `ditahan` tidak dilepas dari sini.');
+            $this->line('Pakai: php artisan ramahanak:lepas --batas=100   (berpratinjau & bertahap)');
+
+            return self::FAILURE;
+        }
         if (empty($statuses)) {
             $this->error('Tidak ada status valid untuk diproses (sent/duplicate dilewati).');
             return self::FAILURE;

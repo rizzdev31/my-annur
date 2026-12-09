@@ -93,6 +93,10 @@ class EksekusiController extends Controller
                 'sent'      => OutboxLaporan::where('status', 'sent')->count(),
                 'duplicate' => OutboxLaporan::where('status', 'duplicate')->count(),
                 'failed'    => OutboxLaporan::where('status', 'failed')->count(),
+                // Wajib ditampilkan. Selama integrasi dipending hampir SELURUH
+                // baris berstatus ini; tanpa kotaknya, layar memperlihatkan
+                // empat angka nol dan monitor outbox tampak kosong.
+                'ditahan'   => OutboxLaporan::where('status', 'ditahan')->count(),
             ],
         ]);
     }
@@ -102,9 +106,21 @@ class EksekusiController extends Controller
         if (in_array($outbox->status, ['sent', 'duplicate'], true)) {
             return back()->with('error', 'Laporan sudah terkirim.');
         }
-        $outbox->update(['status' => 'pending', 'error' => null]);
-        if (config('ramahanak.enabled')) KirimLaporanJob::dispatch($outbox->id);
-        return back()->with('success', 'Dikirim ulang.');
+        // "Kirim ulang" tidak boleh menghasilkan `pending` selama integrasinya
+        // dipending — itu justru cara baris baru menyusup ke antrean yang
+        // sedang ditahan. Niat admin tetap dihormati (barisnya dibuka kembali),
+        // hanya saja dinyatakan apa adanya: belum terkirim, menunggu sakelar.
+        $aktif = (bool) config('ramahanak.enabled');
+        $outbox->update(['status' => $aktif ? 'pending' : 'ditahan', 'error' => null]);
+
+        if ($aktif) {
+            KirimLaporanJob::dispatch($outbox->id);
+            return back()->with('success', 'Dikirim ulang.');
+        }
+
+        return back()->with('success',
+            'Integrasi RamahAnak sedang dipending — laporan ditandai DITAHAN dan '
+            . 'akan ikut terkirim saat integrasinya dinyalakan (ramahanak:lepas).');
     }
 
     public function syncKode()

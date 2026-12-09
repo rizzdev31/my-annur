@@ -31,11 +31,16 @@
         </div>
 
         <!-- Ringkasan -->
-        <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-5">
+        <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-5">
             <div v-for="s in kartu" :key="s.key" @click="reload(s.key)"
                 :class="['rounded-xl border px-4 py-3 cursor-pointer transition-colors',
                     filterStatus === s.key ? 'ring-2 ring-indigo-300 ' + s.bg : s.bg]">
-                <p :class="['text-2xl font-bold', s.color]">{{ ringkasan[s.key] ?? 0 }}</p>
+                <!-- Kartu "Total" memakai kunci 'all' karena kunci itu sekaligus
+                     nilai saringannya, sedangkan controller mengirim angkanya
+                     sebagai `total` — jadi kartu ini selalu menampilkan 0 di atas
+                     49.107 baris. Dipetakan di sini, bukan dengan menduplikasi
+                     angkanya di controller. -->
+                <p :class="['text-2xl font-bold', s.color]">{{ (s.key === 'all' ? ringkasan.total : ringkasan[s.key]) ?? 0 }}</p>
                 <p class="text-xs text-gray-500">{{ s.label }}</p>
             </div>
         </div>
@@ -114,6 +119,9 @@ const kartu = [
     { key: 'sent',    label: 'Terkirim', bg: 'bg-emerald-50 border-emerald-100',color: 'text-emerald-600' },
     { key: 'failed',  label: 'Gagal',    bg: 'bg-red-50 border-red-100',       color: 'text-red-600' },
     { key: 'skipped', label: 'Dilewati', bg: 'bg-gray-50 border-gray-100',     color: 'text-gray-500' },
+    // 'Dilewati' = tidak punya nomor tujuan. 'Ditahan' = nomornya ada, tapi
+    // WA sedang dipending. Dua sebab yang berbeda, dua angka yang berbeda.
+    { key: 'ditahan', label: 'Ditahan',  bg: 'bg-amber-50 border-amber-100',   color: 'text-amber-600' },
 ]
 const detail = ref(null)
 const opts = { preserveScroll: true, preserveState: false }
@@ -128,9 +136,10 @@ async function retryGagal() {
 }
 function lihat(r) { detail.value = r }
 
-function label(s) { return { pending: 'Menunggu', sent: 'Terkirim', failed: 'Gagal', skipped: 'Dilewati' }[s] ?? s }
+function label(s) { return { pending: 'Menunggu', sent: 'Terkirim', failed: 'Gagal', skipped: 'Dilewati', ditahan: 'Ditahan' }[s] ?? s }
 function badge(s) {
     return { pending: 'bg-blue-50 text-blue-600', sent: 'bg-emerald-50 text-emerald-600',
-             failed: 'bg-red-50 text-red-500', skipped: 'bg-gray-100 text-gray-500' }[s] ?? 'bg-gray-100 text-gray-500'
+             failed: 'bg-red-50 text-red-500', skipped: 'bg-gray-100 text-gray-500',
+             ditahan: 'bg-amber-50 text-amber-700' }[s] ?? 'bg-gray-100 text-gray-500'
 }
 </script>

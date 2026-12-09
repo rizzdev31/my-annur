@@ -25,12 +25,24 @@ class OutboxService
         $payload['app']    = config('ramahanak.app');
         if ($actor) $payload['actor'] = $actor;
 
+        // Integrasi dipending → barisnya lahir `ditahan`, bukan `pending`.
+        //
+        // Dulu statusnya selalu `pending` dan hanya dispatch-nya yang dilewati.
+        // Bedanya tampak kecil sampai ada yang menyalakan sakelarnya: 8 Des 2026
+        // ada 3.087 baris `pending` tertumpuk sejak 31 Agu, dan `ramahanak:flush`
+        // memproses `pending,failed` tanpa batas umur — satu perintah akan
+        // mengirim tiga bulan kejadian sekaligus. `ditahan` membuat penundaan itu
+        // dinyatakan pada barisnya sendiri, sehingga melepasnya harus disengaja
+        // (`ramahanak:lepas`) dan bisa bertahap.
+        $aktif = (bool) config('ramahanak.enabled');
+
         $row = OutboxLaporan::firstOrCreate(
             ['ref_id' => $refId],
-            ['jenis' => $jenis, 'payload' => $payload, 'status' => 'pending', 'actor' => $actor]
+            ['jenis' => $jenis, 'payload' => $payload, 'actor' => $actor,
+             'status' => $aktif ? 'pending' : 'ditahan']
         );
 
-        if ($row->wasRecentlyCreated && config('ramahanak.enabled')) {
+        if ($row->wasRecentlyCreated && $aktif) {
             KirimLaporanJob::dispatch($row->id);
         }
 

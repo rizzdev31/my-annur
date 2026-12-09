@@ -155,8 +155,17 @@ class EksekusiApiController extends Controller
         if (in_array($outbox->status, ['sent', 'duplicate'], true)) {
             return response()->json(['success' => false, 'message' => 'Laporan sudah terkirim.'], 422);
         }
-        $outbox->update(['status' => 'pending', 'error' => null]);
-        if (config('ramahanak.enabled')) KirimLaporanJob::dispatch($outbox->id);
-        return response()->json(['success' => true, 'message' => 'Dikirim ulang.']);
+        // Lihat catatan di EksekusiController::retry — `pending` hanya untuk
+        // baris yang memang sudah boleh terkirim.
+        $aktif = (bool) config('ramahanak.enabled');
+        $outbox->update(['status' => $aktif ? 'pending' : 'ditahan', 'error' => null]);
+
+        if ($aktif) {
+            KirimLaporanJob::dispatch($outbox->id);
+            return response()->json(['success' => true, 'message' => 'Dikirim ulang.']);
+        }
+
+        return response()->json(['success' => true, 'message' =>
+            'Integrasi RamahAnak sedang dipending — laporan ditandai DITAHAN.']);
     }
 }
