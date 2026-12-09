@@ -143,7 +143,15 @@ const nilaiKehadiran = computed(() => {
     mencari masalah, bukan untuk membaca abjad dari A. */
 const kelompok = computed(() => {
     const k = d.value?.[props.kunci] || []
-    return [...k].sort((a, b) => a.persen - b.persen || b.total - a.total)
+    /* Yang kehadirannya paling rendah naik ke atas — TAPI pelajaran yang
+       persennya null (tak satu pun sesinya tercatat) turun ke bawah, bukan
+       memimpin daftar sebagai "0%". Ia bukan yang terburuk kehadirannya;
+       ia yang tidak diketahui. */
+    return [...k].sort((a, b) => {
+        if ((a.persen === null) !== (b.persen === null)) return a.persen === null ? 1 : -1
+        if (a.persen === null) return b.tak_tercatat - a.tak_tercatat
+        return a.persen - b.persen || b.total - a.total
+    })
 })
 
 /**
@@ -155,6 +163,9 @@ const kelompok = computed(() => {
  * pernah mencatat materi. Yang benar-benar bolong: 114.
  */
 const materiKosong = computed(() => (props.materi ? (d.value?.materi_kosong ?? 0) : 0))
+
+/** Jadwal sebulan yang tidak menghasilkan satu baris kehadiran pun. */
+const takTercatat = computed(() => d.value?.tak_tercatat ?? 0)
 
 /** Rekap per blok hari. Disembunyikan kalau cuma satu blok (laporan pesantren). */
 const perBlok = computed(() => {
@@ -276,22 +287,30 @@ const labelBulan = computed(() => d.value?.periode || '')
                                 <b class="mapel-nama">{{ g[sumbu] }}</b>
                                 <span v-if="g.guru" class="mapel-guru">{{ g.guru }}</span>
                             </span>
-                            <span class="mapel-persen s-angka" :class="`nada--${nadaPersen(g.persen)}`">
+                            <!-- Persen NULL = tak satu pun sesinya tercatat.
+                                 Menggambarnya 0% akan berbunyi "anaknya tidak
+                                 pernah ikut", padahal yang tidak ada justru
+                                 catatannya. -->
+                            <span v-if="g.persen !== null" class="mapel-persen s-angka" :class="`nada--${nadaPersen(g.persen)}`">
                                 {{ g.persen }}<small>%</small>
                             </span>
+                            <span v-else class="mapel-persen mapel-persen--kosong">—</span>
                             <span class="mapel-panah" :class="{ buka: terbuka.has(g[sumbu]) }" aria-hidden="true">
                                 <Ikon nama="chevron-right" />
                             </span>
                         </button>
 
-                        <div class="bilah-isi" role="img"
+                        <div v-if="g.persen !== null" class="bilah-isi" role="img"
                              :aria-label="`${g[sumbu]}: hadir ${g.hadir + g.telat} dari ${g.total} sesi`">
                             <span :class="`isi--${nadaPersen(g.persen)}`"
                                   :style="{ width: Math.min(100, g.persen) + '%' }"></span>
                         </div>
 
                         <p class="mapel-cuplik">
-                            <span>{{ g.hadir + g.telat }}/{{ g.total }} sesi</span>
+                            <span v-if="g.total">{{ g.hadir + g.telat }}/{{ g.total }} sesi</span>
+                            <span v-if="g.tak_tercatat" class="s-pil pil--bayangan">
+                                {{ g.tak_tercatat }} tidak tercatat
+                            </span>
                             <template v-for="k in ['telat', 'izin', 'sakit', 'alpha']" :key="k">
                                 <span v-if="g[k]" class="s-pil" :class="`nada--${statusNada(k)}`">
                                     {{ g[k] }} {{ statusLabel(k).toLowerCase() }}
@@ -329,6 +348,10 @@ const labelBulan = computed(() => d.value?.periode || '')
                     </article>
                 </div>
 
+                <p v-if="takTercatat" class="catatan-kaki">
+                    {{ takTercatat }} jadwal bulan ini tidak menghasilkan catatan kehadiran.
+                    Jadwal seperti itu tidak pernah dihitung sebagai ketidakhadiran.
+                </p>
                 <p v-if="materiKosong" class="catatan-kaki">
                     {{ materiKosong }} sesi belum ada catatan materinya dari guru.
                 </p>
@@ -458,6 +481,11 @@ const labelBulan = computed(() => d.value?.periode || '')
 .mapel-persen.nada--ok { color: var(--s-ok-ink); }
 .mapel-persen.nada--warn { color: var(--s-warn-ink); }
 .mapel-persen.nada--danger { color: var(--s-danger-ink); }
+.mapel-persen--kosong { font-size: 17px; font-weight: 800; color: var(--s-text-dekor); }
+.pil--bayangan {
+    background: var(--s-surface-2); color: var(--s-text-muted);
+    border: 1px dashed var(--s-border-kuat);
+}
 .mapel-panah {
     flex: 0 0 auto; display: grid; place-items: center;
     width: 22px; height: 22px; color: var(--s-text-muted);

@@ -214,9 +214,10 @@ class MonitorController extends Controller
         return response()->json(['success' => true, 'data' => [
             'periode' => $label,
             'rekap'   => ['hadir' => (int) ($rekap['hadir'] ?? 0), 'telat' => (int) ($rekap['telat'] ?? 0), 'izin' => (int) ($rekap['izin'] ?? 0), 'sakit' => (int) ($rekap['sakit'] ?? 0), 'alpha' => (int) ($rekap['alpha'] ?? 0), 'total' => $rows->count()],
-            'per_mapel' => $this->kelompokkan($rows, 'mapel'),
+            'per_mapel' => $this->kelompokkan($rows, 'mapel', $bayangan),
             'per_hari'  => $this->perHari($rows, $bayangan),
             'per_blok'  => $this->perBlok($rows),
+            'tak_tercatat' => $bayangan->count(),
             // Hanya dihitung atas sesi yang MEMANG mencatat materi.
             'materi_kosong' => $rows->filter(fn($r) => ($r['materi_berlaku'] ?? true) && blank($r['materi'] ?? null))->count(),
         ]]);
@@ -699,7 +700,7 @@ class MonitorController extends Controller
 
                 return [
                     'iso'    => $iso,
-                    'bayangan' => $bay->count(),
+                    'tak_tercatat' => $bay->count(),
                     'label'  => $t->isoFormat('dddd, D MMMM YYYY'),
                     'total'  => $total,
                     'hadir'  => $sesi->where('status', 'hadir')->count(),
@@ -729,14 +730,17 @@ class MonitorController extends Controller
      * Selasa?" — jadi laporan disusun per pelajaran, bukan per tanggal.
      * 'telat' dihitung hadir untuk persentase: anaknya tetap ikut belajar.
      */
-    private function kelompokkan(\Illuminate\Support\Collection $rows, string $sumbu)
+    private function kelompokkan(\Illuminate\Support\Collection $rows, string $sumbu, \Illuminate\Support\Collection $bayangan = null)
     {
-        return $rows->groupBy($sumbu)->map(function ($sesi, $nama) use ($sumbu) {
+        $takTercatat = ($bayangan ?? collect())->groupBy($sumbu)->map->count();
+
+        $kelompok = $rows->groupBy($sumbu)->map(function ($sesi, $nama) use ($sumbu, $takTercatat) {
             $total = $sesi->count();
             $hadir = $sesi->whereIn('status', ['hadir', 'telat'])->count();
 
             return [
                 $sumbu   => $nama,
+                'tak_tercatat' => (int) ($takTercatat[$nama] ?? 0),
                 'guru'   => $sesi->pluck('guru')->filter()->unique()->values()->implode(', '),
                 'total'  => $total,
                 'hadir'  => $sesi->where('status', 'hadir')->count(),
@@ -747,6 +751,26 @@ class MonitorController extends Controller
                 'persen' => $total ? (int) round($hadir / $total * 100) : 0,
                 'sesi'   => $sesi->values(),
             ];
-        })->sortBy($sumbu)->values();
+        });
+
+        /* Mata pelajaran yang SATU PUN sesinya tidak tercatat bulan ini tidak
+           punya kelompok sama sekali — justru keadaan yang paling pantas
+           dilihat wali, dan justru yang paling mudah luput. Ia ditambahkan
+           dengan persen NULL, bukan 0: nol berarti "anaknya tidak pernah
+           ikut", dan itu tuduhan atas sesi yang tidak pernah dicatat
+           siapa pun. */
+        $hanyaBayangan = $takTercatat->keys()
+            ->reject(fn($nama) => $kelompok->has($nama))
+            ->map(fn($nama) => [
+                $sumbu   => $nama,
+                'tak_tercatat' => (int) $takTercatat[$nama],
+                'guru'   => '',
+                'total'  => 0,
+                'hadir'  => 0, 'telat' => 0, 'izin' => 0, 'sakit' => 0, 'alpha' => 0,
+                'persen' => null,
+                'sesi'   => [],
+            ]);
+
+        return $kelompok->values()->concat($hanyaBayangan)->sortBy($sumbu)->values();
     }
 }

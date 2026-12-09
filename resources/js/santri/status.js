@@ -30,7 +30,13 @@ export const statusNada = (s) => STATUS[s]?.nada ?? 'netral'
  * dari gunanya halaman ini.
  */
 export function nadaHari(h) {
-    if (!h || !h.total) return 'kosong'
+    if (!h || !h.total) {
+        /* Hari tanpa kehadiran tercatat ada dua rupa, dan menggambar
+           keduanya sama membuat rel tanggal berbohong: hari Minggu yang
+           memang kosong terlihat persis seperti hari yang dijadwalkan empat
+           pelajaran lalu tak satu pun dicatat. */
+        return h?.tak_tercatat ? 'bayangan' : 'kosong'
+    }
     if (h.alpha) return 'danger'
     if (h.telat || h.izin || h.sakit) return 'warn'
     return 'ok'

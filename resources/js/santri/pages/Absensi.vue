@@ -19,6 +19,6 @@ import LaporanBelajar from '../components/LaporanBelajar.vue'
         ikon="graduation-cap"
         label-sumbu="Mata Pelajaran"
         materi
-        pengantar="Ketuk nama pelajaran untuk melihat materi yang diajarkan dan catatan guru per pertemuan."
+        pengantar="Pilih tanggal untuk melihat jadwal hari itu beserta hasilnya. Rekap sebulan ada di bawah."
     />
 </template>

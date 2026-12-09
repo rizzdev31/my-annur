@@ -71,12 +71,17 @@ const manik = computed(() => {
 /** Satu kalimat utuh untuk pembaca layar — manik warna tidak terbaca. */
 function kalimat(tanggal, h, depan) {
     if (depan) return `${tanggal}, belum berlangsung`
-    if (!h || !h.total) return `${tanggal}, tidak ada sesi tercatat`
+    if (!h || !h.total) {
+        return h?.tak_tercatat
+            ? `${tanggal}, ${h.tak_tercatat} pelajaran terjadwal, tidak ada yang tercatat`
+            : `${tanggal}, tidak ada pelajaran terjadwal`
+    }
     const bagian = [`${h.total} sesi`, `${h.hadir + h.telat} diikuti`]
     if (h.alpha) bagian.push(`${h.alpha} tanpa keterangan`)
     if (h.izin) bagian.push(`${h.izin} izin`)
     if (h.sakit) bagian.push(`${h.sakit} sakit`)
     if (h.telat) bagian.push(`${h.telat} telat`)
+    if (h.tak_tercatat) bagian.push(`${h.tak_tercatat} tidak tercatat`)
     return `${tanggal}, ${bagian.join(', ')}`
 }
 
@@ -155,6 +160,16 @@ watch(() => [props.terpilih, props.bulan, props.hari.length], () => nextTick(() 
    berarti "tidak ada kabar", bukan "kabarnya buruk". */
 .manik.nada--kosong .manik-titik { background: none; box-shadow: inset 0 0 0 1.5px var(--s-border-kuat); }
 .manik.nada--kosong .manik-angka { color: var(--s-text-muted); font-weight: 700; }
+
+/* Hari yang ADA jadwalnya tapi tak satu pun tercatat. Dibedakan dari hari
+   benar-benar kosong: yang satu tidak ada kabar karena memang tidak ada
+   apa-apa, yang lain tidak ada kabar padahal ada empat pelajaran. */
+.manik.nada--bayangan .manik-titik {
+    width: 10px; height: 3px; border-radius: 2px;
+    background: repeating-linear-gradient(90deg,
+        var(--s-text-dekor) 0 3px, transparent 3px 5px);
+}
+.manik.nada--bayangan .manik-angka { color: var(--s-text-muted); }
 
 /* Hari ini: cincin tipis, tetap terlihat walau bukan hari yang dibuka. */
 .manik.kini { border-color: var(--s-border-kuat); }

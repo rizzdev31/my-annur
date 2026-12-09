@@ -17,6 +17,6 @@ import LaporanBelajar from '../components/LaporanBelajar.vue'
         judul="Kehadiran Kegiatan"
         ikon="moon-star"
         label-sumbu="Kegiatan"
-        pengantar="Kehadiran kegiatan pesantren: sholat berjamaah, kajian, dan pembinaan harian. Ketuk nama kegiatan untuk rinciannya."
+        pengantar="Kehadiran kegiatan pesantren: sholat berjamaah, kajian, dan pembinaan harian. Pilih tanggal untuk melihat catatan hari itu."
     />
 </template>

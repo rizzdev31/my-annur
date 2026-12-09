@@ -76,14 +76,27 @@ const rincian = computed(() => {
             <span v-for="n in 3" :key="n" class="rangka-baris"></span>
         </div>
 
-        <!-- ── Hari tanpa sesi tercatat ──
-             TIDAK ditulis "0% hadir". Tidak ada baris bisa berarti libur,
-             bisa berarti jurnalnya belum diisi guru — dan menebak di antara
-             keduanya adalah menuduh anak yang tidak bersalah. -->
+        <!-- ── Hari tanpa jadwal sama sekali ──
+             Kalimatnya sengaja diperbarui: dulu berbunyi "mungkin libur,
+             atau jurnalnya belum diisi guru" karena jadwal yang tak terisi
+             memang hilang dari laporan. Sekarang jadwal seperti itu tampil
+             sebagai baris bayangan, jadi layar kosong di sini benar-benar
+             berarti tidak ada pelajaran yang dijadwalkan — diukur: 33 dari
+             33 slot terjadwal selalu punya baris sesi. -->
         <div v-else-if="!hari" class="kosong">
             <Ikon nama="calendar-days" />
-            <p class="s-body-kuat">Tidak ada sesi tercatat</p>
-            <p class="ket">Hari ini mungkin libur, atau jurnal pembelajarannya belum diisi guru. Hari tanpa catatan tidak dihitung sebagai ketidakhadiran.</p>
+            <template v-if="sumbu === 'mapel'">
+                <p class="s-body-kuat">Tidak ada pelajaran terjadwal</p>
+                <p class="ket">Hari libur atau akhir pekan. Hari tanpa jadwal tidak pernah dihitung sebagai ketidakhadiran.</p>
+            </template>
+            <!-- Kegiatan pesantren tidak punya baris bayangan: tidak ada
+                 "jadwal kegiatan" yang bisa dibandingkan, yang ada hanya
+                 catatan petugas. Jadi kalimatnya tidak boleh menjanjikan
+                 kepastian yang sama dengan laporan sekolah. -->
+            <template v-else>
+                <p class="s-body-kuat">Belum ada kegiatan tercatat</p>
+                <p class="ket">Petugas belum mencatat kegiatan pada hari ini. Hari tanpa catatan tidak dihitung sebagai ketidakhadiran.</p>
+            </template>
         </div>
 
         <template v-else>
@@ -93,7 +106,7 @@ const rincian = computed(() => {
                 </template>
                 <template v-else>Tidak ada sesi yang tercatat hari ini</template>
             </p>
-            <div v-if="rincian.length || hari.bayangan" class="s-pil-baris">
+            <div v-if="rincian.length || hari.tak_tercatat" class="s-pil-baris">
                 <span v-for="r in rincian" :key="r.kode" class="s-pil" :class="`nada--${r.nada}`">
                     {{ r.nilai }} {{ r.label.toLowerCase() }}
                 </span>
@@ -101,7 +114,7 @@ const rincian = computed(() => {
                      kehadiran maupun ketidakhadiran, jadi tidak diberi nada
                      peringatan — ini kabar tentang pencatatan, bukan tentang
                      anaknya. -->
-                <span v-if="hari.bayangan" class="s-pil">{{ hari.bayangan }} tidak tercatat</span>
+                <span v-if="hari.tak_tercatat" class="s-pil">{{ hari.tak_tercatat }} tidak tercatat</span>
             </div>
 
             <!-- ── Linimasa: jadwal hari itu, berurutan jam ── -->
