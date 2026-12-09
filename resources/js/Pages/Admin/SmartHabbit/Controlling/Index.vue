@@ -47,10 +47,16 @@
                                 <span v-if="p.is_aktif" class="ml-1 text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded">AKTIF</span>
                                 <span v-if="p.is_uji" class="ml-1 text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">UJI COBA</span>
                             </p>
-                            <p class="text-xs text-gray-400">{{ p.jumlah_jadwal }} jadwal</p>
+                            <p class="text-xs text-gray-400">
+                                {{ p.jumlah_jadwal }} jadwal<span v-if="p.jumlah_uji"> · {{ p.jumlah_uji }} baris uji</span>
+                            </p>
                         </button>
                         <div class="flex items-center gap-1">
                             <button v-if="!p.is_aktif" @click="aktifkan(p)" class="text-[11px] text-indigo-600 hover:underline">Aktifkan</button>
+                            <button @click="toggleUji(p)"
+                                :class="['text-[11px] hover:underline', p.is_uji ? 'text-emerald-600' : 'text-amber-600']">
+                                {{ p.is_uji ? 'Mulai sungguhan' : 'Jadikan uji' }}
+                            </button>
                             <button @click="duplikatPeriode(p)" class="p-1 text-gray-400 hover:text-indigo-600" title="Duplikat ke bulan berikutnya">⧉</button>
                             <button @click="hapusPeriode(p)" class="p-1 text-gray-400 hover:text-red-500" title="Hapus">✕</button>
                         </div>
@@ -328,6 +334,22 @@ function tambahPeriode() {
     router.post(route('admin.smart-habbit.controlling.periode.store'), { ...fPeriode }, { ...opt, onSuccess: () => { fPeriode.salin_dari = null } })
 }
 const aktifkan = (p) => router.post(route('admin.smart-habbit.controlling.periode.activate', p.id), {}, opt)
+
+// Sakelar "mulai sungguhan". Yang berubah hanya baris BARU — stempel uji pada
+// baris lama tetap, jadi latihan petugas tidak tiba-tiba terbaca wali.
+const toggleUji = async (p) => {
+    const pesan = p.is_uji
+        ? `Absensi BARU di ${p.bulan_label} akan terbaca laporan admin & PWA wali.`
+            + (p.jumlah_uji ? ` ${p.jumlah_uji} baris latihan yang sudah ada TETAP bertanda uji dan tidak akan muncul — buang dengan controlling:bersihkan-uji.` : '')
+            + ' Pengiriman WA wali/RamahAnak TIDAK ikut menyala.'
+        : `Absensi BARU di ${p.bulan_label} tidak akan terbaca laporan & tidak dikirim ke mana pun. Baris yang sudah ada tidak berubah.`
+    if (await confirm({
+        title: p.is_uji ? `Akhiri masa uji ${p.bulan_label}?` : `Jadikan ${p.bulan_label} periode uji coba?`,
+        message: pesan,
+        variant: p.is_uji ? 'primary' : 'danger',
+        confirmLabel: p.is_uji ? 'Ya, Mulai Sungguhan' : 'Ya, Jadikan Uji',
+    })) router.post(route('admin.smart-habbit.controlling.periode.uji', p.id), {}, opt)
+}
 const duplikatPeriode = async (p) => { if (await confirm({ title: `Duplikat ke bulan berikutnya?`, message: `Membuat periode bulan setelah ${p.nama} dengan menyalin ${p.jumlah_jadwal} jadwal. Bisa ditambah/dikurangi setelahnya.`, confirmLabel: 'Ya, Duplikat' })) router.post(route('admin.smart-habbit.controlling.periode.duplikat', p.id), {}, opt) }
 const hapusPeriode = async (p) => { if (await confirm({ title: `Hapus periode ${p.nama}?`, message: 'Jadwal & absensi periode ini ikut terhapus.', variant: 'danger', irreversible: true, confirmLabel: 'Ya, Hapus' })) router.delete(route('admin.smart-habbit.controlling.periode.destroy', p.id), opt) }
 

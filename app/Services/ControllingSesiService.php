@@ -169,6 +169,7 @@ class ControllingSesiService
                 'status'      => $sesi?->status ?? ($fase === 'lewat' ? 'tidak_terlaksana' : 'terjadwal'),
                 'tercatat'    => (bool) $sesi,
                 'tidak_lengkap' => (bool) $sesi?->tidak_lengkap,
+                'is_uji'      => (bool) $sesi?->is_uji,
                 'alasan_ditiadakan' => $sesi?->alasan_ditiadakan,
                 'dibuka_pada' => $sesi?->dibuka_pada?->format('H:i'),
                 'ditutup_pada'=> $sesi?->ditutup_pada?->format('H:i'),

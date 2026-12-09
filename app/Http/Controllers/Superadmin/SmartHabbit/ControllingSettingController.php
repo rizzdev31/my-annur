@@ -39,6 +39,9 @@ class ControllingSettingController extends Controller
                     'is_aktif' => $p->is_aktif, 'is_uji' => $p->is_uji,
                     'bulan_label' => (self::NAMA_BULAN[$p->bulan] ?? $p->bulan) . ' ' . $p->tahun,
                     'jumlah_jadwal' => ControllingJadwal::where('periode_id', $p->id)->count(),
+                    // Dipakai sakelar "mulai sungguhan": admin harus tahu masih
+                    // ada berapa baris latihan sebelum menutup masa uji.
+                    'jumlah_uji'    => \App\Models\ControllingAbsensi::uji()->where('periode_id', $p->id)->count(),
                 ]),
             'periodeAktif'  => $periodeAktif,
             'periodeId'     => $periodeId,
@@ -208,6 +211,40 @@ class ControllingSettingController extends Controller
             $periode->update(['is_aktif' => true]);
         });
         return back()->with('success', "Periode {$periode->nama} diaktifkan.");
+    }
+
+    /**
+     * Hidup/matikan mode uji coba periode — inilah sakelar "mulai sungguhan" (T6).
+     *
+     * Yang berubah hanya baris BARU. Absensi & sesi yang sudah ada menyimpan
+     * stempel `is_uji`-nya sendiri, jadi mematikan mode uji TIDAK membuat
+     * latihan petugas bulan ini tiba-tiba terbaca wali sebagai kehadiran
+     * anaknya — justru itu alasan stempelnya didenormalisasi sejak awal.
+     * Data lamanya dibuang dengan `controlling:bersihkan-uji`.
+     *
+     * Dan satu hal yang TIDAK ikut menyala: pengiriman. WA wali & RamahAnak
+     * tetap tertahan sampai K7 dilepas tersendiri.
+     */
+    public function periodeUji(ControllingPeriode $periode)
+    {
+        $periode->update(['is_uji' => !$periode->is_uji]);
+
+        $sisaUji = \App\Models\ControllingAbsensi::uji()->where('periode_id', $periode->id)->count();
+        $sisaSesi = \App\Models\ControllingSesi::uji()->where('periode_id', $periode->id)->count();
+
+        $pesan = $periode->is_uji
+            ? "Periode {$periode->nama} ditandai UJI COBA. Absensi baru tidak terbaca laporan & tidak dikirim ke mana pun."
+            : "Periode {$periode->nama} kini SUNGGUHAN. Absensi baru terbaca laporan admin & PWA wali.";
+
+        if (!$periode->is_uji && ($sisaUji || $sisaSesi)) {
+            $pesan .= " Catatan: {$sisaUji} baris absensi & {$sisaSesi} sesi uji lama TETAP bertanda uji"
+                . ' (tidak akan muncul di laporan). Buang dengan: php artisan controlling:bersihkan-uji --eksekusi';
+        }
+        if (!$periode->is_uji) {
+            $pesan .= ' Pengiriman WA wali/RamahAnak TIDAK ikut menyala — masih tertahan.';
+        }
+
+        return back()->with('success', $pesan);
     }
 
     public function periodeDestroy(ControllingPeriode $periode)

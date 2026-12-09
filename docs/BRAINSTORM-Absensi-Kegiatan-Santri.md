@@ -227,8 +227,8 @@ terlambat tidak membuat semua orang telat.
 | **T3** | **Form absen** petugas di `/absen-kegiatan`: default kosong, simpan bertahap, "tandai sisanya", bilah kemajuan, enum `belum`+`sakit`, prefill izin/sakit, cari nama, kelompok per kelas | **dikerjakan** |
 | **T4** | Papan sesi admin per lingkup (`tidak_terlaksana`/`tidak_lengkap`) + `berlaku_dari/sampai` pada jadwal (scope `berlakuPada`, dipakai 4 pembaca) | **dikerjakan** |
 | **T5** | `libur_santri` (gerbang tunggal `liburSantriPada`) + `controlling:pastikan-periode` (harian + bulan depan dari tgl 25) | **dikerjakan** |
-| **T6** | Sakelar "tampilkan data uji" di rekap admin → bersihkan data uji → mulai sungguhan. **Tidak lagi menyalakan pengiriman**: WA/RamahAnak tetap dipending sampai K7 dilepas tersendiri | |
-| **T7** | Barcode hidup berdampingan + kajian → vakasi guru ngaji | |
+| **T6** | Sakelar "data sungguhan / data uji" di Rekap & Detail Harian + tombol **Mulai sungguhan** per periode (tanpa menyalakan pengiriman apa pun) + `bersihkan-uji` ikut membuang sesi uji | **dikerjakan** |
+| **T7** | Barcode menulis ke SESI yang sama dengan form (bukan jalur kedua); telat diukur dari `dibuka_pada + ambang`. Vakasi guru ngaji untuk kajian: **belum** — menyangkut uang & butuh keputusan tarif | sebagian |
 
 T0 tidak boleh dilewati: ia satu-satunya tahap yang memasang pagar sebelum data masuk.
 
@@ -307,8 +307,9 @@ yang tersalin jadi sungguhan langsung mengalirkan latihan petugas ke laporan wal
 - **Sinkron `libur_pembelajaran`** (hari yang pembelajarannya diganti kegiatan):
   santri tetap masuk, jadi kegiatan pesantren tetap berjalan — pergeseran jamnya
   ditangani lewat `ditiadakan` atau membuka sesi di jam sebenarnya, belum otomatis.
-- **Barcode (T7)** belum hidup berdampingan; jalur scan lama tetap ada dan
-  sekarang sudah sadar peserta + masa berlaku, tetapi belum menulis ke sesi.
+- **Vakasi guru ngaji untuk kajian (sisa T7)**: menyangkut uang, dan tarifnya
+  belum diputuskan. Resolver vakasi WAJIB `getVakasiUntukGuru()` bila nanti dibuat.
+- **Sinkron ke RamahAnak dari jalur form** — lihat K7 di atas.
 
 ### Pembaca yang sudah disesuaikan dengan status baru
 
@@ -329,3 +330,48 @@ melonjak 88 begitu sesi dibuka). `sakit` ditambahkan ke semua ringkasan.
 5. Admin memeriksa papan sesi: `tidak_lengkap` & `tidak_terlaksana` harus masuk
    akal, dan `controlling:tutup-sesi` menutup sesi yang ditinggal terbuka.
 6. Bersihkan dengan `php artisan controlling:bersihkan-uji` (pratinjau dulu).
+
+---
+
+## 11. T6 & T7 (9 Des 2026)
+
+### T6 — melihat data uji, lalu mengakhirinya
+
+Rekap & Detail Harian punya sakelar **"Data sungguhan / 🧪 Data uji coba"**;
+keduanya tidak pernah dicampur, karena persentase kehadiran dari dua dunia yang
+berbeda tidak berarti apa-apa. Masa uji diakhiri dari kartu periode di halaman
+Setting: tombol **Mulai sungguhan**.
+
+Yang berubah saat masa uji diakhiri hanya baris **BARU**. Absensi & sesi yang
+sudah ada menyimpan stempel `is_uji`-nya sendiri — justru itu alasan stempelnya
+didenormalisasi sejak T0 — jadi latihan petugas tidak pernah tiba-tiba terbaca
+wali sebagai kehadiran anaknya. Layar menyebutkan jumlah baris latihan yang
+masih tertinggal, dan membuangnya tetap pekerjaan `controlling:bersihkan-uji`.
+
+Dan satu hal yang **tidak** ikut menyala: pengiriman. WA wali & RamahAnak tetap
+tertahan sampai K7 dilepas tersendiri — dinyatakan di pesan tombolnya, supaya
+tidak ada yang menyangka "mulai sungguhan" berarti "mulai mengirim".
+
+### T7 — barcode berhenti menjadi sumber kebenaran kedua
+
+Jalur kartu dulu menghitung sendiri hadir/telat dari jam jadwal dan menulis
+baris absensi **tanpa sesi**: barisnya tidak muncul di papan sesi, tidak ikut
+dihitung kelengkapan, dan telatnya diukur dari `jam_mulai` — padahal jamaah
+yang mulai terlambat tidak membuat seluruh santri telat.
+
+Sekarang `ControllingService::scan()`:
+
+- hanya menerima kartu pada sesi berstatus **berjalan** (window milik manusia);
+- memilih sesi yang menjadikan santri itu peserta, lalu yang **paling baru
+  dibuka** bila beberapa terbuka sekaligus;
+- mengubah baris roster yang sudah ada (`sumber = barcode`), bukan membuat baris
+  baru di luar sesi;
+- menentukan telat dari **`dibuka_pada + ambang`**.
+
+`/api/controlling/aktif` ikut berubah artinya: ia menampilkan sesi yang sedang
+dibuka petugas beserta kemajuannya, bukan "window jam yang kebetulan berjalan".
+
+Akibatnya kartu dan form boleh dipakai bergantian dalam satu sesi — keduanya
+menulis ke tempat yang sama. Kartunya sendiri belum dicetak dan
+`CONTROLLING_DEVICE_TOKEN` masih kosong, jadi jalur ini tetap dorman; yang
+dikerjakan adalah memastikan ia tidak menjadi jalan pintas ketika dihidupkan.

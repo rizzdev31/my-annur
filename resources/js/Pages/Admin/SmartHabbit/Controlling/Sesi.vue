@@ -28,6 +28,11 @@
             <p class="text-sm text-gray-500 pb-2">{{ tanggalLabel }}</p>
         </div>
 
+        <div v-if="adaUji" class="mb-4 rounded-2xl border border-amber-300 bg-amber-100 px-4 py-3 text-sm text-amber-900">
+            🧪 Sebagian sesi pada tanggal ini bagian dari periode <b>UJI COBA</b> — tidak terbaca PWA wali, tidak
+            dikirim ke mana pun, dan bisa dibuang. Masa ujinya diakhiri dari halaman Setting ("Mulai sungguhan").
+        </div>
+
         <div v-if="libur" class="mb-4 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
             <b>{{ libur.nama }}</b> ditandai <b>santri pulang</b> ({{ libur.sumber }}), jadi tidak ada sesi kegiatan
             pada tanggal ini — dan tidak ada yang dicatat tidak terlaksana. Bila santri sebenarnya tetap di pesantren,
@@ -57,6 +62,7 @@
                             <span :class="['ml-1 text-[10px] px-1.5 py-0.5 rounded font-semibold', lingkupWarna[s.lingkup]]">{{ lingkupLabel[s.lingkup] }}</span>
                             <span :class="['ml-1 text-[10px] px-1.5 py-0.5 rounded font-semibold', warnaStatus[s.status]]">{{ labelStatus[s.status] }}</span>
                             <span v-if="s.tidak_lengkap" class="ml-1 text-[10px] px-1.5 py-0.5 rounded font-semibold bg-amber-100 text-amber-800">TIDAK LENGKAP</span>
+                            <span v-if="s.is_uji" class="ml-1 text-[10px] px-1.5 py-0.5 rounded font-semibold bg-amber-100 text-amber-800">UJI</span>
                         </p>
                         <p class="text-xs text-gray-400 mt-0.5">
                             {{ s.jam_mulai }}–{{ s.jam_selesai }}<span v-if="s.tempat"> · {{ s.tempat }}</span>
@@ -158,6 +164,8 @@ const lingkupWarna = {
     putra: 'bg-blue-100 text-blue-700', putri: 'bg-pink-100 text-pink-700',
     semua: 'bg-amber-100 text-amber-800',
 }
+
+const adaUji = computed(() => props.papan.some(s => s.is_uji))
 
 const kartu = computed(() => [
     { label: 'Jadwal hari ini', nilai: props.ringkasan.jadwal ?? 0, warna: 'border-gray-200 bg-white' },

@@ -3,11 +3,11 @@
 namespace App\Http\Controllers\Api\SmartHabbit;
 
 use App\Http\Controllers\Controller;
+use App\Models\ControllingAbsensi;
 use App\Models\ControllingPeriode;
-use App\Models\ControllingJadwal;
+use App\Models\ControllingSesi;
 use App\Services\ControllingService;
 use App\Services\TimezoneHelper;
-use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 
@@ -17,45 +17,56 @@ use Illuminate\Http\JsonResponse;
  */
 class ControllingScanController extends Controller
 {
-    /** GET /controlling/aktif — kegiatan yang window-nya aktif sekarang (untuk UI kiosk). */
+    /**
+     * GET /controlling/aktif — sesi yang SEDANG DIBUKA petugas (untuk UI kiosk).
+     *
+     * Bukan lagi "window jam yang kebetulan sedang berjalan" (T7). Sejak window
+     * dibuka-ditutup manusia, satu-satunya tempat kartu boleh menulis adalah
+     * sesi berstatus `berjalan` — jadi itu juga yang ditampilkan, lengkap
+     * dengan kemajuannya supaya petugas kiosk tahu berapa yang belum.
+     */
     public function aktif(): JsonResponse
     {
-        $periode = ControllingPeriode::aktif();
-        if (!$periode) return response()->json(['success' => true, 'data' => ['periode' => null, 'kegiatan' => []]]);
-
-        $now = TimezoneHelper::now();
+        $now   = TimezoneHelper::now();
         $today = $now->toDateString();
-        $hari = TimezoneHelper::namaHariDB($now);
 
-        $data = ControllingJadwal::with('kegiatan')
-            ->where('periode_id', $periode->id)->where('hari', $hari)->where('is_aktif', true)
-            ->berlakuPada($today)       // T4 — HARUS sama dengan ControllingService::scan()
-            ->get()
-            // Window absen = [jam_mulai .. jam_selesai + ambang_telat] — HARUS sama
-            // dengan ControllingService::scan() agar fase telat (toleransi) tidak
-            // hilang dari layar sebelum waktunya.
-            ->map(function ($j) use ($now, $today) {
-                $start = Carbon::parse("$today {$j->jam_mulai}", TimezoneHelper::TZ);
-                $end   = Carbon::parse("$today {$j->jam_selesai}", TimezoneHelper::TZ);
-                $close = $end->copy()->addMinutes((int) $j->ambang_telat_menit);
-                return ['j' => $j, 'start' => $start, 'end' => $end, 'close' => $close];
-            })
-            ->filter(fn($c) => $now->betweenIncluded($c['start'], $c['close']))
-            ->map(fn($c) => [
-                'jadwal_id'   => $c['j']->id,
-                'kegiatan_id' => $c['j']->kegiatan_id,
-                'nama'        => $c['j']->kegiatan?->nama ?? '—',
-                'jenis'       => $c['j']->kegiatan?->jenis,
-                'jam_mulai'   => substr($c['j']->jam_mulai, 0, 5),
-                'jam_selesai' => substr($c['j']->jam_selesai, 0, 5),
-                // Fase saat ini: 'hadir' (masih window utama) / 'telat' (masa tenggang).
-                'fase'        => $now->lte($c['end']) ? 'hadir' : 'telat',
-                'jam_tutup'   => $c['close']->format('H:i'),
-                'ambang_menit'=> (int) $c['j']->ambang_telat_menit,
-            ])->values();
+        $sesi = ControllingSesi::with(['jadwal', 'kegiatan'])
+            ->whereDate('tanggal', $today)->where('status', 'berjalan')
+            ->get();
+
+        $hitung = ControllingAbsensi::whereIn('sesi_id', $sesi->pluck('id'))
+            ->selectRaw('sesi_id, SUM(status = \'belum\') belum, COUNT(*) total')
+            ->groupBy('sesi_id')->get()->keyBy('sesi_id');
+
+        $data = $sesi->map(function ($se) use ($now, $hitung) {
+            $ambang = (int) ($se->jadwal->ambang_telat_menit ?? 0);
+            // Patokan telat: dibuka_pada + ambang (bukan jam_mulai) — jamaah
+            // yang mulai terlambat tidak membuat semua orang telat.
+            $batasHadir = ($se->dibuka_pada ?: $now)->copy()->addMinutes($ambang);
+            $h = $hitung->get($se->id);
+
+            return [
+                'sesi_id'     => $se->id,
+                'jadwal_id'   => $se->jadwal_id,
+                'kegiatan_id' => $se->kegiatan_id,
+                'nama'        => $se->kegiatan?->nama ?? '—',
+                'jenis'       => $se->kegiatan?->jenis,
+                'lingkup'     => $se->lingkup,
+                'tempat'      => $se->kegiatan?->tempat,
+                'jam_mulai'   => substr((string) $se->jadwal?->jam_mulai, 0, 5),
+                'jam_selesai' => substr((string) $se->jadwal?->jam_selesai, 0, 5),
+                'dibuka_pada' => $se->dibuka_pada?->format('H:i'),
+                'fase'        => $now->lte($batasHadir) ? 'hadir' : 'telat',
+                'batas_hadir' => $batasHadir->format('H:i'),
+                'ambang_menit'=> $ambang,
+                'belum'       => (int) ($h->belum ?? 0),
+                'total'       => (int) ($h->total ?? 0),
+                'is_uji'      => (bool) $se->is_uji,
+            ];
+        })->values();
 
         return response()->json(['success' => true, 'data' => [
-            'periode'  => $periode->nama,
+            'periode'  => ControllingPeriode::untukTanggal($today)?->nama,
             'tanggal'  => $today,
             'kegiatan' => $data,
         ]]);
@@ -109,7 +120,8 @@ class ControllingScanController extends Controller
             return response()->json(['success' => false, 'message' => $e->getMessage()], $code);
         }
 
-        $label = ['hadir' => 'HADIR', 'telat' => 'TELAT', 'alpha' => 'ALPHA'][$hasil['status']] ?? $hasil['status'];
+        $label = ['hadir' => 'HADIR', 'telat' => 'TELAT', 'izin' => 'IZIN',
+                  'sakit' => 'SAKIT', 'alpha' => 'ALPHA'][$hasil['status']] ?? $hasil['status'];
         $msg = $hasil['sudah_absen']
             ? "{$hasil['santri']['nama']} sudah absen ({$label}) untuk {$hasil['kegiatan']}."
             : "{$hasil['santri']['nama']} — {$label} · {$hasil['kegiatan']}.";

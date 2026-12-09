@@ -8,18 +8,30 @@ use App\Models\IzinSantri;
 use App\Models\ControllingPeriode;
 use App\Models\ControllingJadwal;
 use App\Models\ControllingAbsensi;
+use App\Models\ControllingSesi;
 use App\Services\WaService;
 use Carbon\Carbon;
 
 /**
- * Inti Smart Controlling: scan absensi (hadir/telat/alpha) + auto-Alpha.
+ * Jalur KARTU/BARCODE Smart Controlling + auto-alpha warisan.
  *
- * Model waktu (disepakati untuk konteks asrama):
+ * Model waktunya sudah BERGANTI (K2, 7 Des 2026). Dulu:
  *   • [jam_mulai .. jam_selesai]           → HADIR
- *   • (jam_selesai .. jam_selesai+ambang]  → TELAT  (ambang = "telat > menit" jadi patokan tutup)
- *   • setelah jam_selesai+ambang           → DITUTUP → yang belum scan = ALPHA (auto)
- * Ambang sekaligus jadi BATAS antara jadwal satu dan berikutnya.
- * Telat & Alpha dikirim ke RamahAnak via AbsensiRamahAnak (kode dari config, fleksibel).
+ *   • (jam_selesai .. +ambang]             → TELAT
+ *   • setelahnya                           → ditutup, sisanya ALPHA otomatis
+ *
+ * Sekarang window dibuka & ditutup PETUGAS, jadi:
+ *   • kartu hanya berlaku pada sesi yang berstatus `berjalan`;
+ *   • TELAT diukur dari `sesi.dibuka_pada + ambang`, bukan dari `jam_mulai`;
+ *   • tidak ada lagi alpha otomatis — "tidak ada yang mengabsen" berarti
+ *     kegiatannya tidak tercatat, bukan semua santri alpha.
+ *
+ * Jam jadwal tetap dipakai, tetapi sebagai PAGAR kapan sesi boleh dibuka
+ * (ControllingSesiService::batasJam), bukan sebagai penentu status.
+ *
+ * Kartu belum dicetak, jadi jalur ini praktis dorman (CONTROLLING_DEVICE_TOKEN
+ * kosong). Ia tetap dirawat agar ketika kartu hidup, ia menulis ke SESI yang
+ * sama dengan form petugas — bukan menjadi sumber kebenaran kedua.
  */
 class ControllingService
 {
@@ -35,7 +47,22 @@ class ControllingService
         return WaTemplate::controlling($santri->nama_lengkap, $status, $namaKeg, $tgl, $jam);
     }
 
-    /** Proses 1 scan barcode. Lempar DomainException bila gagal (controller petakan ke HTTP). */
+    /**
+     * Proses 1 scan barcode — kini MENYUSUP KE SESI, bukan jalur kedua (T7).
+     *
+     * Dulu scan menentukan sendiri hadir/telat dari jam jadwal dan menulis baris
+     * absensi tanpa sesi. Akibatnya dua sumber kebenaran: barisnya tidak muncul
+     * di papan sesi, tidak ikut dihitung kelengkapan, dan "telat" diukur dari
+     * jam jadwal — padahal jamaah yang mulai terlambat tidak membuat seluruh
+     * santri telat.
+     *
+     * Sekarang kartu hanya bisa dipakai pada sesi yang BENAR-BENAR DIBUKA
+     * petugas, mengubah baris roster yang sudah ada, dan patokan telatnya
+     * `dibuka_pada + ambang`. Keduanya — kartu dan form — menulis ke tempat
+     * yang sama, jadi petugas boleh memakai mana saja dalam satu sesi.
+     *
+     * Lempar DomainException bila gagal (controller petakan ke HTTP).
+     */
     public function scan(string $nip, ?int $kegiatanId, ?string $petugas): array
     {
         $santri = Santri::where('is_aktif', true)->where('nip', $nip)->first();
@@ -43,89 +70,71 @@ class ControllingService
             throw new \DomainException('Santri tidak ditemukan / tidak aktif.', 404);
         }
 
-        $periode = ControllingPeriode::aktif();
-        if (!$periode) {
-            throw new \DomainException('Belum ada periode controlling yang aktif.', 422);
-        }
-
-        // Karantina pengujian: periode yang ditandai uji TIDAK pernah mengirim
-        // apa pun ke luar sistem (WA wali, RamahAnak) dan tidak terbaca laporan.
-        // Gerbangnya di sini — di hulu — bukan di FONNTE_ENABLED/RAMAHANAK_ENABLED,
-        // karena data uji tidak layak dicatat sebagai antrean sama sekali.
-        //
-        // Ini BUKAN yang menahan pengiriman saat integrasinya dipending (K7,
-        // 8 Des 2026). Penundaan itu urusan statusnya sendiri: selama
-        // ramahanak/fonnte `enabled=false`, barisnya lahir `ditahan` dan
-        // melepasnya butuh `ramahanak:lepas`. Dipisah karena dua hal yang
-        // berbeda: `is_uji` soal data yang tidak sungguhan, `ditahan` soal
-        // penerima yang belum siap — dan periode sungguhan tetap harus tertahan.
-        $uji = (bool) $periode->is_uji;
-
         $now   = TimezoneHelper::now();
         $today = $now->toDateString();
-        $hari  = TimezoneHelper::namaHariDB($now);
 
-        $jadwalList = ControllingJadwal::with('kegiatan')
-            ->where('periode_id', $periode->id)->where('hari', $hari)->where('is_aktif', true)
-            ->berlakuPada($today)                     // T4: masa berlaku jadwal
+        // Periode TIDAK diperiksa di sini: sesi menyimpan periode_id-nya sendiri,
+        // dan sesi yang berjalan tidak mungkin ada tanpa periode. Memeriksanya
+        // ulang hanya menambah satu pesan kesalahan yang tidak pernah benar.
+        //
+        // Sesi yang sedang BERJALAN hari ini — itulah satu-satunya tempat kartu
+        // boleh menulis. Window tidak lagi dihitung dari jam jadwal (K2): yang
+        // menentukan adalah petugas sudah membuka atau belum.
+        $sesiList = ControllingSesi::with(['jadwal.kegiatan'])
+            ->whereDate('tanggal', $today)
+            ->where('status', 'berjalan')
             ->when($kegiatanId, fn($q) => $q->where('kegiatan_id', $kegiatanId))
-            ->get();
+            ->get()
+            ->filter(fn($se) => $se->jadwal && $se->jadwal->is_aktif);
 
-        // Kandidat: window absen masih terbuka → [jam_mulai .. jam_selesai + ambang].
-        $kandidat = $jadwalList->map(function ($j) use ($now, $today) {
-            $start = Carbon::parse("$today {$j->jam_mulai}", TimezoneHelper::TZ);
-            $end   = Carbon::parse("$today {$j->jam_selesai}", TimezoneHelper::TZ);
-            $close = $end->copy()->addMinutes((int) $j->ambang_telat_menit);
-            return ['j' => $j, 'start' => $start, 'end' => $end, 'close' => $close];
-        })->filter(fn($c) => $now->betweenIncluded($c['start'], $c['close']));
-
-        if ($kandidat->isEmpty()) {
-            throw new \DomainException('Tidak ada kegiatan absen yang aktif saat ini (window sudah tutup).', 422);
+        if ($sesiList->isEmpty()) {
+            throw new \DomainException(
+                'Belum ada sesi kegiatan yang dibuka petugas saat ini (atau semuanya sudah ditutup).', 422);
         }
 
-        // Hanya kegiatan yang menjadikan santri ini PESERTA (T1). Satu pintu
-        // roster, sama dengan yang dipakai form petugas & penutup sesi.
-        //
-        // Dua hal sekaligus: (a) santri putra yang menempel kartunya saat subuh
-        // memilih kegiatan subuh PUTRA walau kegiatan putri juga sedang terbuka,
-        // dan (b) santri yang bukan peserta ditolak, bukan dicatat diam-diam di
-        // kegiatan asrama sebelah.
-        $kandidat = $kandidat->filter(
-            fn ($c) => $c['j']->kegiatan && $this->peserta->cocok($santri, $c['j']->kegiatan)
+        // Hanya sesi yang menjadikan santri ini PESERTA (T1) — satu pintu roster
+        // yang sama dengan form petugas. Santri putra yang menempel kartunya saat
+        // subuh memilih sesi subuh PUTRA walau sesi putri juga sedang terbuka,
+        // dan yang bukan peserta ditolak, bukan dicatat di asrama sebelah.
+        $kandidat = $sesiList->filter(
+            fn($se) => $se->kegiatan && $this->peserta->cocok($santri, $se->kegiatan)
         );
 
         if ($kandidat->isEmpty()) {
             throw new \DomainException(
-                "{$santri->nama_lengkap} bukan peserta kegiatan yang sedang dibuka saat ini.", 422);
+                "{$santri->nama_lengkap} bukan peserta sesi yang sedang dibuka saat ini.", 422);
         }
 
-        // Prioritas: kegiatan yang MASIH dalam window utama (hadir) menang atas masa-tenggang
-        // jadwal sebelumnya. Bila beberapa cocok, ambil yang jam_mulai paling baru.
-        $pilih = $kandidat->sortByDesc(fn($c) => [$now->lte($c['end']) ? 1 : 0, $c['start']->timestamp])->first();
-        $jadwal = $pilih['j'];
+        // Beberapa sesi terbuka sekaligus → yang PALING BARU dibuka adalah yang
+        // sedang berlangsung; sesi sebelumnya biasanya tertinggal belum ditutup.
+        $sesi   = $kandidat->sortByDesc(fn($se) => $se->dibuka_pada?->timestamp ?? 0)->first();
+        $jadwal = $sesi->jadwal;
+        $uji    = (bool) $sesi->is_uji;   // dari SESINYA, bukan periode: sesi menyimpan stempelnya sendiri
 
-        // Sudah absen (hadir/telat) → idempotent, jangan timpa.
-        $ada = ControllingAbsensi::where('jadwal_id', $jadwal->id)
-            ->where('santri_id', $santri->id)->whereDate('tanggal', $today)->first();
-        if ($ada && in_array($ada->status, ['hadir', 'telat'], true)) {
-            return $this->hasil($santri, $jadwal, $ada->status, $ada->jam_scan, true);
+        // Roster beku: yang tidak ada di sesi ini bukan pesertanya.
+        $abs = ControllingAbsensi::where('sesi_id', $sesi->id)->where('santri_id', $santri->id)->first();
+        if (!$abs) {
+            throw new \DomainException("{$santri->nama_lengkap} tidak ada di daftar peserta sesi ini.", 404);
         }
 
-        // Status: HADIR bila masih dalam window utama, TELAT bila sudah di masa tenggang.
-        $status  = $now->lte($pilih['end']) ? 'hadir' : 'telat';
+        // Sudah ditandai hadir/telat → idempotent, jangan timpa.
+        if (in_array($abs->status, ['hadir', 'telat'], true)) {
+            return $this->hasil($santri, $jadwal, $abs->status, $abs->jam_scan, true);
+        }
+
+        // TELAT diukur dari `dibuka_pada`, bukan `jam_mulai`: jamaah yang mulai
+        // terlambat tidak membuat semua orang telat.
+        $ambang  = (int) $jadwal->ambang_telat_menit;
+        $patokan = ($sesi->dibuka_pada ?: $now)->copy()->addMinutes($ambang);
+        $status  = $now->lte($patokan) ? 'hadir' : 'telat';
         $jamScan = $now->format('H:i:s');
 
-        $abs = ControllingAbsensi::updateOrCreate(
-            ['jadwal_id' => $jadwal->id, 'santri_id' => $santri->id, 'tanggal' => $today],
-            [
-                'periode_id'  => $periode->id,
-                'kegiatan_id' => $jadwal->kegiatan_id,
-                'status'      => $status,
-                'jam_scan'    => $jamScan,
-                'petugas'     => $petugas,
-                'is_uji'      => $uji,
-            ]
-        );
+        $abs->update([
+            'status'   => $status,
+            'jam_scan' => $jamScan,
+            'petugas'  => $petugas,
+            'sumber'   => 'barcode',
+        ]);
 
         // Telat → kirim ke RamahAnak (kode dari config). Hadir tidak dikirim.
         if ($status === 'telat' && !$uji && !$abs->dikirim_outbox) {

@@ -14,11 +14,23 @@
                 </select>
                 <input v-model="f.dari" type="date" @change="apply" :class="inp" title="Dari" />
                 <input v-model="f.sampai" type="date" @change="apply" :class="inp" title="Sampai" />
+                <!-- Data uji & data sungguhan TIDAK pernah dicampur: persentase
+                     kehadiran dari dua dunia berbeda tidak berarti apa-apa (T6). -->
+                <button @click="toggleUji"
+                    :class="['px-3 py-2 rounded-xl border text-sm font-semibold',
+                        f.uji ? 'bg-amber-100 border-amber-300 text-amber-900' : 'bg-white border-gray-200 text-gray-500 hover:bg-gray-50']">
+                    {{ f.uji ? '🧪 Data uji coba' : 'Data sungguhan' }}
+                </button>
                 <a :href="route('admin.smart-habbit.controlling.harian')"
                     class="px-3 py-2 rounded-xl bg-white border border-gray-200 text-sm font-semibold text-indigo-600 hover:bg-indigo-50">
                     Detail Harian →
                 </a>
             </div>
+        </div>
+
+        <div v-if="f.uji" class="mb-4 rounded-2xl border border-amber-300 bg-amber-100 px-4 py-3 text-sm text-amber-900">
+            🧪 Yang tampil di bawah <b>hanya data uji coba</b> — hasil latihan petugas, tidak pernah dikirim ke wali
+            maupun RamahAnak. Buang kapan saja dengan <code class="px-1 rounded bg-amber-200">php artisan controlling:bersihkan-uji</code>.
         </div>
 
         <!-- Ringkasan -->
@@ -148,12 +160,14 @@ const f = reactive({
     dari: props.filter.dari ?? '',
     sampai: props.filter.sampai ?? '',
     santri_id: props.filter.santri_id ?? null,
+    uji: props.filter.uji ? 1 : 0,
 })
 
 const selectedNama = computed(() =>
     props.perSantri.find(s => s.santri_id === f.santri_id)?.nama ?? 'Santri')
 
 const apply = () => router.get(route('admin.smart-habbit.controlling.rekap'), { ...f }, { preserveState: true, preserveScroll: true })
+const toggleUji = () => { f.uji = f.uji ? 0 : 1; apply() }
 const pickSantri = (id) => { f.santri_id = id; apply() }
 const clearSantri = () => { f.santri_id = null; apply() }
 

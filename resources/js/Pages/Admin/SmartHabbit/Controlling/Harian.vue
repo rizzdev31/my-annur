@@ -6,7 +6,10 @@
         <div class="flex items-center justify-between mb-5 gap-3 flex-wrap">
             <div>
                 <h2 class="text-xl font-semibold text-gray-900">Detail Absensi Harian</h2>
-                <p class="text-sm text-gray-400 mt-0.5">Siapa saja Hadir / Telat / Alpha pada satu sesi + status kirim RamahAnak.</p>
+                <p class="text-sm text-gray-400 mt-0.5">
+                    Siapa saja Hadir / Telat / Alpha pada satu sesi. <b>Belum ditandai</b> berarti petugas belum
+                    menyentuhnya — itu catatan tentang pencatatannya, bukan tentang santrinya.
+                </p>
             </div>
             <div class="flex items-end gap-2">
                 <input v-model="f.tanggal" type="date" @change="apply" :class="inp" />
@@ -14,6 +17,11 @@
                     <option :value="null">Semua kegiatan</option>
                     <option v-for="k in kegiatanOpsi" :key="k.id" :value="k.id">{{ k.nama }} ({{ k.jenis }})</option>
                 </select>
+                <button @click="toggleUji"
+                    :class="['px-3 py-2 rounded-xl border text-sm font-semibold',
+                        f.uji ? 'bg-amber-100 border-amber-300 text-amber-900' : 'bg-white border-gray-200 text-gray-500 hover:bg-gray-50']">
+                    {{ f.uji ? '🧪 Data uji coba' : 'Data sungguhan' }}
+                </button>
             </div>
         </div>
 
@@ -68,13 +76,15 @@ import AdminLayout from '@/Layouts/AdminLayout.vue'
 
 const props = defineProps({
     tanggal: { type: String, default: '' },
+    uji: { type: Boolean, default: false },
     kegiatanId: { type: Number, default: null },
     kegiatanOpsi: { type: Array, default: () => [] },
     rows: { type: Array, default: () => [] },
     ringkasan: { type: Object, default: () => ({}) },
 })
 
-const f = reactive({ tanggal: props.tanggal, kegiatan_id: props.kegiatanId })
+const f = reactive({ tanggal: props.tanggal, kegiatan_id: props.kegiatanId, uji: props.uji ? 1 : 0 })
+const toggleUji = () => { f.uji = f.uji ? 0 : 1; apply() }
 const apply = () => router.get(route('admin.smart-habbit.controlling.harian'), { ...f }, { preserveState: true, preserveScroll: true })
 
 const badge = (s) => ({

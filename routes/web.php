@@ -917,6 +917,8 @@ Route::prefix('admin')
             Route::post('controlling/periode', [ControllingSettingController::class, 'periodeStore'])->name('controlling.periode.store');
             Route::post('controlling/periode/{periode}/activate', [ControllingSettingController::class, 'periodeActivate'])->name('controlling.periode.activate');
             Route::post('controlling/periode/{periode}/duplikat', [ControllingSettingController::class, 'periodeDuplikat'])->name('controlling.periode.duplikat');
+            // Sakelar "mulai sungguhan" (T6) — tidak menyalakan pengiriman apa pun.
+            Route::post('controlling/periode/{periode}/uji', [ControllingSettingController::class, 'periodeUji'])->name('controlling.periode.uji');
             Route::delete('controlling/periode/{periode}', [ControllingSettingController::class, 'periodeDestroy'])->name('controlling.periode.destroy');
             Route::post('controlling/kegiatan', [ControllingSettingController::class, 'kegiatanStore'])->name('controlling.kegiatan.store');
             Route::put('controlling/kegiatan/{kegiatan}', [ControllingSettingController::class, 'kegiatanUpdate'])->name('controlling.kegiatan.update');
