@@ -11,21 +11,26 @@ createApp(App).use(router).mount('#santri-app')
 
    Tiga angka, tiga alasan berbeda:
 
-   • MINIMUM 1500ms — layar pembuka yang berkelip 200ms lalu hilang lebih
+   • MINIMUM 2200ms — layar pembuka yang berkelip 200ms lalu hilang lebih
      buruk daripada tidak ada sama sekali: yang terasa bukan sambutan, tapi
      kedipan. Ini juga panjang denyutnya, jadi batangnya selesai tepat saat
-     layarnya pergi.
+     layarnya pergi. Inilah satu-satunya angka yang mengubah berapa lama
+     layarnya BENAR-BENAR terlihat pada pemakaian normal.
 
    • DIBUKA saat router siap, bukan saat waktu habis. Kalau aplikasinya siap
      di 300ms, pengguna tetap hanya menunggu 1,5 detik — bukan 5. Menahan
      orang di depan logo yang indah selama lima detik setiap kali membuka
      aplikasi adalah pajak harian, bukan desain.
 
-   • BATAS ATAS 5000ms — jaring pengaman. Kalau potongan rute gagal diunduh
-     (sinyal pesantren naik-turun), router.isReady() tidak pernah selesai,
-     dan tanpa batas ini wali terkurung di layar pembuka selamanya.         */
-const PEMBUKA_MIN = 1500
-const PEMBUKA_BATAS = 5000
+   • BATAS ATAS 8000ms — jaring pengaman, BUKAN lama tampil. Angka ini
+     hanya menjawab satu pertanyaan: kalau potongan rute gagal diunduh
+     (sinyal pesantren naik-turun) sehingga router.isReady() tidak pernah
+     selesai, berapa lama wali boleh terkurung sebelum dipaksa masuk.
+     Dinaikkan dari 5 ke 8 detik: di jaringan lambat, 5 detik kadang belum
+     cukup untuk bundel tiba, dan layar pembuka yang menyerah lebih dulu
+     justru melempar wali ke halaman setengah jadi.                        */
+const PEMBUKA_MIN = 2200
+const PEMBUKA_BATAS = 8000
 
 function tutupPembuka() {
     const el = document.getElementById('pembuka')

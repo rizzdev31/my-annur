@@ -71,35 +71,72 @@
         }
         @keyframes sapu { from { transform: translateX(-42%); } to { transform: translateX(42%); } }
 
-        .pembuka-isi { position: relative; display: grid; justify-items: center; gap: 14px; text-align: center; }
+        /* Jaraknya TIDAK seragam, dan itu disengaja. Dengan satu gap yang
+           sama, keterangan mengambang sejauh lencana dari namanya, seolah
+           tiga hal yang tidak saling berhubungan. Padahal "An-Nur Smart
+           System" adalah keterangan DARI "Muballighpreneur": ia harus
+           menempel padanya (7px) dan keduanya bersama-sama berjarak dari
+           lencana (20px). Itulah yang membuat tiga benda terbaca sebagai
+           dua kelompok, bukan tiga baris yang kebetulan bertumpuk. */
+        .pembuka-isi { position: relative; display: grid; justify-items: center; text-align: center; }
 
-        .pembuka-logo {
-            width: 208px; height: auto; display: block;
-            opacity: .96;
-            animation: naik .62s cubic-bezier(.22,.61,.36,1) both;
+        /* Lencana, bukan strip logo.
+           Berkas logo-pondok.png berukuran 374×62 — lajur sangat lebar dan
+           sangat tipis. Di bawah nama setebal 30px ia terbaca kecil dan
+           timpang, bukan karena ukurannya kurang besar melainkan karena
+           bentuknya tidak punya massa. Lambang An-Nur (128×126, nyaris
+           bujur sangkar) memberi massa itu, dan pelat putih membuatnya
+           terbaca sebagai ikon aplikasi — bentuk yang sudah dikenali orang
+           sebagai "ini aplikasinya". Pelatnya juga menjamin lambangnya
+           tetap jelas: isinya biru dan emas, yang akan lebur kalau
+           ditempelkan langsung ke gradien biru. */
+        .pembuka-lencana {
+            width: 108px; height: 108px; display: grid; place-items: center;
+            border-radius: 32px;
+            background: linear-gradient(180deg, #FFFFFF 0%, #EFF4FF 100%);
+            box-shadow:
+                0 24px 50px -20px rgba(3, 14, 62, .78),
+                0 0 0 10px rgba(255, 255, 255, .07),
+                0 0 64px 12px rgba(255, 255, 255, .16),
+                inset 0 0 0 1px rgba(255, 255, 255, .8);
+            animation: muncul .68s cubic-bezier(.22,.61,.36,1) both;
         }
+        .pembuka-lencana img { width: 78px; height: auto; display: block; }
+
         .pembuka-nama {
-            margin: 0; font-size: 30px; font-weight: 800; line-height: 1.15; letter-spacing: -.02em;
-            text-shadow: 0 2px 18px rgba(4,18,80,.4);
-            animation: naik .62s cubic-bezier(.22,.61,.36,1) .12s both;
+            /* clamp supaya kata sepanjang "Muballighpreneur" tetap utuh di
+               layar 320px tanpa mengecilkan diri di layar lega. */
+            margin: 20px 0 0; font-size: clamp(25px, 7.6vw, 33px);
+            font-weight: 800; line-height: 1.12; letter-spacing: -.025em;
+            text-shadow: 0 2px 20px rgba(4, 18, 80, .45);
+            animation: naik .62s cubic-bezier(.22,.61,.36,1) .14s both;
         }
         .pembuka-ket {
-            margin: 0; font-size: 11px; font-weight: 600;
-            letter-spacing: .18em; text-transform: uppercase; color: rgba(255,255,255,.76);
-            animation: naik .62s cubic-bezier(.22,.61,.36,1) .22s both;
+            /* text-indent mengganjal balik jarak huruf: letter-spacing
+               menambah ruang SETELAH huruf terakhir juga, jadi teks yang
+               ditengahkan sebenarnya meleset .2em ke kiri. Tak terasa
+               sendirian, sangat terasa ketika ditumpuk segaris dengan
+               lencana dan batang denyut. */
+            margin: 7px 0 0; font-size: 11px; font-weight: 600;
+            letter-spacing: .2em; text-indent: .2em; text-transform: uppercase;
+            color: rgba(255,255,255,.78);
+            animation: naik .62s cubic-bezier(.22,.61,.36,1) .24s both;
         }
         @keyframes naik { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+        @keyframes muncul { from { opacity: 0; transform: translateY(16px) scale(.9); } to { opacity: 1; transform: none; } }
 
         /* Denyut: tanda bahwa sesuatu sedang berjalan. Panjangnya disamakan
-           dengan waktu tampil terpendek, jadi ia selesai tepat saat layarnya
-           pergi — bukan batang yang membeku di tengah lalu hilang. */
+           dengan waktu tampil terpendek (2,2 dtk), jadi ia selesai tepat saat
+           layarnya pergi — bukan batang yang membeku di tengah lalu hilang. */
         .pembuka-nadi {
-            position: relative; width: 104px; height: 3px; border-radius: 999px;
+            /* Selebar lencana, persis. Dua lebar yang hampir sama (108 vs
+               112) terbaca sebagai kurang rapi, bukan sebagai variasi. */
+            position: relative; width: 108px; height: 3px; border-radius: 999px;
             background: rgba(255,255,255,.22); overflow: hidden;
         }
         .pembuka-nadi span {
             display: block; height: 100%; width: 100%; border-radius: 999px; background: #fff;
-            transform-origin: left; animation: isi 1.5s cubic-bezier(.4,0,.2,1) both;
+            transform-origin: left; animation: isi 2.2s cubic-bezier(.4,0,.2,1) both;
         }
         @keyframes isi { from { transform: scaleX(.04); } to { transform: scaleX(1); } }
 
@@ -111,7 +148,7 @@
 
         @media (prefers-reduced-motion: reduce) {
             .pembuka-kilap { animation: none; opacity: .5; }
-            .pembuka-logo, .pembuka-nama, .pembuka-ket { animation: none; }
+            .pembuka-lencana, .pembuka-nama, .pembuka-ket { animation: none; }
             .pembuka-nadi span { animation: none; }
             #pembuka { transition: opacity .3s linear; }
             #pembuka.pembuka--pergi { transform: none; }
@@ -123,12 +160,14 @@
 <body>
     <div id="santri-app"></div>
 
-    <div id="pembuka" role="status" aria-label="Memuat Santri Muballigh, An-Nur Smart System">
+    <div id="pembuka" role="status" aria-label="Memuat Muballighpreneur, An-Nur Smart System">
         <span class="pembuka-kilap" aria-hidden="true"></span>
         <div class="pembuka-isi" aria-hidden="true">
-            <img class="pembuka-logo" src="/aset-santri/logo-pondok.png"
-                 width="374" height="62" alt="" decoding="sync" fetchpriority="high">
-            <p class="pembuka-nama">Santri Muballigh</p>
+            <span class="pembuka-lencana">
+                <img src="/logo.png" width="128" height="126" alt=""
+                     decoding="sync" fetchpriority="high">
+            </span>
+            <p class="pembuka-nama">Muballighpreneur</p>
             <p class="pembuka-ket">An-Nur Smart System</p>
         </div>
         <span class="pembuka-nadi" aria-hidden="true"><span></span></span>
