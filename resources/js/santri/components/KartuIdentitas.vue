@@ -15,15 +15,17 @@
  *    rambut: itu bahasa kartu identitas, bukan hiasan.
  *
  * 2. QR lama adalah /aset-santri/kartu-qr.svg — SATU berkas hiasan yang sama
- *    untuk semua santri. Ia tampak seperti fitur kredensial padahal tidak
- *    bisa dipindai dan tidak mewakili siapa pun. Diganti barcode Code128
- *    sungguhan dari GET /santri/kartu, dibuat BarcodeService — generator
- *    yang sama yang mencetak kartu fisik dan dibaca kiosk Controlling.
+ *    untuk semua santri: tampak seperti fitur kredensial padahal tidak bisa
+ *    dipindai dan tidak mewakili siapa pun. Sempat diganti barcode Code128
+ *    sungguhan, lalu barcode itu pun dikeluarkan dari kartu: kartu fisik
+ *    akan memakai NFC dengan id yang sama, dan barcode utama tetap hidup di
+ *    Smart Controlling untuk cetak dan kiosk. Yang dipindai bukan layar
+ *    ponsel wali, jadi salinan di layar hanya memakan tinggi.
  *
- * 3. Zona pindai berlatar PUTIH. Itu syarat, bukan selera: pemindai butuh
- *    bar gelap di atas terang, dan barcode di atas bidang navy tidak terbaca.
- *    Pita emas lama yang memuat alamat jalan — bukan data identitas, dan
- *    terukur 6,8px di layar 390px — digantikan zona ini.
+ * 3. Kaki kartu memuat penerbit dan alamatnya, ditutup penanda sistem.
+ *    Pita emas lama memang memuat alamat juga, tetapi setinggi 13% kartu
+ *    dan terukur 6,8px di layar 390px. Sekarang ia bagian dari bidang
+ *    merek, dikurung garis rambut yang sama dengan garis di bawah kop.
  *
  * 4. Ikon per-ruas (orang, toga, buku) dihapus. Ikon orang di samping nama
  *    tidak menambah satu bit informasi, dan tiga ikon memakan ruang yang
@@ -47,8 +49,7 @@
  *   smp → biru merek,  logo MUBOSTA
  *   ma  → navy #1A2849 + aksen emas #D6B065, logo eMAS
  */
-import { ref, computed, watch, onMounted } from 'vue'
-import api from '../api'
+import { ref, computed } from 'vue'
 import Ikon from './Ikon.vue'
 import PilihBulan from './PilihBulan.vue'
 
@@ -60,54 +61,21 @@ const props = defineProps({
 const sisi = ref('depan')
 const jenjang = computed(() => (props.santri?.jenjang === 'ma' ? 'ma' : 'smp'))
 
-/* ── Barcode ───────────────────────────────────────────────────────────────
-   Dipakai sebagai data-URI, bukan v-html: SVG dari server tetap masuk
-   sebagai gambar, jadi tidak ada jalur eksekusi sama sekali. Sebagai <img>
-   ia juga dapat punya alt yang bermakna.
+/* Barcode DIHAPUS dari kartu digital — bukan dari sistem.
+   Kartu fisik akan memakai NFC yang membawa id yang sama, dan barcode utama
+   tetap hidup di Smart Controlling (admin.smart-habbit.controlling.barcode)
+   untuk cetak dan kiosk. Yang hilang hanya salinannya di layar, yang di sini
+   memakan seperempat tinggi kartu untuk sesuatu yang tidak pernah dipindai
+   dari ponsel wali.
 
-   Singgahan tingkat-modul, bukan per-komponen: kartu ini hanya dirender di
-   beranda, jadi ia dibongkar setiap kali wali pindah halaman dan dibangun
-   lagi setiap kali ia kembali. Tanpa singgahan, satu sesi menjelajah berarti
-   satu permintaan /kartu per kunjungan beranda — padahal barcode seorang
-   santri tidak pernah berubah. Dikunci per NIS supaya berganti akun di
-   peramban yang sama tidak mewarisi barcode akun sebelumnya. */
-const singgahan = { nis: null, svg: null }
+   GET /santri/kartu sengaja DIPERTAHANKAN meski kini tidak ada yang
+   memanggilnya: itu satu-satunya pintu yang memberi id kartu seorang santri
+   tanpa parameter — bentuk yang dibutuhkan saat NFC digarap. */
 
-const barcode = ref(null)
-const nisMesin = ref(null)
-const barcodeGagal = ref(false)
-
-const barcodeSrc = computed(() =>
-    barcode.value ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(barcode.value)}` : null)
-
-async function ambilBarcode() {
-    const nis = String(props.santri?.nisn || '')
-    if (nis && singgahan.nis === nis && singgahan.svg) {
-        barcode.value = singgahan.svg
-        nisMesin.value = nis
-        barcodeGagal.value = false
-        return
-    }
-    barcode.value = null
-    barcodeGagal.value = false
-    try {
-        const { data } = await api.get('/kartu')
-        barcode.value = data?.data?.barcode || null
-        nisMesin.value = data?.data?.nis || null
-        barcodeGagal.value = !barcode.value
-        if (barcode.value && nisMesin.value) {
-            singgahan.nis = String(nisMesin.value)
-            singgahan.svg = barcode.value
-        }
-    } catch {
-        barcodeGagal.value = true
-    }
-}
-onMounted(ambilBarcode)
-
-/* Nomor induk dikelompokkan per empat supaya terbaca saat didiktekan —
-   tetapi yang di-encode barcode TIDAK dikelompokkan: spasi akan membuat
-   hasil pindai tidak cocok dengan kolom nip. */
+/* Nomor induk dikelompokkan per empat supaya terbaca saat didiktekan.
+   Nilai aslinya tanpa spasi — itu yang dibaca kiosk dan yang kelak ditulis
+   ke tag NFC — jadi pengelompokan ini MURNI tampilan dan tidak boleh ikut
+   ke mana pun selain layar. */
 const nomor = computed(() => {
     const n = String(props.santri?.nisn || '').replace(/\D/g, '')
     return n ? n.replace(/(\d{4})(?=\d)/g, '$1 ') : '—'
@@ -123,8 +91,6 @@ const program = computed(() => props.santri?.program || '—')
 // Sisi yang membelakangi dibuat inert: tanpa ini tombolnya masih terjangkau
 // Tab dan dibacakan pembaca layar padahal tidak terlihat.
 const depanInert = computed(() => sisi.value === 'belakang')
-
-watch(() => props.santri?.nisn, (baru, lama) => { if (baru !== lama) ambilBarcode() })
 </script>
 
 <template>
@@ -146,13 +112,12 @@ watch(() => props.santri?.nisn, (baru, lama) => { if (baru !== lama) ambilBarcod
                 <article class="kartu" :class="`kartu--${jenjang}`" aria-label="Sisi identitas"
                          :inert="depanInert" :aria-hidden="depanInert">
 
+                    <!-- Lockup sudah memuat nama lembaga (pondok dalam
+                         kaligrafi, jenjang dalam pita namanya), jadi teks
+                         Latin di sampingnya hanya mengulang. -->
                     <header class="kop">
                         <img class="kop-lambang" src="/aset-santri/logo-pondok.png"
                              alt="Pondok Pesantren Muhammadiyah An Nur Sidoarjo">
-                        <p class="kop-teks">
-                            <span>Pondok Pesantren Muhammadiyah</span>
-                            <b>An Nur Sidoarjo</b>
-                        </p>
                         <img class="kop-jenjang"
                              :src="jenjang === 'ma' ? '/aset-santri/logo-ma.png' : '/aset-santri/logo-smp.png'"
                              :alt="santri?.sekolah || ''">
@@ -188,19 +153,16 @@ watch(() => props.santri?.nisn, (baru, lama) => { if (baru !== lama) ambilBarcod
                         </div>
                     </div>
 
-                    <!-- Zona pindai. Putih karena pemindai butuh bar gelap di
-                         atas latar terang — di atas navy ia tidak terbaca. -->
-                    <div class="zona">
-                        <img v-if="barcodeSrc" class="zona-bar" :src="barcodeSrc"
-                             :alt="`Barcode nomor induk ${nisMesin}`">
-                        <p v-else-if="barcodeGagal" class="zona-kosong">Barcode belum tersedia</p>
-                        <div v-else class="zona-rangka" aria-hidden="true"></div>
-
-                        <div class="zona-kaki">
-                            <span class="zona-nis">{{ nisMesin || '—' }}</span>
-                            <span class="zona-cap">Kartu Santri</span>
-                        </div>
-                    </div>
+                    <!-- Kaki: penerbit dan tempatnya, ditutup penanda sistem.
+                         Garis rambutnya mencerminkan garis di bawah kop, jadi
+                         badan kartu terkurung dua garis yang sama. -->
+                    <footer class="kaki">
+                        <p class="kaki-teks">
+                            <b>Pondok Pesantren Muhammadiyah An Nur</b>
+                            <span>Desa Penatarsewu, Tanggulangin, Sidoarjo &mdash; Jawa Timur</span>
+                        </p>
+                        <p class="kaki-tanda">Smart System</p>
+                    </footer>
                 </article>
 
                 <!-- ══ Sisi keuangan ══ -->
@@ -209,10 +171,6 @@ watch(() => props.santri?.nisn, (baru, lama) => { if (baru !== lama) ambilBarcod
 
                     <header class="kop">
                         <img class="kop-lambang" src="/aset-santri/logo-pondok.png" alt="">
-                        <p class="kop-teks">
-                            <span>Pondok Pesantren Muhammadiyah</span>
-                            <b>An Nur Sidoarjo</b>
-                        </p>
                         <img class="kop-jenjang"
                              :src="jenjang === 'ma' ? '/aset-santri/logo-ma.png' : '/aset-santri/logo-smp.png'" alt="">
                     </header>
@@ -225,12 +183,16 @@ watch(() => props.santri?.nisn, (baru, lama) => { if (baru !== lama) ambilBarcod
                         <p class="saldo-catatan">Modul keuangan belum aktif di sistem.</p>
                     </div>
 
-                    <div class="zona zona--balik">
-                        <p class="zona-ket">
-                            Kartu ini milik Pondok Pesantren Muhammadiyah An Nur Sidoarjo.
-                            Bila ditemukan, mohon kembalikan ke kantor pesantren.
+                    <!-- Kaki: penerbit dan tempatnya, ditutup penanda sistem.
+                         Garis rambutnya mencerminkan garis di bawah kop, jadi
+                         badan kartu terkurung dua garis yang sama. -->
+                    <footer class="kaki">
+                        <p class="kaki-teks">
+                            <b>Pondok Pesantren Muhammadiyah An Nur</b>
+                            <span>Desa Penatarsewu, Tanggulangin, Sidoarjo &mdash; Jawa Timur</span>
                         </p>
-                    </div>
+                        <p class="kaki-tanda">Smart System</p>
+                    </footer>
                 </article>
 
             </div>
@@ -316,48 +278,44 @@ watch(() => props.santri?.nisn, (baru, lama) => { if (baru !== lama) ambilBarcod
 /* ── Kop ───────────────────────────────────────────────────────────────────
    Garis rambut di bawahnya memisahkan penerbit dari pemegang kartu. Itu satu
    piksel yang melakukan pekerjaan yang dulu dilakukan panel biru melengkung. */
-/* Lambang DIKECILKAN dari 7cqw ke 5,6cqw. Dua lambang sebesar itu mengapit
-   dua baris teks: empat benda saling berebut di satu baris, dan logo pondok
-   yang rinci jadi bubur pada 25px. Lambang kecil yang rapat terbaca sebagai
-   tanda; lambang besar terbaca sebagai gambar. Tingginya juga yang
-   menentukan tinggi kop, jadi memangkasnya membebaskan 2,1cqw untuk badan. */
+/* ── Kop ───────────────────────────────────────────────────────────────────
+   Lockup diukur lewat LEBAR, bukan tinggi. Ketiganya mendatar dan ramping —
+   pondok 6,03:1, MA 4,85:1, SMP 4,47:1 — jadi membatasi tingginya membiarkan
+   lebarnya lepas: pada tinggi 5,6cqw lockup pondok memakan 33,8cqw dan
+   jenjangnya 25,2cqw. Dua benda itu plus teks Latin di antaranya mengisi
+   hampir seluruh baris, dan itulah yang terbaca sebagai "logo kebesaran",
+   bukan ukuran lambangnya sendiri.
+
+   Teks Latinnya sendiri sudah dihapus: lockup pondok memuat nama lembaga
+   dalam kaligrafi dan lockup jenjang memuat namanya di pita, jadi barisnya
+   mengulang apa yang sudah tergambar. */
 .kop {
     flex: 0 0 auto;
-    display: flex; align-items: center; gap: 2.2cqw;
-    padding: 3.6cqw 5.4cqw 2.6cqw;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: var(--s3);
+    padding: 4cqw 5.4cqw 3cqw;
     border-bottom: 1px solid var(--k-garis);
 }
-.kop-lambang { height: 5.6cqw; width: auto; flex: 0 0 auto; }
-.kop-jenjang { height: 5.2cqw; width: auto; flex: 0 0 auto; }
-.kop-teks { flex: 1 1 auto; min-width: 0; margin: 0; }
-.kop-teks span {
-    display: block; font-size: 1.95cqw; font-weight: 500; line-height: 1.25;
-    letter-spacing: .08em; text-transform: uppercase;
-    color: rgba(255, 255, 255, .66);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-/* Huruf besar berjarak, bukan huruf judul: nama lembaga di kartu identitas
-   adalah penanda penerbit, dan huruf besar berjarak membacanya begitu. */
-.kop-teks b {
-    display: block; font-size: 2.7cqw; font-weight: 700; line-height: 1.2;
-    letter-spacing: .07em; text-transform: uppercase;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
+.kop-lambang { width: 33cqw; height: auto; flex: 0 0 auto; }
+/* Jenjang sengaja lebih kecil dari pondok: penerbitnya satu tingkat di atas
+   unitnya, dan eMAS yang sebelumnya sejajar membuat keduanya berebut. */
+.kop-jenjang { width: 21cqw; height: auto; flex: 0 0 auto; }
 
 /* ── Badan ─────────────────────────────────────────────────────────────────
    ANGGARAN TINGGI. Rasio ID-1 memberi tepat 63,08cqw tinggi, dan itu batas
    keras: .kartu overflow:hidden, jadi kelebihan apa pun MEMOTONG blok ruas
    di dasar kolom kanan tanpa gejala lain. Rancangan pertama butuh ~68,6cqw
    dan akan terpotong begitu nama memakai dua baris.
-   Sekarang: kop 11,9 + badan 34,1 + zona 15,0 = 61,0cqw, sisa 2,1cqw.
-   Kolom kanan (nama 2 baris 10,2 + sekolah 3,6 + ruas 2 baris 14,9 = 28,7)
-   yang menentukan, bukan fotonya (21cqw × 4/3 = 28,0). Tinggi yang dibebaskan
-   kop dipakai pita pindai untuk baris kakinya, bukan dibiarkan jadi udara.
+   Sekarang: kop 12,6 + badan 36,1 + kaki 12,2 = 60,9cqw, sisa 2,1cqw.
+   Pita pindai (15,0cqw) diganti kaki (12,2cqw); selisihnya DAN kelonggaran
+   lama dibelanjakan ke foto 21→23cqw dan huruf yang naik satu tingkat,
+   bukan dibiarkan jadi udara. Kini FOTO yang menentukan tinggi badan
+   (23cqw × 4/3 = 30,7) dan kolom kanan mengikut di 30,5.
    Nama 41 karakter — terpanjang yang ada di basis data — PASTI dua baris di
    lebar kolom 65cqw, jadi dua baris adalah kasus normal, bukan tepi. */
 .badan {
     flex: 1 1 auto; min-height: 0;
-    display: grid; grid-template-columns: 21cqw minmax(0, 1fr);
+    display: grid; grid-template-columns: 23cqw minmax(0, 1fr);
     column-gap: 4.2cqw;
     padding: 3cqw 5.4cqw 2.4cqw;
 }
@@ -376,7 +334,7 @@ watch(() => props.santri?.nisn, (baru, lama) => { if (baru !== lama) ambilBarcod
 .rincian { min-width: 0; display: flex; flex-direction: column; }
 .nama {
     margin: 0;
-    font-size: 4.8cqw; font-weight: 700; line-height: 1.06; letter-spacing: -.015em;
+    font-size: 5.1cqw; font-weight: 700; line-height: 1.06; letter-spacing: -.015em;
     /* Nama panjang membungkus ke dua baris, bukan terpotong: nama terpotong
        di kartu identitas adalah kartu yang salah. */
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
@@ -384,7 +342,7 @@ watch(() => props.santri?.nisn, (baru, lama) => { if (baru !== lama) ambilBarcod
 }
 .sekolah {
     margin: .6cqw 0 0;
-    font-size: 2.5cqw; font-weight: 500; letter-spacing: .04em;
+    font-size: 2.6cqw; font-weight: 500; letter-spacing: .04em;
     text-transform: uppercase; color: var(--k-aksen);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
@@ -392,78 +350,59 @@ watch(() => props.santri?.nisn, (baru, lama) => { if (baru !== lama) ambilBarcod
 .ruas {
     margin: auto 0 0; padding: 0;
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.5cqw 3.4cqw;
+    gap: 1.8cqw 3.4cqw;
 }
 .ruas > div { min-width: 0; }
 .ruas dt {
-    font-size: 2.1cqw; font-weight: 500; letter-spacing: .1em;
+    font-size: 2.2cqw; font-weight: 500; letter-spacing: .1em;
     text-transform: uppercase; color: rgba(255, 255, 255, .62);
     margin-bottom: .4cqw;
 }
 .ruas dd {
     margin: 0;
-    font-size: 3.3cqw; font-weight: 600; line-height: 1.15;
+    font-size: 3.5cqw; font-weight: 600; line-height: 1.15;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 /* Angka bertabel: lebar digit tetap, jadi NISN tidak bergeser antar kartu. */
 .angka { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 
-/* ── Zona pindai ───────────────────────────────────────────────────────────
-   Latar putih adalah syarat optik, bukan selera: pemindai butuh bar gelap di
-   atas latar terang. Inilah yang membuat kartu ini benar-benar satu kartu
-   dengan yang dicetak — bar yang sama, dari generator yang sama. */
-.zona {
+/* ── Kaki ──────────────────────────────────────────────────────────────────
+   Menggantikan pita pindai putih. Pita itu putih karena pemindai menuntutnya;
+   begitu barcode-nya pergi, alasan satu-satunya ikut pergi — teks alamat
+   adalah teks biasa dan tempatnya di bidang merek, bukan di zona mesin.
+
+   Garis rambut di atasnya cermin dari garis di bawah kop: badan kartu
+   terkurung dua garis yang sama, dan itu yang membuat ketiga bagiannya
+   terbaca sebagai satu susunan, bukan tiga potongan yang ditumpuk. */
+.kaki {
     flex: 0 0 auto;
-    background: #fff;
-    /* Padding mendatar 3,4cqw, bukan 5,4cqw seperti badan: pita pindai
-       memang harus lebih lebar dari kolom teks di atasnya — itu yang
-       membuatnya terbaca sebagai zona mesin, bukan kotak sejajar. Lebarnya
-       sekaligus menambah modul: 0,508 mm/modul saat dicetak ID-1. */
-    padding: 1.6cqw 3.4cqw 1.8cqw;
-    display: flex; flex-direction: column; align-items: center; gap: .5cqw;
+    display: flex; align-items: flex-end; justify-content: space-between;
+    gap: var(--s3);
+    padding: 2.8cqw 5.4cqw 3.6cqw;
+    border-top: 1px solid var(--k-garis);
 }
-.zona-bar {
-    display: block; width: 100%; height: 8.2cqw;
-    /* Bar harus meregang penuh selebar zona; tingginya yang ditetapkan,
-       bukan rasionya — pemindai membaca lebar relatif bar, bukan tinggi. */
-    object-fit: fill;
-}
-.zona-rangka {
-    width: 100%; height: 8.2cqw; border-radius: .6cqw;
-    background: repeating-linear-gradient(90deg,
-        rgba(16, 26, 51, .1) 0 .7cqw, transparent .7cqw 1.5cqw);
-}
-/* Baris kaki: angka yang terbaca manusia di kiri, penanda kartu di kanan.
-   Ini yang menghentikan barcode terbaca sebagai stiker yang ditempel di
-   tengah — pita punya dasar, jadi barnya duduk di atas sesuatu. Angkanya
-   juga punya kerja: ia TIDAK dikelompokkan per empat seperti di blok ruas,
-   supaya petugas yang pemindainya gagal mengetik persis apa yang di-encode,
-   bukan versi berspasi yang tak akan cocok dengan kolom nip. */
-.zona-kaki {
-    display: flex; align-items: baseline; justify-content: space-between;
-    gap: 2cqw; width: 100%;
-}
-.zona-nis {
-    font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
-    font-size: 2.4cqw; font-weight: 600; letter-spacing: .2em;
-    font-variant-numeric: tabular-nums; color: #101A33;
+.kaki-teks { margin: 0; min-width: 0; }
+.kaki-teks b {
+    display: block; font-size: 2.3cqw; font-weight: 600; line-height: 1.3;
+    letter-spacing: .01em;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.zona-cap {
-    flex: 0 0 auto;
-    font-size: 2cqw; font-weight: 700; letter-spacing: .14em;
-    text-transform: uppercase; color: rgba(16, 26, 51, .42);
+.kaki-teks span {
+    display: block; font-size: 2.1cqw; font-weight: 400; line-height: 1.35;
+    color: rgba(255, 255, 255, .6);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.zona-kosong {
-    margin: 0; color: #101A33;
-    font-size: 2.4cqw; font-weight: 500; opacity: .6;
-    padding-block: 2.6cqw;
-}
-
-.zona--balik { align-items: flex-start; padding-block: 3cqw; }
-.zona-ket {
-    margin: 0; color: #101A33;
-    font-size: 2.3cqw; font-weight: 500; line-height: 1.45;
+/* Penanda sistem dibuat TIPOGRAFIS, bukan gambar: tidak ada berkas logo
+   Smart System di repo ini — /logo.png adalah lambang pondok yang sama,
+   hanya diberi alt "An Nur Smart System" di AdminLayout. Memasangnya di
+   sudut bawah berarti lambang pondok muncul dua kali dalam satu kartu, dan
+   lambang berwarna di atas navy akan jadi tempelan. Bila berkas logonya
+   kelak ada, satu baris ini ditukar <img>. */
+.kaki-tanda {
+    flex: 0 0 auto; margin: 0;
+    font-size: 1.95cqw; font-weight: 700;
+    letter-spacing: .18em; text-transform: uppercase;
+    color: var(--k-aksen);
 }
 
 /* ── Sisi saldo ────────────────────────────────────────────────────────── */
