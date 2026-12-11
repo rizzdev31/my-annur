@@ -18,7 +18,14 @@
  * pekat (rgba(4,9,22,.88) di kaki) dan tidak bergantung pada gelap-terangnya
  * foto yang dikirim CMS.
  */
+import { ref } from 'vue'
 import Ikon from './Ikon.vue'
+import { useGeser } from '../geser'
+
+// Seret-untuk-menggulir, tetikus saja: di layar sentuh peramban sudah
+// melakukannya sendiri dengan momentum yang tidak bisa ditiru.
+const gulir = ref(null)
+useGeser(gulir)
 
 defineProps({
     // [{ judul, ringkasan, gambar, link, tanggal }]
@@ -29,7 +36,7 @@ defineProps({
 
 <template>
     <!-- Ada isi → guliran petak. -->
-    <div v-if="item.length" class="gulir">
+    <div v-if="item.length" ref="gulir" class="gulir">
         <a v-for="(b, i) in item" :key="i" class="petak"
            :href="b.link || sumber" target="_blank" rel="noopener"
            :aria-label="`Berita: ${b.judul}${b.tanggal ? ', ' + b.tanggal : ''} — buka di situs pesantren`">
@@ -98,6 +105,14 @@ defineProps({
     -webkit-overflow-scrolling: touch;
 }
 .gulir::-webkit-scrollbar { display: none; }
+
+/* Isyarat seret hanya untuk penunjuk halus. Di layar sentuh tidak ada
+   kursor, dan `grab` di sana hanya menambah aturan yang tidak pernah
+   terlihat. */
+@media (hover: hover) and (pointer: fine) {
+    .gulir { cursor: grab; }
+    .gulir.sedang-geser { cursor: grabbing; scroll-snap-type: none; }
+}
 
 .petak {
     position: relative; flex: 0 0 158px; height: 204px;

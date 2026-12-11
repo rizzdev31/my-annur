@@ -20,6 +20,7 @@
  */
 import { ref, onMounted, onUnmounted } from 'vue'
 import Ikon from './Ikon.vue'
+import { useGeser } from '../geser'
 
 /* `label` dipendekkan jadi satu kata supaya tile cukup 66px dan barisnya
    tidak jadi dua. Yang hilang di mata dikembalikan di `lengkap`: itulah nama
@@ -42,6 +43,12 @@ const fitur = [
 ]
 
 const strip = ref(null)
+
+// Seret-untuk-menggulir, tetikus saja. Anak panah di kanan-kiri sudah
+// menangani penunjuk halus, tapi anak panah itu melompat per-halaman;
+// menyeret memberi kendali sejauh apa pun yang diinginkan.
+useGeser(strip)
+
 const diAwal = ref(true)
 const diAkhir = ref(true)   // true dulu: anak panah baru muncul setelah
                             // terbukti ada yang bisa digeser, bukan sebaliknya
@@ -265,6 +272,14 @@ onUnmounted(() => {
        peramban, jadi deklarasinya hanya akan jadi janji yang tidak pernah
        dijalankan. Pita kabur berganti seketika — dan itu memang tidak
        terlihat, karena ia hanya berubah saat halaman sedang digulir. */
+}
+
+/* Isyarat seret hanya untuk penunjuk halus; di layar sentuh tidak ada kursor.
+   snap dimatikan SELAMA menyeret: dengan snap hidup, tiap pelepasan jari
+   menarik strip kembali ke tile terdekat dan seretan terasa melawan tangan. */
+@media (hover: hover) and (pointer: fine) {
+    .strip { cursor: grab; }
+    .strip.sedang-geser { cursor: grabbing; scroll-snap-type: none; }
 }
 .strip::-webkit-scrollbar { display: none; }
 

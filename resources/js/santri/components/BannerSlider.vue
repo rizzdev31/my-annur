@@ -125,10 +125,20 @@ onUnmounted(() => {
     /* Radius penggulir disamakan dengan sampulnya; kalau lebih kecil ia
        akan memangkas sudut gambar yang sudah dibulatkan. */
     border-radius: var(--s-r-sampul);
-    /* Sentuhan tegak tetap menggulir halaman; hanya geser mendatar yang
-       ditangkap slider. Tanpa ini banner "menangkap" jari saat orang
-       bermaksud menggulir beranda. */
-    touch-action: pan-y pinch-zoom;
+    /* touch-action SENGAJA dibiarkan `auto`.
+       Sebelumnya `pan-y pinch-zoom`, dengan komentar yang justru menyatakan
+       kebalikan dari yang dilakukannya: pan-y berarti peramban hanya boleh
+       menangani panning TEGAK pada elemen ini — geseran MENDATAR tidak
+       ditangani siapa pun, jadi bannernya tidak bisa digeser sama sekali
+       di layar sentuh.
+
+       `pan-x` juga salah: ia akan membuat usapan tegak yang dimulai di atas
+       banner tidak menggulir apa pun, dan banner selebar layar adalah tempat
+       orang sering memulai gulir halaman.
+
+       `auto` justru persis perilaku yang diniatkan komentar lama: peramban
+       memutuskan per arah gerakan — mendatar menggulir slider, tegak
+       menggulir halaman. */
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
 }
