@@ -391,9 +391,12 @@ const labelBulan = computed(() => d.value?.periode || '')
 .bilah-bulan input:focus-visible { outline: 2px solid var(--s-primary); outline-offset: 2px; border-radius: var(--s-r-sm); }
 
 .rel-bungkus { margin-top: calc(var(--s2) * -1); }
-/* Panel harian jadi sasaran gulir dari rekap; diberi jarak aman dari
-   bilah kepala yang menempel di atas supaya judulnya tidak tertutup. */
-.panel-hari { scroll-margin-top: var(--s6); }
+/* Panel harian jadi sasaran gulir dari rekap; diberi jarak aman dari bilah
+   atas supaya judulnya tidak tertutup. Dulu var(--s6) — 24px, padahal
+   bilahnya sekitar 76px, jadi judul panel memang tertutup ~50px setiap kali
+   dilompati dari rekap. --bilah-h diukur Layout, jadi angkanya tidak perlu
+   ditebak lagi. */
+.panel-hari { scroll-margin-top: calc(var(--bilah-h) + var(--s3)); }
 
 /* ── Kepala rekap ──────────────────────────────────────────────────────── */
 .rekap-kepala {

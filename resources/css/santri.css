@@ -79,6 +79,12 @@
     --laci-latar: linear-gradient(180deg, #F2F6FE 0%, #E8EFFC 48%, #EAEBFB 100%);
 
     /* ── Jarak, huruf, sudut, gerak ─────────────────────────────────────── */
+    /* Tinggi bilah atas. Nilai ini hanya cadangan untuk bingkai pertama:
+       Layout mengukur bilahnya dan menimpanya di documentElement. Safe-area
+       WAJIB ikut — tanpa itu, di ponsel ber-notch kartu identitas terselip
+       di bawah bilah sampai pengukuran selesai. */
+    --bilah-h: calc(env(safe-area-inset-top) + 76px);
+
     --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px;
     --s5: 20px; --s6: 24px; --s7: 32px; --s8: 40px;
 

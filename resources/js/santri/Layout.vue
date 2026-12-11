@@ -11,8 +11,14 @@
  *    daripada tombol besar yang tidak menuju ke mana-mana.
  * 3. Hover HANYA dipasang di balik `@media (hover: hover)`. Di layar sentuh
  *    :hover menempel setelah diketuk dan kotaknya tidak mau hilang.
+ * 4. Bilah atas TETAP di tempatnya, di semua halaman. Dulu hanya halaman
+ *    dalam yang menempel; di beranda bilahnya ikut tergulir, jadi tombol
+ *    menu dan lonceng — dua pintu yang paling sering dipakai — hilang
+ *    begitu wali menggulir sedikit saja. Dan ia hanya ADA SATU: Lonceng
+ *    memasang setInterval sendiri, jadi menyalinnya ke bilah kedua berarti
+ *    dua kali permintaan /notifikasi/jumlah selamanya.
  */
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { auth } from './store/auth'
 import Ikon from './components/Ikon.vue'
@@ -87,11 +93,41 @@ const diBeranda = computed(() => route.name === 'beranda')
 const tergulir = ref(false)
 function padaGulir() { tergulir.value = window.scrollY > 4 }
 
+/**
+ * Tinggi bilah diukur, bukan ditebak.
+ *
+ * Bilahnya `fixed`, jadi ia tidak lagi memakan tempat di aliran dan isi
+ * halaman harus diberi jarak sebesar tingginya. Angka tetap akan salah
+ * begitu pemakai memperbesar ukuran huruf peramban atau pada ponsel
+ * ber-notch yang safe-area-nya lain — dan salahnya berupa judul halaman
+ * yang tertutup bilah. Jadi diukur dan dibagikan sebagai `--bilah-h`.
+ */
+const bilah = ref(null)
+let pengamat = null
+
+function ukurBilah() {
+    const t = bilah.value?.offsetHeight
+    if (t) document.documentElement.style.setProperty('--bilah-h', `${t}px`)
+}
+
 onMounted(() => {
     padaGulir()
     window.addEventListener('scroll', padaGulir, { passive: true })
+
+    ukurBilah()
+    if (window.ResizeObserver && bilah.value) {
+        pengamat = new ResizeObserver(ukurBilah)
+        pengamat.observe(bilah.value)
+    }
 })
-onUnmounted(() => window.removeEventListener('scroll', padaGulir))
+onUnmounted(() => {
+    window.removeEventListener('scroll', padaGulir)
+    pengamat?.disconnect()
+})
+
+// Judul berganti saat pindah halaman → tingginya bisa berubah (satu baris
+// vs dua). Diukur ulang setelah DOM-nya diperbarui.
+watch(() => route.name, () => nextTick(ukurBilah))
 
 // Nama santri jadi anak kalimat judul: wali membuka portal ini untuk
 // ANAKNYA, jadi namanya layak terlihat di tiap halaman, bukan cuma beranda.
@@ -117,10 +153,15 @@ function padaTombol(e) { if (e.key === 'Escape' && laci.value) tutup() }
 
 <template>
     <div class="layar" @keydown="padaTombol">
-        <!-- ══ Kepala ══ -->
-        <header class="kepala"
-                :class="{ 'kepala--polos': !diBeranda, 'kepala--nempel': !diBeranda && tergulir }">
-            <div class="kepala-baris">
+        <!-- ══ Bilah atas — SATU, dan tidak pernah bergerak ══
+             Dulu bilah beranda ikut tergulir sementara halaman dalam
+             menempel, jadi tombol menu dan lonceng hilang di layar yang
+             paling sering dibuka. Sekarang keduanya satu bilah `fixed`.
+             Di beranda ia bening dulu supaya hero terbaca utuh sebagai
+             satu bidang, lalu memekat begitu digulir. -->
+        <header ref="bilah" class="bilah"
+                :class="{ 'bilah--pekat': !diBeranda || tergulir, 'bilah--nempel': tergulir }">
+            <div class="bilah-baris">
                 <button class="tombol-bilah" type="button" aria-label="Buka menu"
                         :aria-expanded="laci" @click="buka">
                     <Ikon nama="menu" />
@@ -140,15 +181,21 @@ function padaTombol(e) { if (e.key === 'Escape' && laci.value) tutup() }
                      loncengnya ada di SEMUA halaman, bukan cuma di beranda. -->
                 <Lonceng />
             </div>
+        </header>
 
-            <!-- Kartu identitas HARUS berada di dalam kepala biru. Halaman
+        <!-- ══ Hero beranda ══
+             Isi yang bergulir, bukan bilah: gradien + kartu identitas.
+             Bidangnya tetap dimulai dari puncak layar, jadi bilah bening
+             di atasnya duduk di dalam hero, bukan di atas halaman putih. -->
+        <div v-if="diBeranda" class="hero">
+            <!-- Kartu identitas HARUS berada di dalam bidang biru. Halaman
                  tidak bisa mengisi slot bernama milik Layout, jadi kartunya
                  dirender di sini dan datanya datang dari store yang diisi
                  Beranda setelah /api/santri/beranda selesai. -->
-            <KartuSantri v-if="diBeranda && auth.santri"
+            <KartuSantri v-if="auth.santri"
                          :santri="auth.santri" :berlaku-sampai="auth.santri?.berlaku_sampai" />
-            <div v-else-if="diBeranda" class="kartu-rangka" aria-hidden="true"></div>
-        </header>
+            <div v-else class="kartu-rangka" aria-hidden="true"></div>
+        </div>
 
         <main :class="diBeranda ? 'isi isi--beranda' : 'isi'"><slot /></main>
 
@@ -260,13 +307,60 @@ function padaTombol(e) { if (e.key === 'Escape' && laci.value) tutup() }
     overflow-x: clip;
 }
 
-/* ── Kepala ─────────────────────────────────────────────────────────────── */
-.kepala {
-    position: relative; z-index: 2;
-    padding: calc(var(--s7) + env(safe-area-inset-top)) var(--gutter) 0;
+/* ── Bilah atas ─────────────────────────────────────────────────────────────
+   SATU bilah untuk semua halaman, dan ia `fixed`: tombol menu dan lonceng
+   adalah dua pintu paling sering dipakai, jadi keduanya tidak boleh hilang
+   karena wali menggulir. Lebarnya mengikuti --lebar dan dipusatkan sama
+   seperti .nav di bawah, kalau tidak ia melebar penuh di layar lebar
+   sementara isinya tetap di tengah. */
+.bilah {
+    position: fixed; top: 0; left: 50%;
+    transform: translateX(-50%);
+    width: 100%; max-width: var(--lebar);
+    z-index: 40;
+    padding: calc(env(safe-area-inset-top) + var(--s4)) var(--gutter) var(--s4);
     color: #fff;
+    /* Dipakai lencana lonceng supaya cincinnya menyatu dengan bilah. */
+    --lencana-tepi: var(--bilah-cincin);
 }
-.kepala::before {
+
+/* Bidang bilah dipasang sebagai lapisan sendiri supaya bisa dipudarkan
+   tanpa ikut memudarkan ikon dan judul di atasnya. */
+.bilah::before {
+    content: "";
+    position: absolute; inset: 0;
+    /* Diagonal, bukan tegak: dua warna merek bertemu tanpa pita mendatar
+       yang terlihat sebagai garis di layar panjang. */
+    background: var(--bilah-gradien);
+    border-radius: 0 0 var(--s-r-lg) var(--s-r-lg);
+    box-shadow: 0 8px 22px -12px rgba(0, 24, 80, .55);
+    /* Di puncak beranda bilah BENING: hero di bawahnya sudah berwarna, dan
+       dua bidang biru bertumpuk memunculkan garis jahitan di tengah hero. */
+    opacity: 0;
+    transition: opacity .22s var(--ease), border-radius .22s var(--ease);
+    z-index: -1;
+}
+.bilah--pekat::before { opacity: 1; }
+
+/* Sudut diluruskan HANYA saat tergulir, bukan tiap kali bilah berlatar.
+   Keduanya sifat yang berbeda: di halaman dalam bilah sudah berlatar sejak
+   posisi gulir 0, dan di sana sudut bulatnya benar — yang terbaca sebagai
+   "kartu nyangkut" adalah bilah bersudut bulat di TENGAH gulungan, bukan di
+   puncaknya. Menyatukan kedua kelas membuat sudutnya lurus sejak awal dan
+   menyisakan satu aturan yang tidak pernah cocok. */
+.bilah--nempel::before { border-radius: 0; }
+
+.bilah-baris { display: flex; align-items: center; gap: var(--s2); }
+
+/* ── Hero beranda ───────────────────────────────────────────────────────────
+   Isi yang bergulir, bukan bilah. Bidangnya dimulai dari puncak layar
+   (bilah di atasnya `fixed` dan bening), lalu diberi jarak sebesar tinggi
+   bilah supaya kartu identitas tidak tertimpa. */
+.hero {
+    position: relative; z-index: 2;
+    padding: calc(var(--bilah-h) + var(--s2)) var(--gutter) 0;
+}
+.hero::before {
     content: "";
     position: absolute; left: -38px; top: -8px;
     width: calc(100% + 76px);
@@ -280,37 +374,7 @@ function padaTombol(e) { if (e.key === 'Escape' && laci.value) tutup() }
     mask: url('/aset-santri/header-bg.svg') no-repeat center top / 100% 100%;
     z-index: -1;
 }
-/* ── Bilah halaman-dalam ────────────────────────────────────────────────
-   Bukan versi pendek dari hero beranda, melainkan bentuk tersendiri:
-   bilah aplikasi yang menempel, bertepi bawah bersih, tanpa mask dan tanpa
-   gradien yang luruh ke warna halaman (di tema gelap gradien itu berubah
-   jadi noda hitam setinggi sepertiga bilah). */
-.kepala--polos {
-    position: sticky; top: 0; z-index: 40;
-    padding: calc(env(safe-area-inset-top) + var(--s4)) var(--gutter) var(--s4);
-    /* Dipakai lencana lonceng supaya cincinnya menyatu dengan bilah. */
-    --lencana-tepi: var(--bilah-cincin);
-}
-.kepala--polos::before {
-    left: 0; top: 0; width: 100%; height: 100%;
-    /* Diagonal, bukan tegak: dua warna merek bertemu tanpa pita mendatar
-       yang terlihat sebagai garis di layar panjang. */
-    background: var(--bilah-gradien);
-    -webkit-mask: none; mask: none;
-    border-radius: 0 0 var(--s-r-lg) var(--s-r-lg);
-    box-shadow: 0 10px 26px -18px rgba(0, 38, 120, .85);
-    transition: border-radius .22s var(--ease), box-shadow .22s var(--ease);
-}
-/* Menempel: sudut diluruskan dan bayangan dipertegas. Bilah melayang
-   bersudut bulat di tengah gulungan terbaca sebagai kartu yang nyangkut. */
-.kepala--nempel::before {
-    border-radius: 0;
-    box-shadow: 0 8px 22px -12px rgba(0, 24, 80, .55);
-}
 
-.kepala-baris { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s5); }
-/* Di bilah, barisnya ADALAH seluruh isi — tidak ada kartu di bawahnya. */
-.kepala--polos .kepala-baris { margin-bottom: 0; gap: var(--s2); }
 .kepala-teks { flex: 1 1 auto; min-width: 0; }
 
 /* Tombol hantu: tanpa bingkai, tanpa isi. Dua kotak kaca bertepi di atas
@@ -342,13 +406,15 @@ function padaTombol(e) { if (e.key === 'Escape' && laci.value) tutup() }
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
-/* Judul bilah lebih kecil dari judul hero: ia berbagi baris dengan dua
-   tombol, bukan berdiri sendiri di atas kartu. Dipagari .kepala--polos
-   agar menang karena kekhususan, bukan karena urutan baris. */
-.kepala--polos .judul { font-size: 17px; line-height: 1.2; letter-spacing: -.01em; }
+/* Judul bilah berukuran bilah, bukan ukuran hero.
+   Dulu beranda memakai --f-display (22px) karena judulnya berdiri sendiri
+   di atas kartu identitas. Sekarang ia berbagi baris dengan tombol menu
+   dan lonceng di bilah yang tidak bergerak, jadi ukurannya disamakan
+   dengan halaman dalam — dan tinggi bilahnya jadi sama di semua halaman,
+   yang penting karena --bilah-h dipakai memberi jarak seluruh isi. */
 .judul {
-    margin: 2px 0 0; font-size: var(--f-display); font-weight: 800;
-    letter-spacing: -.025em; line-height: 1.15;
+    margin: 2px 0 0; font-size: 17px; font-weight: 800;
+    letter-spacing: -.01em; line-height: 1.2;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
@@ -358,7 +424,10 @@ function padaTombol(e) { if (e.key === 'Escape' && laci.value) tutup() }
     background: rgba(255, 255, 255, .14);
     margin-top: 58px;
 }
-.isi { padding: var(--s5) var(--gutter) 0; }
+/* Bilah `fixed` tidak memakan tempat di aliran, jadi jaraknya dipasang di
+   sini — tingginya diukur Layout dan dibagikan sebagai --bilah-h. */
+.isi { padding: calc(var(--bilah-h) + var(--s5)) var(--gutter) 0; }
+/* Di beranda jarak itu sudah diurus .hero, yang berada di atas <main>. */
 .isi--beranda { padding: 0; }
 
 /* ── Nav bawah ──────────────────────────────────────────────────────────── */

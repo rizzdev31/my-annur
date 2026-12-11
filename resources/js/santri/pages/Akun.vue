@@ -142,10 +142,10 @@ async function keluar() {
    Kartu ini DULU diangkat -52px supaya menindih bentuk biru kepala, dan
    itu benar selama .kepala masih `position: relative; z-index: 2`.
 
-   Sejak kepala punya varian `.kepala--polos` yang `position: sticky;
-   z-index: 40` — dipakai semua halaman selain Beranda, termasuk halaman
-   ini — angkatan itu justru menyelipkan kartu KE BAWAH bilah: terukur 32px
-   teratas kartu dan 15px teratas foto tertutup pada posisi gulir 0.
+   Sejak cangkangnya memakai `.bilah` yang `position: fixed; z-index: 40`
+   di SEMUA halaman, angkatan itu justru menyelipkan kartu KE BAWAH bilah:
+   terukur 32px teratas kartu dan 15px teratas foto tertutup pada posisi
+   gulir 0.
 
    Menaikkan z-index kartu bukan jawabannya: kartunya memang akan terlihat
    utuh saat diam, tapi begitu halaman digulir ia melintas DI ATAS bilah
