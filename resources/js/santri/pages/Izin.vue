@@ -27,11 +27,26 @@ const memuat = ref(true)
 const galat = ref(false)
 
 const formBuka = ref(false)
+/**
+ * Formulir dibagi dua langkah.
+ *
+ * Sejak jenis izin datang dari Setting Perizinan, langkah tunggal berisi
+ * enam kartu jenis + dua tanggal + alasan + lampiran + tombol: delapan blok
+ * dalam satu lembar bawah yang tingginya dibatasi layar ponsel. Wali harus
+ * menggulir melewati pilihan yang sudah dibuatnya untuk sampai ke tanggal.
+ *
+ * Dipecah: pilih jenis, lalu isi detailnya. Keduanya pendek, dan langkah
+ * kedua bisa menyebut aturan jenis terpilih dengan ringkas justru karena
+ * jenisnya sudah pasti.
+ */
+const langkah = ref(1)
 const mengirim = ref(false)
 const galatForm = ref('')
 const galatRuas = ref({})
 const sukses = ref('')
-const ruasPertama = ref(null)
+const lembar = ref(null)          // wadah bergulir, untuk dikembalikan ke atas
+const ruasPertama = ref(null)     // baris jenis pertama (langkah 1)
+const ruasTanggal = ref(null)     // tanggal mulai (langkah 2)
 const berkas = ref(null)
 
 const kosong = () => ({
@@ -94,6 +109,38 @@ const alasanMati = computed(() => {
     return ''
 })
 const tombolMati = computed(() => !!alasanMati.value)
+
+const kapital = (t) => t.charAt(0).toUpperCase() + t.slice(1)
+
+/**
+ * Aturan jenis terpilih sebagai SATU kalimat.
+ *
+ * Dulu tiga blok bantu berdiri berurutan — aturan jenis, batas tanggal,
+ * dan hitungan durasi — dan tiga paragraf abu-abu bertumpuk dibaca sebagai
+ * satu blok yang bisa dilewati. Digabung jadi satu baris yang hanya muncul
+ * bila memang ada yang perlu dikatakan.
+ */
+const aturanJenis = computed(() => {
+    const j = jenisDipilih.value
+    if (!j) return ''
+
+    const bagian = []
+    if (j.maks_hari) bagian.push(`maksimal ${j.maks_hari} hari sekali ajukan`)
+    if (j.min_hari_sebelumnya) bagian.push(`harus diajukan paling lambat H-${j.min_hari_sebelumnya}`)
+    if (j.butuh_lampiran) {
+        bagian.push(j.keterangan_lampiran
+            ? `wajib dilampiri bukti (${j.keterangan_lampiran})`
+            : 'wajib dilampiri bukti')
+    }
+
+    if (j.is_lainnya) {
+        return (bagian.length ? `${kapital(bagian.join(', '))}. ` : '')
+            + 'Tuliskan keterangan selengkap mungkin — petugas tidak punya nama izin '
+            + 'untuk berpegangan, hanya keterangan Anda.'
+    }
+
+    return bagian.length ? `${kapital(bagian.join(', '))}.` : ''
+})
 
 /** Keterangan: tombol hidup, tapi hanya pintu darurat yang tersisa. */
 const hanyaDarurat = computed(() =>
@@ -162,20 +209,58 @@ const st = (s) => STATUS[s] || { label: s, nada: 'netral', ikon: 'info' }
 async function bukaForm() {
     galatForm.value = ''; galatRuas.value = {}; sukses.value = ''
     f.value = kosong(); berkas.value = null
-    // Pilihan awal jatuh ke jenis pertama yang masih bersisa, bukan ke
-    // yang pertama di daftar: memilihkan jenis yang sudah habis hanya
-    // memindahkan penolakan ke langkah terakhir.
-    f.value.jenis_izin_santri_id = hanyaDarurat.value
-        ? pintuDarurat.value.id
-        : (daftarJenis.value.find(j => !j.habis) || daftarJenis.value[0])?.id ?? null
+
+    // Bila yang tersisa cuma pintu darurat, langkah memilih jenis tidak
+    // menawarkan pilihan apa pun — jadi dilewati, bukan ditampilkan kosong.
+    if (hanyaDarurat.value) {
+        f.value.jenis_izin_santri_id = pintuDarurat.value.id
+        langkah.value = 2
+    } else {
+        f.value.jenis_izin_santri_id = null
+        langkah.value = 1
+    }
+
     formBuka.value = true
     await nextTick()
+    ;(langkah.value === 1 ? ruasPertama.value : ruasTanggal.value)?.focus()
+}
+
+/** Pilih jenis sekaligus maju: dua ketukan jadi satu. */
+async function pilihJenis(j) {
+    if (j.habis) return
+    f.value.jenis_izin_santri_id = j.id
+    galatRuas.value = {}
+    langkah.value = 2
+    await nextTick()
+    keAtas()
+    // Fokus pindah ke ruas pertama langkah 2. Tanpa ini fokus tertinggal di
+    // tombol yang baru saja hilang, artinya jatuh ke body: pemakai papan
+    // tombol dan pembaca layar kehilangan tempatnya di tengah formulir.
+    ruasTanggal.value?.focus()
+}
+
+async function kembaliKeJenis() {
+    langkah.value = 1
+    await nextTick()
+    keAtas()
     ruasPertama.value?.focus()
+}
+
+/**
+ * Lembar dikembalikan ke atas tiap ganti langkah.
+ *
+ * Tanpa ini, wali yang menggulir sampai jenis terakhir lalu memilihnya
+ * mendarat di langkah 2 pada posisi gulir yang sama — di tengah formulir,
+ * dengan jenis terpilih dan tanggal tak terlihat di atasnya.
+ */
+function keAtas() {
+    lembar.value?.scrollTo({ top: 0, behavior: 'instant' })
 }
 
 function tutupForm() {
     if (mengirim.value) return
     formBuka.value = false
+    langkah.value = 1
 }
 
 function pilihBerkas(e) {
@@ -215,6 +300,11 @@ async function kirim() {
                 Object.entries(res.data.errors).map(([k, v]) => [k, v[0]])
             )
             galatForm.value = 'Periksa kembali isian yang ditandai.'
+            // Galat yang menempel pada pilihan jenis hidup di langkah 1;
+            // dibiarkan di langkah 2 ia tidak pernah terlihat sama sekali.
+            if (galatRuas.value.jenis_izin_santri_id && !hanyaDarurat.value) {
+                langkah.value = 1
+            }
         } else {
             galatForm.value = res?.data?.message || 'Gagal mengirim pengajuan. Coba lagi.'
         }
@@ -241,7 +331,12 @@ async function batalkan(izin) {
 }
 
 function padaTombol(e) {
-    if (e.key === 'Escape' && formBuka.value) tutupForm()
+    if (e.key !== 'Escape' || !formBuka.value) return
+    // Escape di langkah kedua mundur dulu. Menutup seluruh lembar akan
+    // membuang tanggal dan alasan yang sudah diisi hanya karena wali ingin
+    // mengganti jenisnya.
+    if (langkah.value === 2 && !hanyaDarurat.value) kembaliKeJenis()
+    else tutupForm()
 }
 </script>
 
@@ -354,96 +449,122 @@ function padaTombol(e) {
     <Teleport to="body">
         <div v-if="formBuka" class="tudung" @click="tutupForm" aria-hidden="true"></div>
 
-        <div v-if="formBuka" class="lembar" role="dialog" aria-modal="true" aria-labelledby="judul-form"
-             @keydown="padaTombol">
+        <div v-if="formBuka" ref="lembar" class="lembar" role="dialog" aria-modal="true"
+             aria-labelledby="judul-form" @keydown="padaTombol">
             <div class="lembar-genggam" aria-hidden="true"></div>
 
             <div class="lembar-kepala">
-                <h2 id="judul-form" class="lembar-judul">Ajukan Izin</h2>
+                <!-- Tombol mundur menggantikan tempat yang sama, bukan tambahan:
+                     di langkah kedua wali butuh jalan keluar yang tidak
+                     membuang isian, dan "tutup" bukan jalan itu. -->
+                <button v-if="langkah === 2 && !hanyaDarurat" type="button" class="lembar-mundur"
+                        aria-label="Kembali memilih jenis izin" @click="kembaliKeJenis">
+                    <Ikon nama="chevron-left" />
+                </button>
+                <div class="lembar-teks">
+                    <h2 id="judul-form" class="lembar-judul">
+                        {{ langkah === 1 ? 'Pilih jenis izin' : 'Detail pengajuan' }}
+                    </h2>
+                    <p v-if="!hanyaDarurat" class="lembar-langkah">Langkah {{ langkah }} dari 2</p>
+                </div>
                 <button type="button" class="lembar-tutup" aria-label="Tutup formulir" @click="tutupForm">
                     <Ikon nama="x" />
                 </button>
             </div>
 
-            <form class="form" @submit.prevent="kirim">
-                <!-- Jenis sebagai kartu pilih, bukan menu jatuh: tiap jenis
-                     membawa kuota dan aturannya sendiri, dan wali perlu
-                     melihat sisanya SEBELUM mengisi tanggal. Yang habis
-                     dimatikan beserta angkanya, bukan disembunyikan — wali
-                     berhak tahu kuotanya memang sudah terpakai. -->
-                <fieldset class="ruas">
-                    <legend class="label">Jenis izin</legend>
-                    <div class="jenis">
-                        <label v-for="(j, i) in daftarJenis" :key="j.id" class="jenis-kartu"
-                               :class="{ aktif: f.jenis_izin_santri_id === j.id, mati: j.habis, darurat: j.is_lainnya }">
-                            <input :ref="i === 0 ? (el) => (ruasPertama = el) : null"
-                                   v-model="f.jenis_izin_santri_id" type="radio" name="jenis"
-                                   :value="j.id" :disabled="j.habis" class="sr" />
-                            <b>{{ j.nama }}</b>
-                            <span v-if="j.deskripsi">{{ j.deskripsi }}</span>
-
-                            <span class="jenis-kuota">
-                                <template v-if="!j.berkuota">Tanpa batas</template>
-                                <template v-else-if="j.habis">
-                                    Kuota habis — terpakai {{ j.terpakai }}/{{ j.maks }}
-                                </template>
-                                <template v-else>
-                                    Sisa {{ j.sisa }} dari {{ j.maks }}
-                                    {{ j.satuan === 'hari' ? 'hari' : 'kali' }} {{ j.periode }}
-                                </template>
+            <!-- ── Langkah 1: jenis ──────────────────────────────────── -->
+            <!-- Baris ketuk, bukan radio: satu ketukan memilih DAN maju.
+                 Yang habis tetap tampil dengan angkanya — wali berhak tahu
+                 kuotanya memang sudah terpakai, bukan menemukan pilihannya
+                 hilang tanpa penjelasan. -->
+            <div v-if="langkah === 1" class="pilihan" role="group" aria-label="Jenis izin yang tersedia">
+                <button v-for="(j, i) in daftarJenis" :key="j.id" type="button"
+                        class="baris" :class="{ terpilih: f.jenis_izin_santri_id === j.id, mati: j.habis, darurat: j.is_lainnya }"
+                        :ref="i === 0 ? (el) => (ruasPertama = el) : null"
+                        :disabled="j.habis" @click="pilihJenis(j)">
+                    <span class="baris-isi">
+                        <span class="baris-atas">
+                            <b class="baris-nama">{{ j.nama }}</b>
+                            <span v-if="j.berkuota" class="kuota-pil"
+                                  :class="j.habis ? 'kuota-pil--habis' : 'kuota-pil--sisa'">
+                                {{ j.habis ? 'habis' : `sisa ${j.sisa}` }}
                             </span>
-                        </label>
-                    </div>
-                    <p v-if="galatRuas.jenis_izin_santri_id" class="galat-ruas">
-                        {{ galatRuas.jenis_izin_santri_id }}
-                    </p>
-                </fieldset>
-
-                <!-- Aturan jenis terpilih, dirapikan jadi satu kalimat.
-                     Lebih baik dibaca sebelum mengisi daripada muncul
-                     sebagai penolakan setelah tombol kirim ditekan. -->
-                <p v-if="jenisDipilih" class="aturan">
-                    <Ikon nama="info" />
-                    <span>
-                        <template v-if="jenisDipilih.maks_hari">
-                            Maksimal {{ jenisDipilih.maks_hari }} hari sekali ajukan.
-                        </template>
-                        <template v-if="jenisDipilih.min_hari_sebelumnya">
-                            Harus diajukan paling lambat H-{{ jenisDipilih.min_hari_sebelumnya }}.
-                        </template>
-                        <template v-if="jenisDipilih.butuh_lampiran">
-                            Wajib melampirkan bukti<template v-if="jenisDipilih.keterangan_lampiran">
-                            ({{ jenisDipilih.keterangan_lampiran }})</template>.
-                        </template>
-                        <template v-if="jenisDipilih.is_lainnya">
-                            Tuliskan keterangan selengkap mungkin — petugas tidak punya nama izin
-                            untuk berpegangan, hanya keterangan Anda.
-                        </template>
+                        </span>
+                        <span class="baris-ket">
+                            <template v-if="j.habis">
+                                Terpakai {{ j.terpakai }} dari {{ j.maks }}
+                                {{ j.satuan === 'hari' ? 'hari' : 'kali' }} {{ j.periode }}
+                            </template>
+                            <template v-else-if="j.deskripsi">{{ j.deskripsi }}</template>
+                            <template v-else-if="j.berkuota">
+                                {{ j.maks }} {{ j.satuan === 'hari' ? 'hari' : 'kali' }} {{ j.periode }}
+                            </template>
+                            <template v-else>Tanpa batas kuota</template>
+                        </span>
                     </span>
+                    <Ikon v-if="!j.habis" nama="chevron-right" />
+                </button>
+
+                <p v-if="galatRuas.jenis_izin_santri_id" class="galat-ruas">
+                    {{ galatRuas.jenis_izin_santri_id }}
+                </p>
+                <p class="bantuan bantuan--kecil">
+                    Daftar ini ditentukan pengurus. Bila yang Anda perlukan tidak ada,
+                    pilih “Izin Lainnya”.
+                </p>
+            </div>
+
+            <!-- ── Langkah 2: detail ─────────────────────────────────────── -->
+            <form v-else class="form" @submit.prevent="kirim">
+                <!-- Jenis terpilih tetap terlihat: tanpa ini wali mengisi
+                     tanggal tanpa tahu lagi aturan mana yang sedang berlaku. -->
+                <div v-if="jenisDipilih" class="terpilih-kartu">
+                    <div class="terpilih-teks">
+                        <b>{{ jenisDipilih.nama }}</b>
+                        <span v-if="jenisDipilih.berkuota && jenisDipilih.sisa !== null">
+                            Sisa {{ jenisDipilih.sisa }} dari {{ jenisDipilih.maks }}
+                            {{ jenisDipilih.satuan === 'hari' ? 'hari' : 'kali' }} {{ jenisDipilih.periode }}
+                        </span>
+                        <span v-else>Tanpa batas kuota</span>
+                    </div>
+                    <button v-if="!hanyaDarurat" type="button" class="terpilih-ubah" @click="kembaliKeJenis">
+                        Ubah
+                    </button>
+                </div>
+
+                <!-- Aturan jenis ini, satu kalimat. Dibaca sebelum mengisi,
+                     bukan muncul sebagai penolakan setelah tombol ditekan. -->
+                <p v-if="aturanJenis" class="aturan">
+                    <Ikon nama="info" />
+                    <span>{{ aturanJenis }}</span>
                 </p>
 
                 <div class="ruas-baris">
                     <div class="ruas">
                         <label class="label" for="mulai">Tanggal mulai</label>
-                        <input id="mulai" v-model="f.tanggal_mulai" type="date" class="masukan"
+                        <input id="mulai" ref="ruasTanggal" v-model="f.tanggal_mulai" type="date" class="masukan"
                                :min="minTanggalJenis" :max="maxTanggal" required
                                @change="f.tanggal_selesai < f.tanggal_mulai && (f.tanggal_selesai = f.tanggal_mulai)" />
                         <p v-if="galatRuas.tanggal_mulai" class="galat-ruas">{{ galatRuas.tanggal_mulai }}</p>
                     </div>
                     <div class="ruas">
-                        <label class="label" for="selesai">Tanggal selesai</label>
+                        <label class="label" for="selesai">
+                            Tanggal selesai
+                            <!-- Durasi menempel pada ruas yang menentukannya, bukan
+                                 jadi paragraf sendiri di bawah: begitu angkanya
+                                 melebihi batas, yang merah adalah ruas yang salah. -->
+                            <span v-if="durasi" class="pil-durasi"
+                                  :class="{ lebih: durasiLebih }">{{ durasi }} hari</span>
+                        </label>
                         <input id="selesai" v-model="f.tanggal_selesai" type="date" class="masukan"
                                :min="f.tanggal_mulai" :max="maxTanggal" required />
                         <p v-if="galatRuas.tanggal_selesai" class="galat-ruas">{{ galatRuas.tanggal_selesai }}</p>
                     </div>
                 </div>
 
-                <p class="bantuan">
-                    <span v-if="durasi" class="pil" :class="durasiLebih ? 'nada--danger' : 'nada--info'">
-                        {{ durasi }} hari
-                    </span>
+                <p class="bantuan bantuan--kecil">
                     Bisa dipilih dari {{ batas.mundur_hari }} hari lalu sampai
-                    {{ batas.maju_hari }} hari ke depan, maksimal {{ durasiMaks }} hari sekali ajukan.
+                    {{ batas.maju_hari }} hari ke depan.
                 </p>
 
                 <div class="ruas">
@@ -649,7 +770,7 @@ function padaTombol(e) {
 
 .lembar-kepala { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s4); }
 .lembar-judul {
-    flex: 1 1 auto; margin: 0;
+    margin: 0;
     font-size: var(--f-judul); font-weight: 800; color: var(--s-text); letter-spacing: -.015em;
 }
 .lembar-tutup {
@@ -688,35 +809,107 @@ function padaTombol(e) {
     overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
 
-.jenis { display: grid; grid-template-columns: 1fr; gap: var(--s3); }
-.jenis-kartu {
-    display: flex; flex-direction: column; gap: 3px;
-    min-height: 72px; padding: var(--s3);
+/* ── Langkah 1: baris pilihan jenis ─────────────────────────────────────── */
+.pilihan { display: flex; flex-direction: column; gap: var(--s2); }
+
+.baris {
+    display: flex; align-items: center; gap: var(--s3);
+    width: 100%; min-height: 60px; padding: var(--s3);
+    text-align: left; font: inherit; cursor: pointer;
     border-radius: var(--s-r); border: 1px solid var(--s-border);
-    background: var(--s-surface-2); cursor: pointer;
+    background: var(--s-surface-2); color: var(--s-text);
     transition: border-color .15s var(--ease), background .15s var(--ease);
     -webkit-tap-highlight-color: transparent; touch-action: manipulation;
 }
-.jenis-kartu b { font-size: var(--f-sedang); font-weight: 700; color: var(--s-text); }
-.jenis-kartu span { font-size: var(--f-label); color: var(--s-text-muted); line-height: 1.4; }
-.jenis-kartu .jenis-kuota {
-    margin-top: var(--s1); font-size: var(--f-label); font-weight: 700;
-    color: var(--s-primary);
+.baris:hover:not(.mati) { border-color: var(--s-border-kuat); }
+.baris:active:not(.mati) { background: var(--lapis-isi); }
+.baris:focus-visible { outline: 2px solid var(--s-primary); outline-offset: 2px; }
+.baris :deep(.ikon) { flex: 0 0 auto; width: 16px; height: 16px; color: var(--s-text-dekor); }
+
+.baris-isi { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.baris-atas { display: flex; align-items: center; gap: var(--s2); }
+.baris-nama {
+    flex: 1 1 auto; min-width: 0;
+    font-size: var(--f-sedang); font-weight: 700; line-height: 1.3;
 }
-.jenis-kartu.mati { opacity: .55; cursor: not-allowed; }
-.jenis-kartu.mati .jenis-kuota { color: var(--s-danger, #b42318); }
-.jenis-kartu.darurat { border-style: dashed; }
+.baris-ket {
+    font-size: var(--f-label); color: var(--s-text-muted); line-height: 1.4;
+    /* Satu baris saja: deskripsi jenis panjang tidak boleh membuat enam
+       baris pilihan setinggi layar — itu persis masalah yang dipecah
+       langkah ini. */
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* Terpilih tetap ditandai: wali yang mundur dari langkah 2 harus melihat
+   pilihannya yang sekarang, bukan daftar yang tampak belum tersentuh. */
+.baris.terpilih {
+    border-color: var(--s-primary); background: var(--lapis-isi);
+    box-shadow: inset 0 0 0 1px var(--s-primary);
+}
+.baris.darurat { border-style: dashed; }
+.baris.mati { cursor: not-allowed; background: var(--s-surface); }
+.baris.mati .baris-nama { color: var(--s-text-dekor); }
+
+.kuota-pil {
+    flex: 0 0 auto; padding: 2px var(--s2);
+    border-radius: 999px; font-size: var(--f-label); font-weight: 800;
+    letter-spacing: .01em; white-space: nowrap;
+}
+.kuota-pil--sisa  { background: var(--s-ok-soft);     color: var(--s-ok-ink); }
+.kuota-pil--habis { background: var(--s-danger-soft); color: var(--s-danger-ink); }
+
+/* ── Langkah 2: jenis terpilih + aturannya ──────────────────────────────── */
+.terpilih-kartu {
+    display: flex; align-items: center; gap: var(--s3);
+    padding: var(--s3);
+    border-radius: var(--s-r); border: 1px solid var(--s-primary);
+    background: var(--s-primary-soft);
+}
+.terpilih-teks { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.terpilih-teks b {
+    font-size: var(--f-sedang); font-weight: 800; color: var(--s-primary-soft-ink);
+}
+.terpilih-teks span { font-size: var(--f-label); color: var(--s-primary-soft-ink); opacity: .85; }
+.terpilih-ubah {
+    flex: 0 0 auto; min-height: 36px; padding: 0 var(--s3);
+    border-radius: var(--s-r-sm); border: 1px solid var(--s-primary);
+    background: transparent; color: var(--s-primary-soft-ink);
+    font: inherit; font-size: var(--f-kecil); font-weight: 800; cursor: pointer;
+    -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.terpilih-ubah:focus-visible { outline: 2px solid var(--s-primary); outline-offset: 2px; }
+
 .aturan {
     display: flex; gap: var(--s2); align-items: flex-start;
     margin: calc(var(--s3) * -1) 0 0;
     font-size: var(--f-label); color: var(--s-text-muted); line-height: 1.5;
 }
-.wajib { font-weight: 700; color: var(--s-danger, #b42318); }
-.jenis-kartu.aktif {
-    border-color: var(--s-primary); background: var(--lapis-isi);
-    box-shadow: inset 0 0 0 1px var(--s-primary);
+.aturan :deep(.ikon) { flex: 0 0 auto; width: 14px; height: 14px; margin-top: 1px; }
+.wajib { text-transform: none; letter-spacing: 0; font-weight: 700; color: var(--s-danger-ink); }
+
+/* Durasi menempel di label ruas yang menentukannya. */
+.pil-durasi {
+    margin-left: var(--s2); padding: 1px var(--s2);
+    border-radius: 999px; text-transform: none; letter-spacing: 0;
+    background: var(--s-info-soft); color: var(--s-info-ink); font-weight: 800;
 }
-.jenis-kartu:focus-within { outline: 2px solid var(--s-primary); outline-offset: 2px; }
+.pil-durasi.lebih { background: var(--s-danger-soft); color: var(--s-danger-ink); }
+
+/* ── Kepala lembar bertahap ─────────────────────────────────────────────── */
+.lembar-teks { flex: 1 1 auto; min-width: 0; }
+.lembar-langkah {
+    margin: 1px 0 0; font-size: var(--f-label); color: var(--s-text-dekor);
+    font-weight: 600; letter-spacing: .02em;
+}
+.lembar-mundur {
+    flex: 0 0 auto; width: 40px; height: 40px; margin-left: -8px;
+    display: grid; place-items: center;
+    background: none; border: 0; border-radius: var(--s-r); cursor: pointer;
+    color: var(--s-text-muted);
+    -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.lembar-mundur:focus-visible { outline: 2px solid var(--s-primary); outline-offset: 2px; }
+.lembar-mundur :deep(.ikon) { width: 20px; height: 20px; }
 
 .bantuan { margin: 0; font-size: var(--f-label); color: var(--s-text-muted); line-height: 1.5; }
 .bantuan--kecil { margin: 0; }

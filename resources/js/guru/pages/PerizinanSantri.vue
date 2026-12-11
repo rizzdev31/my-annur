@@ -47,6 +47,19 @@ onMounted(load)
 
 // ── Ajukan izin (petugas atas nama santri) ───────────────────────────────────
 const ajukanSheet = ref(false)
+/**
+ * Formulir dibagi dua langkah: pilih santri, lalu isi izinnya.
+ *
+ * Sejak daftar jenis masuk, satu lembar memuat pencarian santri + tujuh
+ * baris jenis + dua tanggal + alasan + sakelar pengecualian. Di lembar
+ * bawah yang tingginya 90vh, guru harus menggulir melewati hasil pencarian
+ * yang sudah dipakainya untuk sampai ke tanggal.
+ *
+ * Jenis TIDAK dipisah dari tanggal, meski itu memungkinkan tiga langkah:
+ * keputusan melampaui batas bergantung pada kuota jenis DAN durasinya
+ * sekaligus. Memisahkan keduanya menyembunyikan separuh alasannya.
+ */
+const langkah = ref(1)
 const today = tanggalLokal()
 const f = reactive({
     santri: null, jenis_izin_santri_id: null, alasan: '',
@@ -85,6 +98,7 @@ function bukaAjukan() {
         di_luar_kuota: false, kuota_catatan: '',
     })
     cari.value = ''; hasilSantri.value = []
+    langkah.value = 1
     ajukanSheet.value = true
     // Sisa kuota di daftar masih milik santri yang dipilih sebelumnya;
     // dibiarkan, ia akan terbaca sebagai kuota santri yang salah.
@@ -92,6 +106,13 @@ function bukaAjukan() {
         .then((r) => { jenisList.value = r.data.data?.jenis ?? jenisList.value })
         .catch(() => {})
 }
+/** Mundur untuk mengganti santri; isian izinnya dibiarkan. */
+function gantiSantri() {
+    f.santri = null
+    langkah.value = 1
+    cari.value = ''; hasilSantri.value = []
+}
+
 function onCari() {
     clearTimeout(cariTimer)
     const q = cari.value.trim()
@@ -105,12 +126,20 @@ function onCari() {
 }
 async function pilihSantri(s) {
     f.santri = s; cari.value = ''; hasilSantri.value = []
+    langkah.value = 2
     // Sisa kuota baru bisa dihitung setelah santrinya diketahui. Petugas
     // perlu melihatnya SEBELUM memutuskan, bukan setelah ditolak.
     try {
         const r = await api.get('/perizinan/jenis', { params: { santri_id: s.id } })
         jenisList.value = r.data.data?.jenis ?? jenisList.value
-    } catch (_) { /* biarkan daftar tanpa kuota */ }
+    } catch (_) {
+        // Gagal memuat: angka kuota yang ada di daftar milik santri
+        // SEBELUMNYA. Dibiarkan, ia terbaca sebagai kuota santri ini —
+        // angka yang salah lebih buruk daripada tidak ada angka.
+        jenisList.value = jenisList.value.map((j) => ({
+            ...j, terpakai: null, sisa: null, habis: false,
+        }))
+    }
 }
 
 async function kirimAjukan() {
@@ -218,53 +247,75 @@ async function kirimAksi() {
         </template>
 
         <!-- Sheet ajukan -->
-        <BottomSheet v-model="ajukanSheet" title="Lapor Izin Santri" subtitle="Atas nama santri — menunggu persetujuan petugas">
-            <!-- Pilih santri -->
-            <label class="block text-[11px] font-medium text-gray-600 mb-1">Santri <span class="text-red-500">*</span></label>
-            <div v-if="f.santri" class="flex items-center justify-between rounded-xl bg-[#0C78FF]/5 border border-[#0C78FF]/20 px-3 py-2.5 mb-3">
-                <div><p class="text-sm font-bold text-gray-800">{{ f.santri.nama }}</p><p v-if="f.santri.nip" class="text-[10px] text-gray-400">NIS {{ f.santri.nip }}</p></div>
-                <button @click="f.santri = null" class="text-[11px] font-bold text-[#0C78FF]">Ganti</button>
-            </div>
-            <template v-else>
-                <input v-model="cari" @input="onCari" type="text" placeholder="Cari nama / NIS santri…" class="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-[#0C78FF] mb-2" />
-                <div v-if="cariBusy" class="text-[11px] text-gray-400 py-1">Mencari…</div>
-                <ul v-else-if="hasilSantri.length" class="rounded-xl border border-gray-100 divide-y divide-gray-50 mb-3 max-h-48 overflow-y-auto">
-                    <li v-for="s in hasilSantri" :key="s.id" @click="pilihSantri(s)" class="px-3 py-2.5 active:bg-gray-50 cursor-pointer">
-                        <p class="text-sm font-semibold text-gray-800">{{ s.nama }}</p><p v-if="s.nip" class="text-[10px] text-gray-400">NIS {{ s.nip }}</p>
+        <BottomSheet v-model="ajukanSheet"
+            :title="langkah === 1 ? 'Pilih santri' : 'Lapor izin'"
+            :subtitle="langkah === 1
+                ? 'Cari nama atau NIS santri yang izin'
+                : 'Keputusannya tetap di tangan Petugas Perizinan'">
+
+            <!-- ══ Langkah 1: cari & pilih santri ══════════════════════════ -->
+            <template v-if="langkah === 1">
+                <input v-model="cari" @input="onCari" type="text" placeholder="Cari nama / NIS santri…"
+                    class="w-full px-3 py-3 rounded-xl border border-gray-200 text-base outline-none focus:border-[#0C78FF] mb-2" />
+
+                <div v-if="cariBusy" class="text-[11px] text-gray-400 py-2">Mencari…</div>
+                <ul v-else-if="hasilSantri.length" class="rounded-xl border border-gray-100 divide-y divide-gray-50 overflow-hidden">
+                    <li v-for="s in hasilSantri" :key="s.id" @click="pilihSantri(s)"
+                        class="flex items-center justify-between gap-2 px-3 py-3 active:bg-gray-50 cursor-pointer">
+                        <span class="min-w-0">
+                            <span class="block text-sm font-semibold text-gray-800 truncate">{{ s.nama }}</span>
+                            <span v-if="s.nip" class="block text-[10px] text-gray-400">NIS {{ s.nip }}</span>
+                        </span>
+                        <span class="text-gray-300 shrink-0">›</span>
                     </li>
                 </ul>
-                <p v-else-if="cari.trim().length >= 2" class="text-[11px] text-gray-400 py-1 mb-2">Tidak ditemukan.</p>
+                <p v-else-if="cari.trim().length >= 2" class="text-[11px] text-gray-400 py-2">Tidak ditemukan.</p>
+                <p v-else class="text-[11px] text-gray-400 py-2 leading-snug">
+                    Ketik minimal dua huruf. Sisa kuota izin santri ikut muncul
+                    setelah namanya dipilih.
+                </p>
             </template>
 
-            <!-- Jenis: dari Setting Perizinan, beserta sisa kuota santri ini -->
-            <label class="block text-[11px] font-medium text-gray-600 mb-1">Jenis Izin</label>
+            <!-- ══ Langkah 2: jenis, tanggal, alasan ══════════════════════ -->
+            <template v-else>
+            <!-- Santri terpilih tetap di atas: tanpa ini guru mengisi tanggal
+                 tanpa kepastian nama siapa yang sedang dilaporkan. -->
+            <div class="flex items-center justify-between gap-2 rounded-xl bg-[#0C78FF]/5 border border-[#0C78FF]/20 px-3 py-2.5 mb-3">
+                <div class="min-w-0">
+                    <p class="text-sm font-bold text-gray-800 truncate">{{ f.santri?.nama }}</p>
+                    <p v-if="f.santri?.nip" class="text-[10px] text-gray-400">NIS {{ f.santri.nip }}</p>
+                </div>
+                <button @click="gantiSantri" class="shrink-0 text-[11px] font-bold text-[#0C78FF] px-2 py-1">Ganti</button>
+            </div>
+
+            <!-- Jenis: dari Setting Perizinan, beserta sisa kuota santri ini.
+                 Baris rapat, keterangan satu baris: tujuh jenis dengan
+                 deskripsi penuh membuat lembar ini setinggi layar lagi. -->
+            <label class="block text-[11px] font-bold text-gray-500 uppercase tracking-wide mb-1.5">Jenis Izin</label>
             <p v-if="!jenisList.length" class="text-[11px] text-amber-600 mb-3 leading-snug">
                 Belum ada jenis izin yang dibuka untuk guru. Minta superadmin mengaturnya
                 di menu Perizinan Santri.
             </p>
-            <div v-else class="space-y-2 mb-3">
+            <div v-else class="space-y-1.5 mb-3">
                 <button v-for="j in jenisList" :key="j.id" @click="f.jenis_izin_santri_id = j.id"
-                    class="w-full text-left px-3 py-2.5 rounded-xl border transition"
+                    class="w-full flex items-center gap-2 text-left px-3 py-2.5 rounded-xl border transition"
                     :class="f.jenis_izin_santri_id === j.id
-                        ? 'bg-[#0C78FF]/5 border-[#0C78FF]'
+                        ? 'bg-[#0C78FF]/5 border-[#0C78FF] ring-1 ring-[#0C78FF]'
                         : 'bg-white border-gray-200'">
-                    <span class="flex items-center justify-between gap-2">
-                        <b class="text-sm text-gray-800">{{ j.nama }}</b>
-                        <!-- Kuota habis TIDAK mematikan pilihan di sini: petugas
-                             memang berhak melampauinya, dan menyembunyikannya
-                             hanya memindahkan masalah ke telepon. -->
-                        <span v-if="j.berkuota && j.sisa !== null"
-                              class="text-[10px] font-bold shrink-0"
-                              :class="j.habis ? 'text-red-500' : 'text-emerald-600'">
-                            {{ j.habis ? `habis ${j.terpakai}/${j.maks}` : `sisa ${j.sisa}/${j.maks}` }}
-                        </span>
-                        <span v-else-if="j.berkuota" class="text-[10px] text-gray-400 shrink-0">
-                            {{ j.label_kuota }}
-                        </span>
+                    <span class="min-w-0 flex-1">
+                        <span class="block text-sm font-bold text-gray-800 truncate">{{ j.nama }}</span>
+                        <span v-if="j.deskripsi" class="block text-[10px] text-gray-400 truncate">{{ j.deskripsi }}</span>
                     </span>
-                    <span v-if="j.deskripsi" class="block text-[10px] text-gray-400 leading-snug mt-0.5">
-                        {{ j.deskripsi }}
+                    <!-- Kuota habis TIDAK mematikan pilihan di sini: petugas
+                         memang berhak melampauinya, dan menyembunyikannya
+                         hanya memindahkan masalah ke telepon. -->
+                    <span v-if="j.berkuota && j.sisa !== null"
+                          class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-extrabold"
+                          :class="j.habis ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700'">
+                        {{ j.habis ? `habis ${j.terpakai}/${j.maks}` : `sisa ${j.sisa}/${j.maks}` }}
                     </span>
+                    <span v-else-if="j.berkuota" class="shrink-0 text-[10px] text-gray-400">{{ j.label_kuota }}</span>
+                    <span v-else class="shrink-0 text-[10px] text-gray-300">bebas</span>
                 </button>
             </div>
 
@@ -275,35 +326,57 @@ async function kirimAksi() {
                 <template v-if="jenisDipilih.butuh_lampiran">Wali wajib melampirkan bukti untuk jenis ini.</template>
             </p>
 
-            <!-- Klep kuota, hanya untuk Petugas Perizinan -->
-            <template v-if="bolehLampaui && perluLampaui">
-                <label class="flex items-start gap-2 mb-2 cursor-pointer">
-                    <input v-model="f.di_luar_kuota" type="checkbox" class="mt-0.5 w-4 h-4 rounded text-amber-600" />
-                    <span class="text-[11px] text-gray-600 leading-snug">
-                        <b>Lampaui batas {{ jenisDipilih.nama }}</b> —
-                        <template v-if="jenisDipilih.habis">kuota santri ini sudah habis.</template>
-                        <template v-if="lewatDurasi">
-                            {{ durasiHari }} hari, melewati batas {{ jenisDipilih.maks_hari }} hari.
-                        </template>
-                        Pakai hanya untuk keadaan darurat; alasannya tersimpan bersama izin.
-                    </span>
-                </label>
-                <textarea v-if="f.di_luar_kuota" v-model="f.kuota_catatan" rows="2" maxlength="255"
-                    placeholder="mis. Nenek wafat, dijemput malam ini"
-                    class="w-full px-3 py-2.5 rounded-xl border border-amber-200 bg-amber-50/40 text-sm outline-none focus:border-amber-400 mb-3"></textarea>
-            </template>
-
-            <!-- Tanggal -->
-            <div class="grid grid-cols-2 gap-3 mb-3">
-                <div><label class="block text-[11px] font-medium text-gray-600 mb-1">Mulai</label><input v-model="f.tanggal_mulai" type="date" class="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-[#0C78FF]" /></div>
-                <div><label class="block text-[11px] font-medium text-gray-600 mb-1">Selesai</label><input v-model="f.tanggal_selesai" type="date" :min="f.tanggal_mulai" class="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-[#0C78FF]" /></div>
+            <!-- Tanggal. 16px, bukan 14px: di bawah itu iOS memperbesar
+                 layar sendiri begitu ruas disentuh. -->
+            <div class="grid grid-cols-2 gap-3 mb-1">
+                <div>
+                    <label class="block text-[11px] font-bold text-gray-500 uppercase tracking-wide mb-1.5">Mulai</label>
+                    <input v-model="f.tanggal_mulai" type="date"
+                        class="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-base outline-none focus:border-[#0C78FF]" />
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-gray-500 uppercase tracking-wide mb-1.5">
+                        Selesai
+                        <span v-if="durasiHari" class="ml-1 px-1.5 py-0.5 rounded-full normal-case tracking-normal text-[10px] font-extrabold"
+                              :class="lewatDurasi ? 'bg-red-50 text-red-600' : 'bg-sky-50 text-sky-700'">
+                            {{ durasiHari }} hari
+                        </span>
+                    </label>
+                    <input v-model="f.tanggal_selesai" type="date" :min="f.tanggal_mulai"
+                        class="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-base outline-none focus:border-[#0C78FF]" />
+                </div>
             </div>
+            <p class="text-[10px] text-gray-400 mb-3">Izin sehari: isi tanggal yang sama di keduanya.</p>
 
             <!-- Alasan -->
-            <label class="block text-[11px] font-medium text-gray-600 mb-1">Alasan <span class="text-red-500">*</span></label>
-            <textarea v-model="f.alasan" rows="2" placeholder="mis. sakit, keperluan keluarga…" class="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-[#0C78FF] mb-4"></textarea>
+            <label class="block text-[11px] font-bold text-gray-500 uppercase tracking-wide mb-1.5">Alasan <span class="text-red-500">*</span></label>
+            <textarea v-model="f.alasan" rows="2" maxlength="255" placeholder="mis. kontrol gigi di puskesmas, dijemput ayahnya pagi"
+                class="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-base outline-none focus:border-[#0C78FF] mb-3"></textarea>
 
-            <button @click="kirimAjukan" :disabled="busy" class="w-full py-3 rounded-xl bg-[#0C78FF] text-white font-bold text-sm disabled:opacity-60">{{ busy ? 'Mengirim…' : 'Ajukan Izin' }}</button>
+            <!-- Klep kuota, hanya untuk Petugas Perizinan.
+                 DI BAWAH ruas tanggal, bukan di atasnya: pelanggaran yang
+                 ditawarkan di sini salah satunya adalah durasi, dan durasi
+                 baru diketahui setelah tanggalnya diisi. Di posisi lama
+                 petugas menyetujui pelanggaran yang belum terjadi. -->
+            <template v-if="bolehLampaui && perluLampaui">
+                <div class="rounded-xl border border-amber-200 bg-amber-50/60 p-3 mb-4">
+                    <label class="flex items-start gap-2 cursor-pointer">
+                        <input v-model="f.di_luar_kuota" type="checkbox" class="mt-0.5 w-4 h-4 rounded text-amber-600 shrink-0" />
+                        <span class="text-[11px] text-amber-900 leading-snug">
+                            <b>Lampaui batas {{ jenisDipilih.nama }}</b> —
+                            <template v-if="jenisDipilih.habis">kuota santri ini sudah habis ({{ jenisDipilih.terpakai }}/{{ jenisDipilih.maks }}). </template>
+                            <template v-if="lewatDurasi">{{ durasiHari }} hari, melewati batas {{ jenisDipilih.maks_hari }} hari. </template>
+                            Pakai hanya untuk keadaan darurat; alasannya tersimpan bersama izin.
+                        </span>
+                    </label>
+                    <textarea v-if="f.di_luar_kuota" v-model="f.kuota_catatan" rows="2" maxlength="255"
+                        placeholder="Alasan pengecualian — mis. nenek wafat, dijemput malam ini"
+                        class="w-full mt-2 px-3 py-2.5 rounded-xl border border-amber-300 bg-white text-base outline-none focus:border-amber-500"></textarea>
+                </div>
+            </template>
+
+            <button @click="kirimAjukan" :disabled="busy" class="w-full py-3.5 rounded-xl bg-[#0C78FF] text-white font-bold text-sm disabled:opacity-60">{{ busy ? 'Mengirim…' : 'Ajukan Izin' }}</button>
+            </template>
         </BottomSheet>
 
         <!-- Sheet setujui/tolak -->
