@@ -15,6 +15,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { auth } from '../store/auth'
+import { desainKartu, pasangDesainKartu } from '../store/tampilan'
 import Ikon from '../components/Ikon.vue'
 
 const router = useRouter()
@@ -25,6 +26,13 @@ const pilihanTema = [
     { nilai: 'sistem', label: 'Sistem', ikon: 'monitor' },
     { nilai: 'terang', label: 'Terang', ikon: 'sun' },
     { nilai: 'gelap', label: 'Gelap', ikon: 'moon' },
+]
+
+// Desain kartu identitas. Pilihan ini ada karena kartu lama belum dibuang:
+// keputusan desain dibuat setelah melihat keduanya di ponsel sungguhan.
+const pilihanDesain = [
+    { nilai: 'baru', label: 'Baru', ikon: 'sparkles' },
+    { nilai: 'klasik', label: 'Klasik', ikon: 'clock' },
 ]
 
 function pasangTema(t) {
@@ -111,6 +119,16 @@ async function keluar() {
                     <span>{{ t.label }}</span>
                 </button>
             </div>
+
+            <p class="s-label judul desain-judul">Desain kartu</p>
+            <div class="s-kartu tema" role="group" aria-label="Pilih desain kartu identitas">
+                <button v-for="d in pilihanDesain" :key="d.nilai" type="button"
+                        :aria-pressed="desainKartu === d.nilai" @click="pasangDesainKartu(d.nilai)">
+                    <Ikon :nama="d.ikon" />
+                    <span>{{ d.label }}</span>
+                </button>
+            </div>
+            <p class="desain-ket s-mikro">Kartu identitas di beranda. Desain lama masih tersedia selama yang baru belum ditetapkan.</p>
         </section>
 
         <!-- ══ Keluar — dipisah ruang + warna bahaya ══ -->
@@ -137,6 +155,8 @@ async function keluar() {
 <style scoped>
 .akun { display: flex; flex-direction: column; gap: var(--s5); padding-bottom: var(--s6); }
 .judul { margin: 0 0 var(--s2) var(--s1); color: var(--s-text-muted); }
+.desain-judul { margin-top: var(--s4); }
+.desain-ket { margin: var(--s2) 0 0 var(--s1); color: var(--s-text-muted); }
 
 /* ── Kartu profil ───────────────────────────────────────────────────────
    Kartu ini DULU diangkat -52px supaya menindih bentuk biru kepala, dan

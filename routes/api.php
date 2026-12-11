@@ -387,6 +387,11 @@ Route::prefix('santri')->group(function () {
         Route::post('izin',              [\App\Http\Controllers\Api\Santri\PerizinanController::class, 'store']);
         Route::post('izin/{izin}/batal', [\App\Http\Controllers\Api\Santri\PerizinanController::class, 'batal']);
 
+        // Kartu identitas: barcode Code128 dari generator yang sama dengan
+        // kartu cetak, bukan QR hiasan. Tanpa parameter santri — selalu
+        // milik pemegang token.
+        Route::get('kartu',       [\App\Http\Controllers\Api\Santri\KartuController::class, 'show']);
+
         Route::get('notifikasi',         [\App\Http\Controllers\Api\Santri\NotifikasiController::class, 'index']);
         Route::get('notifikasi/jumlah',  [\App\Http\Controllers\Api\Santri\NotifikasiController::class, 'jumlah']);
         Route::post('notifikasi/baca-semua',        [\App\Http\Controllers\Api\Santri\NotifikasiController::class, 'bacaSemua']);

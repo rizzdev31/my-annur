@@ -23,7 +23,9 @@ import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { auth } from './store/auth'
 import Ikon from './components/Ikon.vue'
 import Lonceng from './components/Lonceng.vue'
+import KartuIdentitas from './components/KartuIdentitas.vue'
 import KartuSantri from './components/KartuSantri.vue'
+import { desainKartu } from './store/tampilan'
 
 const route = useRoute()
 const router = useRouter()
@@ -192,8 +194,14 @@ function padaTombol(e) { if (e.key === 'Escape' && laci.value) tutup() }
                  tidak bisa mengisi slot bernama milik Layout, jadi kartunya
                  dirender di sini dan datanya datang dari store yang diisi
                  Beranda setelah /api/santri/beranda selesai. -->
-            <KartuSantri v-if="auth.santri"
-                         :santri="auth.santri" :berlaku-sampai="auth.santri?.berlaku_sampai" />
+            <!-- Dua desain hidup berdampingan sampai yang baru diputuskan;
+                 pilihannya di Akun → Tampilan. `component :is` dipakai, bukan
+                 dua blok v-if, supaya tidak ada satu pun prop yang bisa
+                 diteruskan ke salah satu kartu saja dan terlupa di kartu
+                 lainnya saat propnya kelak bertambah. -->
+            <component :is="desainKartu === 'klasik' ? KartuSantri : KartuIdentitas"
+                       v-if="auth.santri"
+                       :santri="auth.santri" :berlaku-sampai="auth.santri?.berlaku_sampai" />
             <div v-else class="kartu-rangka" aria-hidden="true"></div>
         </div>
 
