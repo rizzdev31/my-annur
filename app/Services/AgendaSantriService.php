@@ -424,9 +424,17 @@ class AgendaSantriService
         // `users`. Superadmin tidak punya barisnya → dibiarkan kosong.
         $tpId = $oleh?->tenagaPendidik?->id;
 
+        // Penjengukan adalah agenda pesantren, bukan permintaan wali:
+        // diberi jenisnya sendiri supaya laporan menyebut namanya dengan
+        // benar, dan ditandai di luar kuota supaya tidak memakan hak
+        // pulang santri.
+        $jenisId = \App\Models\JenisIzinSantri::where('kode', 'PENJENGUKAN')->value('id');
+
         return IzinSantri::create([
             'santri_id'       => $p->santri_id,
             'jenis'           => 'non_syari',
+            'jenis_izin_santri_id' => $jenisId,
+            'di_luar_kuota'   => true,
             'alasan'          => 'Penjengukan: ' . $a->judul,
             'tanggal_mulai'   => $tanggal,
             'tanggal_selesai' => $tanggal,

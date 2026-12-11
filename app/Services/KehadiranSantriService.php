@@ -45,7 +45,11 @@ class KehadiranSantriService
         if (empty($ids)) return ['izin' => collect(), 'sakit' => collect()];
 
         return [
-            'izin' => IzinSantri::where('status', 'disetujui')
+            // `jenis_label` membaca relasi jenis sejak ada Setting Perizinan;
+            // tanpa eager-load, satu roster 40 santri menambah satu query
+            // per santri yang sedang izin.
+            'izin' => IzinSantri::with('jenisIzin:id,nama')
+                ->where('status', 'disetujui')
                 ->whereIn('santri_id', $ids)
                 ->whereDate('tanggal_mulai', '<=', $tanggal)
                 ->whereDate('tanggal_selesai', '>=', $tanggal)
@@ -98,7 +102,7 @@ class KehadiranSantriService
         return [
             'status'         => $tersimpan ?? ($sakit ? 'sakit' : ($izin ? 'izin' : 'hadir')),
             'izin_disetujui' => (bool) $izin,
-            'izin_jenis'     => $izin?->jenis_label,   // "Syar'i" / "Non-Syar'i"
+            'izin_jenis'     => $izin?->jenis_label,   // nama jenis, mis. "Izin Pulang"
             'sakit_health'   => $sakit,
         ];
     }

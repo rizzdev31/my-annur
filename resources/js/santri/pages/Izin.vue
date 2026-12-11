@@ -18,7 +18,7 @@
  *   3. Status pengajuan ditulis dengan kata, bukan hanya warna, dan tiap
  *      penolakan selalu membawa catatan petugas.
  */
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import api from '../api'
 import Ikon from '../components/Ikon.vue'
 
@@ -35,7 +35,7 @@ const ruasPertama = ref(null)
 const berkas = ref(null)
 
 const kosong = () => ({
-    jenis: 'syari',
+    jenis_izin_santri_id: null,
     alasan: '',
     tanggal_mulai: new Date().toISOString().slice(0, 10),
     tanggal_selesai: new Date().toISOString().slice(0, 10),
@@ -52,10 +52,58 @@ async function muat() {
 onMounted(muat)
 
 const rows = computed(() => d.value?.rows || [])
-const kuota = computed(() => d.value?.kuota || { menunggu: 0, maks: 3 })
+
+/**
+ * Jenis izin datang dari Setting Perizinan, bukan dari daftar di layar ini.
+ * Dulu wali hanya memilih "Syar'i"/"Non-Syar'i" lalu mengarang alasannya;
+ * hasilnya 46 dari 48 izin pertama bertanda syar'i dan tidak ada satu pun
+ * batas yang bisa ditegakkan.
+ */
+const daftarJenis = computed(() => d.value?.jenis || [])
+const jenisDipilih = computed(() =>
+    daftarJenis.value.find(j => j.id === f.value.jenis_izin_santri_id) || null)
+
+/** Semua pilihan habis kuotanya — tombol ajukan tidak ada gunanya. */
+const semuaHabis = computed(() =>
+    daftarJenis.value.length > 0 && daftarJenis.value.every(j => j.habis))
+const kuota = computed(() => d.value?.kuota
+    || { menunggu: 0, maks: 3, lainnya_menunggu: 0, lainnya_maks: 1 })
 const batas = computed(() => d.value?.batas || { mundur_hari: 3, maju_hari: 90, durasi_hari: 30 })
 
 const penuh = computed(() => kuota.value.menunggu >= kuota.value.maks)
+
+/**
+ * Pintu darurat tetap terbuka walau pengajuan lain menumpuk — pagar
+ * anti-banjir tidak boleh menutup satu-satunya jalan untuk keadaan
+ * mendadak. Selama pintu itu ada dan belum dipakai, tombol tidak mati.
+ */
+const pintuDarurat = computed(() =>
+    daftarJenis.value.find(j => j.is_lainnya && !j.habis) || null)
+const daruratTerbuka = computed(() =>
+    !!pintuDarurat.value && (kuota.value.lainnya_menunggu || 0) < (kuota.value.lainnya_maks ?? 1))
+
+/**
+ * Satu alasan saja yang ditampilkan, yang paling dekat dengan tindakan
+ * wali. Menumpuk dua peringatan di satu tombol membuat keduanya tak dibaca.
+ */
+const alasanMati = computed(() => {
+    if (!daftarJenis.value.length) return 'Belum ada jenis izin yang dibuka pengurus — hubungi Petugas Perizinan.'
+    if (daruratTerbuka.value) return ''
+    if (penuh.value) return `${kuota.value.menunggu} pengajuan belum diputuskan — tunggu keputusannya dulu`
+    if (semuaHabis.value) return 'Semua kuota izin sudah terpakai. Bila ini keadaan darurat, hubungi Petugas Perizinan.'
+    return ''
+})
+const tombolMati = computed(() => !!alasanMati.value)
+
+/** Keterangan: tombol hidup, tapi hanya pintu darurat yang tersisa. */
+const hanyaDarurat = computed(() =>
+    !tombolMati.value && (penuh.value || semuaHabis.value) && daruratTerbuka.value)
+
+/** Batas durasi yang berlaku: yang paling ketat antara jenis dan sistem. */
+const durasiMaks = computed(() => {
+    const j = jenisDipilih.value?.maks_hari
+    return j ? Math.min(j, batas.value.durasi_hari) : batas.value.durasi_hari
+})
 
 /** Rentang tanggal yang boleh dipilih, dipasang ke atribut min/max. */
 function geser(hari) {
@@ -72,12 +120,35 @@ const durasi = computed(() => {
     if (isNaN(a) || isNaN(b) || b < a) return null
     return Math.round((b - a) / 86400000) + 1
 })
-const durasiLebih = computed(() => durasi.value && durasi.value > batas.value.durasi_hari)
+const durasiLebih = computed(() => durasi.value && durasi.value > durasiMaks.value)
 
-const JENIS = [
-    { kode: 'syari', label: "Syar'i", ket: 'Sakit, musibah, atau keperluan keagamaan' },
-    { kode: 'non_syari', label: 'Non-Syar’i', ket: 'Acara keluarga dan keperluan lain' },
-]
+/** Tanggal paling awal yang boleh dipilih untuk jenis ini (aturan H-). */
+const minTanggalJenis = computed(() => {
+    const h = jenisDipilih.value?.min_hari_sebelumnya || 0
+    return h > 0 ? geser(h) : minTanggal.value
+})
+
+/**
+ * Pindahkan tanggal yang sudah terlanjur terisi begitu wali berganti jenis.
+ *
+ * Tanpa ini, memilih jenis ber-aturan H-3 meninggalkan tanggal hari ini di
+ * ruasnya: nilainya di bawah `min`, peramban cuma menggumam "tanggal tidak
+ * valid" saat tombol ditekan, dan wali tidak diberi tahu aturan mana yang
+ * dilanggar. Tanggal digeser sekalian supaya yang terlihat selalu sah.
+ */
+watch(minTanggalJenis, (min) => {
+    if (!min) return
+    if (f.value.tanggal_mulai < min) f.value.tanggal_mulai = min
+    if (f.value.tanggal_selesai < f.value.tanggal_mulai) f.value.tanggal_selesai = f.value.tanggal_mulai
+})
+
+/** Rapikan juga bila jenis baru punya batas durasi lebih pendek. */
+watch(durasiMaks, (maks) => {
+    if (!maks || !durasi.value || durasi.value <= maks) return
+    const akhir = new Date(f.value.tanggal_mulai)
+    akhir.setDate(akhir.getDate() + maks - 1)
+    f.value.tanggal_selesai = akhir.toISOString().slice(0, 10)
+})
 
 const STATUS = {
     diajukan:   { label: 'Menunggu keputusan', nada: 'warn', ikon: 'hourglass' },
@@ -91,6 +162,12 @@ const st = (s) => STATUS[s] || { label: s, nada: 'netral', ikon: 'info' }
 async function bukaForm() {
     galatForm.value = ''; galatRuas.value = {}; sukses.value = ''
     f.value = kosong(); berkas.value = null
+    // Pilihan awal jatuh ke jenis pertama yang masih bersisa, bukan ke
+    // yang pertama di daftar: memilihkan jenis yang sudah habis hanya
+    // memindahkan penolakan ke langkah terakhir.
+    f.value.jenis_izin_santri_id = hanyaDarurat.value
+        ? pintuDarurat.value.id
+        : (daftarJenis.value.find(j => !j.habis) || daftarJenis.value[0])?.id ?? null
     formBuka.value = true
     await nextTick()
     ruasPertama.value?.focus()
@@ -118,7 +195,7 @@ async function kirim() {
 
     // FormData, bukan JSON: ada lampiran berkas di dalamnya.
     const fd = new FormData()
-    fd.append('jenis', f.value.jenis)
+    fd.append('jenis_izin_santri_id', f.value.jenis_izin_santri_id)
     fd.append('alasan', f.value.alasan)
     fd.append('tanggal_mulai', f.value.tanggal_mulai)
     fd.append('tanggal_selesai', f.value.tanggal_selesai)
@@ -192,15 +269,19 @@ function padaTombol(e) {
                 Keputusannya masuk ke lonceng di kanan atas.
             </p>
 
-            <button type="button" class="banner-tombol" :disabled="penuh" @click="bukaForm">
+            <button type="button" class="banner-tombol" :disabled="tombolMati" @click="bukaForm">
                 <Ikon nama="plus" /> Ajukan Izin Baru
             </button>
 
             <!-- Tombol mati harus menyebutkan alasannya; tanpa ini wali cuma
                  melihat tombol yang tidak bisa ditekan. -->
-            <p v-if="penuh" class="banner-ingat">
+            <p v-if="alasanMati" class="banner-ingat">
+                <Ikon nama="info" /> {{ alasanMati }}
+            </p>
+            <p v-else-if="hanyaDarurat" class="banner-ingat">
                 <Ikon nama="info" />
-                {{ kuota.menunggu }} pengajuan belum diputuskan — tunggu keputusannya dulu
+                Kuota izin biasa sudah terpakai — yang tersisa hanya
+                “{{ pintuDarurat.nama }}” untuk keadaan mendadak
             </p>
         </section>
 
@@ -285,26 +366,67 @@ function padaTombol(e) {
             </div>
 
             <form class="form" @submit.prevent="kirim">
-                <!-- Jenis sebagai dua kartu pilih, bukan menu jatuh: pilihannya
-                     hanya dua dan masing-masing perlu penjelasan. -->
+                <!-- Jenis sebagai kartu pilih, bukan menu jatuh: tiap jenis
+                     membawa kuota dan aturannya sendiri, dan wali perlu
+                     melihat sisanya SEBELUM mengisi tanggal. Yang habis
+                     dimatikan beserta angkanya, bukan disembunyikan — wali
+                     berhak tahu kuotanya memang sudah terpakai. -->
                 <fieldset class="ruas">
                     <legend class="label">Jenis izin</legend>
                     <div class="jenis">
-                        <label v-for="(j, i) in JENIS" :key="j.kode" class="jenis-kartu"
-                               :class="{ aktif: f.jenis === j.kode }">
+                        <label v-for="(j, i) in daftarJenis" :key="j.id" class="jenis-kartu"
+                               :class="{ aktif: f.jenis_izin_santri_id === j.id, mati: j.habis, darurat: j.is_lainnya }">
                             <input :ref="i === 0 ? (el) => (ruasPertama = el) : null"
-                                   v-model="f.jenis" type="radio" name="jenis" :value="j.kode" class="sr" />
-                            <b>{{ j.label }}</b>
-                            <span>{{ j.ket }}</span>
+                                   v-model="f.jenis_izin_santri_id" type="radio" name="jenis"
+                                   :value="j.id" :disabled="j.habis" class="sr" />
+                            <b>{{ j.nama }}</b>
+                            <span v-if="j.deskripsi">{{ j.deskripsi }}</span>
+
+                            <span class="jenis-kuota">
+                                <template v-if="!j.berkuota">Tanpa batas</template>
+                                <template v-else-if="j.habis">
+                                    Kuota habis — terpakai {{ j.terpakai }}/{{ j.maks }}
+                                </template>
+                                <template v-else>
+                                    Sisa {{ j.sisa }} dari {{ j.maks }}
+                                    {{ j.satuan === 'hari' ? 'hari' : 'kali' }} {{ j.periode }}
+                                </template>
+                            </span>
                         </label>
                     </div>
+                    <p v-if="galatRuas.jenis_izin_santri_id" class="galat-ruas">
+                        {{ galatRuas.jenis_izin_santri_id }}
+                    </p>
                 </fieldset>
+
+                <!-- Aturan jenis terpilih, dirapikan jadi satu kalimat.
+                     Lebih baik dibaca sebelum mengisi daripada muncul
+                     sebagai penolakan setelah tombol kirim ditekan. -->
+                <p v-if="jenisDipilih" class="aturan">
+                    <Ikon nama="info" />
+                    <span>
+                        <template v-if="jenisDipilih.maks_hari">
+                            Maksimal {{ jenisDipilih.maks_hari }} hari sekali ajukan.
+                        </template>
+                        <template v-if="jenisDipilih.min_hari_sebelumnya">
+                            Harus diajukan paling lambat H-{{ jenisDipilih.min_hari_sebelumnya }}.
+                        </template>
+                        <template v-if="jenisDipilih.butuh_lampiran">
+                            Wajib melampirkan bukti<template v-if="jenisDipilih.keterangan_lampiran">
+                            ({{ jenisDipilih.keterangan_lampiran }})</template>.
+                        </template>
+                        <template v-if="jenisDipilih.is_lainnya">
+                            Tuliskan keterangan selengkap mungkin — petugas tidak punya nama izin
+                            untuk berpegangan, hanya keterangan Anda.
+                        </template>
+                    </span>
+                </p>
 
                 <div class="ruas-baris">
                     <div class="ruas">
                         <label class="label" for="mulai">Tanggal mulai</label>
                         <input id="mulai" v-model="f.tanggal_mulai" type="date" class="masukan"
-                               :min="minTanggal" :max="maxTanggal" required
+                               :min="minTanggalJenis" :max="maxTanggal" required
                                @change="f.tanggal_selesai < f.tanggal_mulai && (f.tanggal_selesai = f.tanggal_mulai)" />
                         <p v-if="galatRuas.tanggal_mulai" class="galat-ruas">{{ galatRuas.tanggal_mulai }}</p>
                     </div>
@@ -321,7 +443,7 @@ function padaTombol(e) {
                         {{ durasi }} hari
                     </span>
                     Bisa dipilih dari {{ batas.mundur_hari }} hari lalu sampai
-                    {{ batas.maju_hari }} hari ke depan, maksimal {{ batas.durasi_hari }} hari sekali ajukan.
+                    {{ batas.maju_hari }} hari ke depan, maksimal {{ durasiMaks }} hari sekali ajukan.
                 </p>
 
                 <div class="ruas">
@@ -336,7 +458,11 @@ function padaTombol(e) {
                 </div>
 
                 <div class="ruas">
-                    <span class="label">Lampiran <span class="opsional">(opsional)</span></span>
+                    <span class="label">
+                        Lampiran
+                        <span v-if="jenisDipilih?.butuh_lampiran" class="wajib">(wajib)</span>
+                        <span v-else class="opsional">(opsional)</span>
+                    </span>
                     <label v-if="!berkas" class="unggah">
                         <input type="file" class="sr" accept="image/jpeg,image/png,image/webp,application/pdf"
                                @change="pilihBerkas" />
@@ -562,7 +688,7 @@ function padaTombol(e) {
     overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
 
-.jenis { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
+.jenis { display: grid; grid-template-columns: 1fr; gap: var(--s3); }
 .jenis-kartu {
     display: flex; flex-direction: column; gap: 3px;
     min-height: 72px; padding: var(--s3);
@@ -573,6 +699,19 @@ function padaTombol(e) {
 }
 .jenis-kartu b { font-size: var(--f-sedang); font-weight: 700; color: var(--s-text); }
 .jenis-kartu span { font-size: var(--f-label); color: var(--s-text-muted); line-height: 1.4; }
+.jenis-kartu .jenis-kuota {
+    margin-top: var(--s1); font-size: var(--f-label); font-weight: 700;
+    color: var(--s-primary);
+}
+.jenis-kartu.mati { opacity: .55; cursor: not-allowed; }
+.jenis-kartu.mati .jenis-kuota { color: var(--s-danger, #b42318); }
+.jenis-kartu.darurat { border-style: dashed; }
+.aturan {
+    display: flex; gap: var(--s2); align-items: flex-start;
+    margin: calc(var(--s3) * -1) 0 0;
+    font-size: var(--f-label); color: var(--s-text-muted); line-height: 1.5;
+}
+.wajib { font-weight: 700; color: var(--s-danger, #b42318); }
 .jenis-kartu.aktif {
     border-color: var(--s-primary); background: var(--lapis-isi);
     box-shadow: inset 0 0 0 1px var(--s-primary);

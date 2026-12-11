@@ -308,6 +308,14 @@ Route::prefix('admin')
         Route::prefix('perizinan')->name('perizinan.')->group(function () {
             Route::get('/',         [PerizinanController::class, 'index'])->name('index');
             Route::post('/petugas', [PerizinanController::class, 'simpanPetugas'])->name('petugas');
+
+            // Setting jenis izin: daftar yang boleh dipilih wali + kuotanya.
+            Route::post('/jenis',            [PerizinanController::class, 'simpanJenis'])->name('jenis.store');
+            Route::put('/jenis/{jenis}',     [PerizinanController::class, 'simpanJenis'])->name('jenis.update');
+            Route::delete('/jenis/{jenis}',  [PerizinanController::class, 'hapusJenis'])->name('jenis.destroy');
+
+            // Klep: kecualikan satu izin dari hitungan kuota.
+            Route::post('/{izin}/kuota',     [PerizinanController::class, 'kuota'])->name('kuota');
         });
 
         // Smart Health — delegasi petugas kesehatan + monitor kasus

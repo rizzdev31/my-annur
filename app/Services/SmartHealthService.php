@@ -113,14 +113,25 @@ class SmartHealthService
         $this->wa->enqueue('kesehatan', $s, $pesan, $refId, $l->fotoUrl());
     }
 
-    /** Buat izin santri syar'i (sakit) otomatis saat izin pulang / darurat. */
+    /**
+     * Buat izin santri syar'i (sakit) otomatis saat izin pulang / darurat.
+     *
+     * Dipasangi jenis 'SAKIT_POSKESTREN' dan ditandai di luar kuota: sakit
+     * yang diputuskan Bagian Kesehatan bukan pilihan wali, jadi ia tidak
+     * boleh memakan kuota izin pulang. Tanpa penanda itu, santri yang
+     * dipulangkan poskestren tiga kali akan kehilangan hak pulangnya.
+     */
     private function buatIzinPulang(SmartHealthLaporan $l): void
     {
         $today = TimezoneHelper::today();
+        $jenisId = \App\Models\JenisIzinSantri::where('kode', 'SAKIT_POSKESTREN')->value('id');
+
         IzinSantri::updateOrCreate(
             ['santri_id' => $l->santri_id, 'sumber' => 'smart_health', 'tanggal_mulai' => $today->toDateString()],
             [
                 'jenis'           => 'syari',
+                'jenis_izin_santri_id' => $jenisId,
+                'di_luar_kuota'   => true,
                 'alasan'          => 'Sakit: ' . $l->deskripsi_penyakit,
                 'tanggal_selesai' => $today->copy()->addDays(2)->toDateString(),
                 'status'          => 'disetujui',

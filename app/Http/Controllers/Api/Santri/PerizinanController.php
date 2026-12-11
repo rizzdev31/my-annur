@@ -9,6 +9,7 @@ use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 /**
  * Perizinan dari sisi WALI SANTRI (PWA).
@@ -29,17 +30,26 @@ class PerizinanController extends Controller
         $s = $request->user();
 
         $rows = IzinSantri::where('santri_id', $s->id)
-            ->with('disetujuiOleh.user:id,name')
+            ->with(['disetujuiOleh.user:id,name', 'jenisIzin'])
             ->orderByDesc('id')->limit(100)->get()
             ->map(fn($i) => $this->petakan($i));
 
         return response()->json(['success' => true, 'data' => [
             'rows' => $rows,
+            // Daftar izin yang boleh dipilih + sisa kuota masing-masing.
+            // Wali tidak lagi mengarang jenis izinnya sendiri.
+            'jenis' => app(PerizinanService::class)->ringkasanJenis($s, 'santri'),
             // Dipakai layar untuk menonaktifkan tombol ajukan beserta
             // alasannya, bukan membiarkan wali mengisi formulir lalu ditolak.
             'kuota' => [
                 'menunggu' => $rows->where('status', 'diajukan')->count(),
                 'maks'     => PerizinanService::PENDING_MAKS,
+                // Pintu darurat punya pagarnya sendiri: wali dengan 3
+                // pengajuan menunggu tetap boleh melaporkan keadaan
+                // mendadak, jadi tombol ajukan tidak boleh mati total.
+                'lainnya_menunggu' => IzinSantri::where('santri_id', $s->id)->pending()
+                    ->whereHas('jenisIzin', fn($q) => $q->where('is_lainnya', true))->count(),
+                'lainnya_maks'     => PerizinanService::PENDING_LAINNYA_MAKS,
             ],
             'batas' => [
                 'mundur_hari' => PerizinanService::MUNDUR_MAKS_HARI,
@@ -55,13 +65,23 @@ class PerizinanController extends Controller
         $s = $request->user();
 
         $d = $request->validate([
-            'jenis'           => 'required|in:syari,non_syari',
+            // Hanya jenis yang disetel superadmin dan dibuka untuk wali.
+            // `exists` dengan dua syarat, bukan sekadar id yang ada:
+            // jenis yang dinonaktifkan tengah hari tidak boleh lolos hanya
+            // karena layar wali masih menyimpan daftar yang lama.
+            'jenis_izin_santri_id' => [
+                'required', 'integer',
+                Rule::exists('jenis_izin_santri', 'id')
+                    ->where('is_aktif', true)->where('boleh_wali', true),
+            ],
             'alasan'          => 'required|string|min:5|max:255',
             'tanggal_mulai'   => 'required|date_format:Y-m-d',
             'tanggal_selesai' => 'required|date_format:Y-m-d|after_or_equal:tanggal_mulai',
             // Surat dokter / bukti. Dibatasi jenis gambar dan PDF saja.
             'lampiran'        => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:4096',
         ], [
+            'jenis_izin_santri_id.required' => 'Pilih dulu jenis izinnya.',
+            'jenis_izin_santri_id.exists'   => 'Jenis izin itu sudah tidak tersedia. Muat ulang halaman.',
             'alasan.required'        => 'Alasan izin wajib diisi.',
             'alasan.min'             => 'Alasan terlalu singkat — tuliskan keterangan yang jelas.',
             'tanggal_mulai.required' => 'Tanggal mulai wajib dipilih.',
@@ -80,7 +100,7 @@ class PerizinanController extends Controller
         try {
             $izin = app(PerizinanService::class)->ajukan([
                 'santri_id'       => $s->id,
-                'jenis'           => $d['jenis'],
+                'jenis_izin_santri_id' => $d['jenis_izin_santri_id'],
                 'alasan'          => $d['alasan'],
                 'tanggal_mulai'   => $d['tanggal_mulai'],
                 'tanggal_selesai' => $d['tanggal_selesai'],
@@ -123,6 +143,9 @@ class PerizinanController extends Controller
             'id'          => $i->id,
             'jenis'       => $i->jenis,
             'jenis_label' => $i->jenis_label,
+            'jenis_nama'  => $i->jenisIzin?->nama,
+            'sifat_label' => $i->sifat_label,
+            'di_luar_kuota' => (bool) $i->di_luar_kuota,
             'alasan'      => $i->alasan,
             'tanggal_mulai'   => $mulai?->toDateString(),
             'tanggal_selesai' => $selesai?->toDateString(),

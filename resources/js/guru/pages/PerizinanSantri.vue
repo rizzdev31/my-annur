@@ -14,7 +14,14 @@ const busy = ref(false)
 const filter = ref('diajukan')
 
 const FILTERS = [['diajukan', 'Menunggu'], ['disetujui', 'Disetujui'], ['ditolak', 'Ditolak'], ['', 'Semua']]
-const JENIS = [['syari', "Syar'i"], ['non_syari', "Non-Syar'i"]]
+/**
+ * Jenis izin datang dari Setting Perizinan, sama seperti layar wali.
+ * Dulu layar ini mengirim 'syari' mentah — artinya izin yang dilaporkan
+ * guru tidak berjenis, dan kuota apa pun TIDAK berlaku untuknya. Wali yang
+ * kena batas tinggal menelepon seorang guru, dan kebijakannya hangus.
+ */
+const jenisList = ref([])
+const bolehLampaui = ref(false)
 const statusClass = (s) => ({ disetujui: 'text-emerald-600 bg-emerald-50', diajukan: 'text-amber-600 bg-amber-50', ditolak: 'text-red-600 bg-red-50' }[s] || 'text-gray-500 bg-gray-100')
 const statusLabel = (s) => ({ diajukan: 'Menunggu', disetujui: 'Disetujui', ditolak: 'Ditolak' }[s] || s)
 const filtered = computed(() => filter.value ? list.value.filter((z) => z.status === filter.value) : list.value)
@@ -23,12 +30,15 @@ const jumlahMenunggu = computed(() => list.value.filter((z) => z.status === 'dia
 async function load() {
     loading.value = true; error.value = ''
     try {
-        const [st, dt] = await Promise.all([
+        const [st, dt, jn] = await Promise.all([
             api.get('/perizinan/status'),
             api.get('/perizinan'), // petugas: semua; guru lain: laporan sendiri
+            api.get('/perizinan/jenis'),
         ])
         isPetugas.value = !!(st.data.data?.is_petugas)
         list.value = dt.data.data ?? []
+        jenisList.value = jn.data.data?.jenis ?? []
+        bolehLampaui.value = !!jn.data.data?.boleh_lampaui_kuota
     } catch (e) {
         error.value = e.response?.data?.message || 'Gagal memuat perizinan.'
     } finally { loading.value = false }
@@ -38,16 +48,49 @@ onMounted(load)
 // ── Ajukan izin (petugas atas nama santri) ───────────────────────────────────
 const ajukanSheet = ref(false)
 const today = tanggalLokal()
-const f = reactive({ santri: null, jenis: 'syari', alasan: '', tanggal_mulai: today, tanggal_selesai: today })
+const f = reactive({
+    santri: null, jenis_izin_santri_id: null, alasan: '',
+    tanggal_mulai: today, tanggal_selesai: today,
+    di_luar_kuota: false, kuota_catatan: '',
+})
+
+const jenisDipilih = computed(() =>
+    jenisList.value.find((j) => j.id === f.jenis_izin_santri_id) || null)
+
+/** Lama izin yang sedang diisi, dalam hari. */
+const durasiHari = computed(() => {
+    const a = new Date(f.tanggal_mulai), b = new Date(f.tanggal_selesai)
+    if (isNaN(a) || isNaN(b) || b < a) return null
+    return Math.round((b - a) / 86400000) + 1
+})
+
+/**
+ * Kapan sakelar pengecualian perlu muncul: kuota habis, ATAU durasinya
+ * melewati batas jenis. Keduanya jalan buntu yang sama bagi petugas, dan
+ * ditutup pengecualian yang sama.
+ */
+const lewatDurasi = computed(() => !!(
+    jenisDipilih.value?.maks_hari && durasiHari.value
+    && durasiHari.value > jenisDipilih.value.maks_hari))
+const perluLampaui = computed(() => !!jenisDipilih.value?.habis || lewatDurasi.value)
 const cari = ref('')
 const hasilSantri = ref([])
 const cariBusy = ref(false)
 let cariTimer = null
 
 function bukaAjukan() {
-    Object.assign(f, { santri: null, jenis: 'syari', alasan: '', tanggal_mulai: today, tanggal_selesai: today })
+    Object.assign(f, {
+        santri: null, jenis_izin_santri_id: jenisList.value[0]?.id ?? null, alasan: '',
+        tanggal_mulai: today, tanggal_selesai: today,
+        di_luar_kuota: false, kuota_catatan: '',
+    })
     cari.value = ''; hasilSantri.value = []
     ajukanSheet.value = true
+    // Sisa kuota di daftar masih milik santri yang dipilih sebelumnya;
+    // dibiarkan, ia akan terbaca sebagai kuota santri yang salah.
+    api.get('/perizinan/jenis')
+        .then((r) => { jenisList.value = r.data.data?.jenis ?? jenisList.value })
+        .catch(() => {})
 }
 function onCari() {
     clearTimeout(cariTimer)
@@ -60,20 +103,35 @@ function onCari() {
         finally { cariBusy.value = false }
     }, 300)
 }
-function pilihSantri(s) { f.santri = s; cari.value = ''; hasilSantri.value = [] }
+async function pilihSantri(s) {
+    f.santri = s; cari.value = ''; hasilSantri.value = []
+    // Sisa kuota baru bisa dihitung setelah santrinya diketahui. Petugas
+    // perlu melihatnya SEBELUM memutuskan, bukan setelah ditolak.
+    try {
+        const r = await api.get('/perizinan/jenis', { params: { santri_id: s.id } })
+        jenisList.value = r.data.data?.jenis ?? jenisList.value
+    } catch (_) { /* biarkan daftar tanpa kuota */ }
+}
 
 async function kirimAjukan() {
     if (!f.santri) return toast.warning('Pilih santri dulu.')
+    if (!f.jenis_izin_santri_id) return toast.warning('Pilih jenis izinnya dulu.')
+    if (f.di_luar_kuota && f.kuota_catatan.trim().length < 3)
+        return toast.warning('Tulis alasan pengecualian kuotanya.')
     if (f.alasan.trim().length < 3) return toast.warning('Alasan minimal 3 huruf.')
     if (f.tanggal_selesai < f.tanggal_mulai) return toast.warning('Tanggal selesai tidak boleh sebelum tanggal mulai.')
     busy.value = true
     try {
-        await api.post('/perizinan', {
-            santri_id: f.santri.id, jenis: f.jenis, alasan: f.alasan.trim(),
+        const r = await api.post('/perizinan', {
+            santri_id: f.santri.id,
+            jenis_izin_santri_id: f.jenis_izin_santri_id,
+            alasan: f.alasan.trim(),
             tanggal_mulai: f.tanggal_mulai, tanggal_selesai: f.tanggal_selesai,
+            di_luar_kuota: f.di_luar_kuota || undefined,
+            kuota_catatan: f.di_luar_kuota ? f.kuota_catatan.trim() : undefined,
         })
         ajukanSheet.value = false
-        toast.success('Izin diajukan. Menunggu persetujuan.')
+        toast.success(r.data?.message || 'Izin diajukan. Menunggu persetujuan.')
         await load()
     } catch (e) {
         toast.error(e.response?.data?.errors ? Object.values(e.response.data.errors)[0][0] : (e.response?.data?.message || 'Gagal mengajukan izin.'))
@@ -178,12 +236,62 @@ async function kirimAksi() {
                 <p v-else-if="cari.trim().length >= 2" class="text-[11px] text-gray-400 py-1 mb-2">Tidak ditemukan.</p>
             </template>
 
-            <!-- Jenis -->
+            <!-- Jenis: dari Setting Perizinan, beserta sisa kuota santri ini -->
             <label class="block text-[11px] font-medium text-gray-600 mb-1">Jenis Izin</label>
-            <div class="flex gap-2 mb-3">
-                <button v-for="j in JENIS" :key="j[0]" @click="f.jenis = j[0]"
-                    class="flex-1 py-2.5 rounded-xl text-sm font-bold border transition" :class="f.jenis === j[0] ? 'bg-[#0C78FF] text-white border-[#0C78FF]' : 'bg-white text-gray-500 border-gray-200'">{{ j[1] }}</button>
+            <p v-if="!jenisList.length" class="text-[11px] text-amber-600 mb-3 leading-snug">
+                Belum ada jenis izin yang dibuka untuk guru. Minta superadmin mengaturnya
+                di menu Perizinan Santri.
+            </p>
+            <div v-else class="space-y-2 mb-3">
+                <button v-for="j in jenisList" :key="j.id" @click="f.jenis_izin_santri_id = j.id"
+                    class="w-full text-left px-3 py-2.5 rounded-xl border transition"
+                    :class="f.jenis_izin_santri_id === j.id
+                        ? 'bg-[#0C78FF]/5 border-[#0C78FF]'
+                        : 'bg-white border-gray-200'">
+                    <span class="flex items-center justify-between gap-2">
+                        <b class="text-sm text-gray-800">{{ j.nama }}</b>
+                        <!-- Kuota habis TIDAK mematikan pilihan di sini: petugas
+                             memang berhak melampauinya, dan menyembunyikannya
+                             hanya memindahkan masalah ke telepon. -->
+                        <span v-if="j.berkuota && j.sisa !== null"
+                              class="text-[10px] font-bold shrink-0"
+                              :class="j.habis ? 'text-red-500' : 'text-emerald-600'">
+                            {{ j.habis ? `habis ${j.terpakai}/${j.maks}` : `sisa ${j.sisa}/${j.maks}` }}
+                        </span>
+                        <span v-else-if="j.berkuota" class="text-[10px] text-gray-400 shrink-0">
+                            {{ j.label_kuota }}
+                        </span>
+                    </span>
+                    <span v-if="j.deskripsi" class="block text-[10px] text-gray-400 leading-snug mt-0.5">
+                        {{ j.deskripsi }}
+                    </span>
+                </button>
             </div>
+
+            <!-- Aturan jenis terpilih -->
+            <p v-if="jenisDipilih && (jenisDipilih.maks_hari || jenisDipilih.butuh_lampiran)"
+               class="text-[10px] text-gray-400 leading-snug mb-3">
+                <template v-if="jenisDipilih.maks_hari">Maksimal {{ jenisDipilih.maks_hari }} hari sekali ajukan. </template>
+                <template v-if="jenisDipilih.butuh_lampiran">Wali wajib melampirkan bukti untuk jenis ini.</template>
+            </p>
+
+            <!-- Klep kuota, hanya untuk Petugas Perizinan -->
+            <template v-if="bolehLampaui && perluLampaui">
+                <label class="flex items-start gap-2 mb-2 cursor-pointer">
+                    <input v-model="f.di_luar_kuota" type="checkbox" class="mt-0.5 w-4 h-4 rounded text-amber-600" />
+                    <span class="text-[11px] text-gray-600 leading-snug">
+                        <b>Lampaui batas {{ jenisDipilih.nama }}</b> —
+                        <template v-if="jenisDipilih.habis">kuota santri ini sudah habis.</template>
+                        <template v-if="lewatDurasi">
+                            {{ durasiHari }} hari, melewati batas {{ jenisDipilih.maks_hari }} hari.
+                        </template>
+                        Pakai hanya untuk keadaan darurat; alasannya tersimpan bersama izin.
+                    </span>
+                </label>
+                <textarea v-if="f.di_luar_kuota" v-model="f.kuota_catatan" rows="2" maxlength="255"
+                    placeholder="mis. Nenek wafat, dijemput malam ini"
+                    class="w-full px-3 py-2.5 rounded-xl border border-amber-200 bg-amber-50/40 text-sm outline-none focus:border-amber-400 mb-3"></textarea>
+            </template>
 
             <!-- Tanggal -->
             <div class="grid grid-cols-2 gap-3 mb-3">

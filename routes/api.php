@@ -262,6 +262,7 @@ Route::prefix('v1')->group(function () {
             Route::prefix('perizinan')->group(function () {
                 Route::get('/status',           [\App\Http\Controllers\Api\PerizinanApiController::class, 'status']);
                 Route::get('/santri',           [\App\Http\Controllers\Api\PerizinanApiController::class, 'santri']);
+                Route::get('/jenis',            [\App\Http\Controllers\Api\PerizinanApiController::class, 'jenis']);
                 Route::get('/',                 [\App\Http\Controllers\Api\PerizinanApiController::class, 'daftar']);
                 Route::post('/',                [\App\Http\Controllers\Api\PerizinanApiController::class, 'ajukan']);
                 Route::post('/{izin}/setujui',  [\App\Http\Controllers\Api\PerizinanApiController::class, 'setujui']);

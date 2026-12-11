@@ -69,6 +69,51 @@ class PerizinanApiController extends Controller
         return response()->json(['success' => true, 'data' => $list]);
     }
 
+    /**
+     * GET /perizinan/jenis — jenis izin yang boleh dipakai guru + sisa kuota
+     * santri bersangkutan.
+     *
+     * Kuota baru punya arti setelah santrinya diketahui, jadi `santri_id`
+     * opsional: tanpa dia daftar jenis dikirim apa adanya (untuk mengisi
+     * pilihan), dengan dia sisanya ikut.
+     */
+    public function jenis(Request $request): JsonResponse
+    {
+        $tp = $request->user()->tenagaPendidik;
+        if (!$tp) return $this->tolakAkses();
+
+        $request->validate(['santri_id' => 'nullable|exists:santri,id']);
+
+        $svc = app(PerizinanService::class);
+
+        if ($request->filled('santri_id')) {
+            $santri = \App\Models\Santri::findOrFail($request->santri_id);
+            $daftar = $svc->ringkasanJenis($santri, 'guru');
+        } else {
+            $daftar = collect(\App\Models\JenisIzinSantri::untukGuru()->terurut()->get())
+                ->map(fn($j) => [
+                    'id' => $j->id, 'kode' => $j->kode, 'nama' => $j->nama,
+                    'deskripsi' => $j->deskripsi, 'sifat' => $j->sifat,
+                    'is_lainnya' => $j->is_lainnya,
+                    'berkuota' => $j->berkuota(), 'satuan' => $j->satuan_kuota,
+                    'maks' => $j->maks_per_periode, 'terpakai' => null, 'sisa' => null,
+                    'habis' => false, 'label_kuota' => $j->labelKuota(),
+                    'periode' => $j->labelPeriode(),
+                    'maks_hari' => $j->maks_hari_per_izin,
+                    'min_hari_sebelumnya' => $j->min_hari_sebelumnya,
+                    'butuh_lampiran' => $j->butuh_lampiran,
+                    'keterangan_lampiran' => $j->keterangan_lampiran,
+                ])->all();
+        }
+
+        return response()->json(['success' => true, 'data' => [
+            'jenis' => $daftar,
+            // Hanya petugas yang boleh melampaui kuota; layar memakai ini
+            // untuk memutuskan menampilkan sakelarnya atau tidak.
+            'boleh_lampaui_kuota' => $tp->isPetugas('perizinan'),
+        ]]);
+    }
+
     /** POST /perizinan — LAPOR/ajukan izin atas nama santri. Boleh SEMUA guru (fungsi pelaporan);
      * persetujuan tetap oleh Petugas Perizinan. */
     public function ajukan(Request $request): JsonResponse
@@ -78,11 +123,31 @@ class PerizinanApiController extends Controller
 
         $d = $request->validate([
             'santri_id'       => 'required|exists:santri,id',
-            'jenis'           => 'required|in:syari,non_syari',
+            // Jenis dari Setting Perizinan. Masih boleh kosong: app guru
+            // versi lama hanya mengirim `jenis` syari/non_syari, dan
+            // memaksakannya sekarang akan mematikan pelaporan izin di
+            // ponsel yang belum diperbarui. Pengajuan tanpa jenis tidak
+            // memakai kuota — petugas bisa melengkapinya dari admin.
+            'jenis_izin_santri_id' => [
+                'nullable', 'integer',
+                \Illuminate\Validation\Rule::exists('jenis_izin_santri', 'id')
+                    ->where('is_aktif', true)->where('boleh_guru', true),
+            ],
+            'jenis'           => 'required_without:jenis_izin_santri_id|in:syari,non_syari',
             'alasan'          => 'required|string|max:255',
             'tanggal_mulai'   => 'required|date_format:Y-m-d',
             'tanggal_selesai' => 'required|date_format:Y-m-d|after_or_equal:tanggal_mulai',
+            // Klep kuota di lapangan. Diperiksa lagi di service, dan hanya
+            // diteruskan bila pengirimnya benar Petugas Perizinan — guru
+            // biasa yang mengirim ruas ini diabaikan, bukan ditolak, supaya
+            // pelaporannya tidak gagal karena ruas yang bukan haknya.
+            'di_luar_kuota'   => 'nullable|boolean',
+            'kuota_catatan'   => 'nullable|string|max:255',
         ]);
+
+        $petugas = $tp->isPetugas('perizinan');
+        $d['di_luar_kuota'] = $petugas && (bool) ($d['di_luar_kuota'] ?? false);
+        $d['kuota_dilepas_oleh'] = $d['di_luar_kuota'] ? $request->user()->id : null;
 
         try {
             $izin = app(PerizinanService::class)->ajukan($d, 'guru', $tp->id);
@@ -92,7 +157,9 @@ class PerizinanApiController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Izin diajukan. Menunggu persetujuan petugas.',
+            'message' => $izin->di_luar_kuota
+                ? 'Izin diajukan di luar kuota. Menunggu persetujuan petugas.'
+                : 'Izin diajukan. Menunggu persetujuan petugas.',
             'data'    => ['id' => $izin->id, 'status' => $izin->status],
         ], 201);
     }
