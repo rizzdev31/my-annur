@@ -57,20 +57,61 @@ class AuthController extends Controller
      */
     public static function profil(Santri $s): array
     {
+        // Satu kueri untuk SEMUA kelas aktif, lalu dipilih di PHP. Dulu dua
+        // panggilan ->first() berurutan, jadi dua kueri untuk satu jawaban.
+        $aktif = $s->kelasAktif()->get(['kelas.id', 'kelas.nama', 'kelas.jenis', 'kelas.tingkat']);
+
         // Kelas yang ditampilkan ke wali = kelas SEKOLAH yang masih berjalan
         // (bukan baris riwayat pertama, dan bukan kelas tahfidz/tahsin).
-        $kelas = $s->kelasAktif()->where('kelas.jenis', 'sekolah')->first() ?? $s->kelasAktif()->first();
+        $kelas = $aktif->firstWhere('jenis', 'sekolah') ?? $aktif->first();
+
+        /*
+         * Program Qur'an diturunkan dari JENIS KELAS Qur'an yang berjalan,
+         * bukan dari kolom santri.program_quran.
+         *
+         * Kolomnya kosong untuk 152 dari 168 santri aktif — 90% — jadi ruas
+         * ini nyaris selalu jatuh ke penggantinya, dan penggantinya adalah
+         * tahsin_label: "Level 0" untuk 103 santri yang tahsin_level-nya 0.
+         * Akibatnya kartu identitas memasang "Level 0" di tempat yang
+         * seharusnya menyebut Tahfidz atau Tahsin, dan baris "Program
+         * Qur'an" di halaman Akun hilang sama sekali untuk 152 santri.
+         *
+         * Jenis kelas menutupi SEMUANYA: 134 tahfidz + 34 tahsin = 168, nol
+         * santri tanpa kelas Qur'an aktif, dan nol santri dengan dua kelas
+         * Qur'an sekaligus — tahfidz dan tahsin berbagi satu slot. Dari 16
+         * kolom yang memang terisi, 16-nya sama dengan jenis kelasnya, jadi
+         * kolom itu tidak membawa satu pun informasi tambahan.
+         */
+        $quran = $aktif->first(fn ($k) => in_array($k->jenis, ['tahfidz', 'tahsin'], true));
 
         // Jenjang tidak punya kolom sendiri — diturunkan dari tingkat kelas.
         $tingkat = (int) ($kelas->tingkat ?? 0);
         $jenjang = $tingkat >= 10 ? 'ma' : 'smp';
-        $level   = (int) ($s->tahsin_level ?? 1);
+        // ?? 1 tidak menolong di sini: kolomnya berisi 0, bukan NULL, untuk
+        // 103 santri aktif — dan 0 bukan tingkat, melainkan "belum pernah
+        // berjenjang tahsin".
+        $level   = (int) ($s->tahsin_level ?? 0);
 
         return [
             'id' => $s->id, 'nisn' => $s->nip, 'nama' => $s->nama_lengkap,
             'panggilan' => $s->nama_panggilan, 'foto' => $s->foto ? url('storage/' . $s->foto) : null,
-            'kelas' => $kelas?->nama, 'program' => $s->program_quran, 'tahsin_level' => $level,
-            'tahsin_label'  => \App\Services\TahsinService::levelLabel($level),
+            'kelas' => $kelas?->nama,
+            'program' => $quran ? ucfirst($quran->jenis) : null,
+            'tahsin_level' => $level,
+            /*
+             * NULL, bukan "Level 0", saat santri tidak berjenjang tahsin.
+             *
+             * levelLabel(0) mengembalikan "Level 0" — tingkat yang tidak ada —
+             * dan nilainya truthy, jadi halaman Akun lolos saringan
+             * `.filter(r => r.nilai)` dan memasang baris "Level tahsin:
+             * Level 0" untuk 103 santri. Itu terbaca sebagai fakta padahal
+             * artinya ruasnya tidak berlaku.
+             *
+             * Yang punya tingkat sungguhan tetap ditampilkan, termasuk 31
+             * santri tahfidz yang menyimpan tingkat tahsin lamanya — riwayat
+             * itu nyata, dan "Persiapan Tahfidz" (level 6) memang statusnya.
+             */
+            'tahsin_label'  => $level > 0 ? \App\Services\TahsinService::levelLabel($level) : null,
             'tempat_lahir'  => $s->tempat_lahir,
             'tanggal_lahir' => $s->tanggal_lahir
                 ? \Carbon\Carbon::parse($s->tanggal_lahir)->locale('id')->isoFormat('D MMMM YYYY')

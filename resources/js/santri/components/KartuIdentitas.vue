@@ -113,8 +113,12 @@ const nomor = computed(() => {
     return n ? n.replace(/(\d{4})(?=\d)/g, '$1 ') : '—'
 })
 
-const program = computed(() =>
-    props.santri?.program || props.santri?.tahsin_label || 'Qur\'an')
+/* Program sudah diturunkan backend dari jenis kelas Qur'an yang berjalan,
+   dan itu menutupi SEMUA santri aktif. Tidak ada lagi jatuh ke tahsin_label:
+   penggantian itulah yang dulu memasang "Level 0" di ruas Program untuk 103
+   santri, sebuah tingkat tahsin di tempat yang seharusnya menyebut Tahfidz
+   atau Tahsin. */
+const program = computed(() => props.santri?.program || '—')
 
 // Sisi yang membelakangi dibuat inert: tanpa ini tombolnya masih terjangkau
 // Tab dan dibacakan pembaca layar padahal tidak terlihat.
@@ -191,6 +195,11 @@ watch(() => props.santri?.nisn, (baru, lama) => { if (baru !== lama) ambilBarcod
                              :alt="`Barcode nomor induk ${nisMesin}`">
                         <p v-else-if="barcodeGagal" class="zona-kosong">Barcode belum tersedia</p>
                         <div v-else class="zona-rangka" aria-hidden="true"></div>
+
+                        <div class="zona-kaki">
+                            <span class="zona-nis">{{ nisMesin || '—' }}</span>
+                            <span class="zona-cap">Kartu Santri</span>
+                        </div>
                     </div>
                 </article>
 
@@ -307,23 +316,31 @@ watch(() => props.santri?.nisn, (baru, lama) => { if (baru !== lama) ambilBarcod
 /* ── Kop ───────────────────────────────────────────────────────────────────
    Garis rambut di bawahnya memisahkan penerbit dari pemegang kartu. Itu satu
    piksel yang melakukan pekerjaan yang dulu dilakukan panel biru melengkung. */
+/* Lambang DIKECILKAN dari 7cqw ke 5,6cqw. Dua lambang sebesar itu mengapit
+   dua baris teks: empat benda saling berebut di satu baris, dan logo pondok
+   yang rinci jadi bubur pada 25px. Lambang kecil yang rapat terbaca sebagai
+   tanda; lambang besar terbaca sebagai gambar. Tingginya juga yang
+   menentukan tinggi kop, jadi memangkasnya membebaskan 2,1cqw untuk badan. */
 .kop {
     flex: 0 0 auto;
-    display: flex; align-items: center; gap: 2.6cqw;
-    padding: 4cqw 5.4cqw 3cqw;
+    display: flex; align-items: center; gap: 2.2cqw;
+    padding: 3.6cqw 5.4cqw 2.6cqw;
     border-bottom: 1px solid var(--k-garis);
 }
-.kop-lambang { height: 7cqw; width: auto; flex: 0 0 auto; }
-.kop-jenjang { height: 6.6cqw; width: auto; flex: 0 0 auto; }
+.kop-lambang { height: 5.6cqw; width: auto; flex: 0 0 auto; }
+.kop-jenjang { height: 5.2cqw; width: auto; flex: 0 0 auto; }
 .kop-teks { flex: 1 1 auto; min-width: 0; margin: 0; }
 .kop-teks span {
-    display: block; font-size: 2.2cqw; font-weight: 500;
-    letter-spacing: .06em; text-transform: uppercase;
-    color: rgba(255, 255, 255, .72);
+    display: block; font-size: 1.95cqw; font-weight: 500; line-height: 1.25;
+    letter-spacing: .08em; text-transform: uppercase;
+    color: rgba(255, 255, 255, .66);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+/* Huruf besar berjarak, bukan huruf judul: nama lembaga di kartu identitas
+   adalah penanda penerbit, dan huruf besar berjarak membacanya begitu. */
 .kop-teks b {
-    display: block; font-size: 3.1cqw; font-weight: 700; letter-spacing: .01em;
+    display: block; font-size: 2.7cqw; font-weight: 700; line-height: 1.2;
+    letter-spacing: .07em; text-transform: uppercase;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
@@ -332,14 +349,15 @@ watch(() => props.santri?.nisn, (baru, lama) => { if (baru !== lama) ambilBarcod
    keras: .kartu overflow:hidden, jadi kelebihan apa pun MEMOTONG blok ruas
    di dasar kolom kanan tanpa gejala lain. Rancangan pertama butuh ~68,6cqw
    dan akan terpotong begitu nama memakai dua baris.
-   Sekarang: kop 14,0 + badan 35,0 + zona 12,2 = 61,2cqw, sisa 1,9cqw.
-   Kolom kanan (nama 2 baris 10,6 + sekolah 3,8 + ruas 2 baris 15,2 = 29,6)
-   yang menentukan, bukan fotonya (20cqw × 3/4 = 26,7).
+   Sekarang: kop 11,9 + badan 34,1 + zona 15,0 = 61,0cqw, sisa 2,1cqw.
+   Kolom kanan (nama 2 baris 10,2 + sekolah 3,6 + ruas 2 baris 14,9 = 28,7)
+   yang menentukan, bukan fotonya (21cqw × 4/3 = 28,0). Tinggi yang dibebaskan
+   kop dipakai pita pindai untuk baris kakinya, bukan dibiarkan jadi udara.
    Nama 41 karakter — terpanjang yang ada di basis data — PASTI dua baris di
    lebar kolom 65cqw, jadi dua baris adalah kasus normal, bukan tepi. */
 .badan {
     flex: 1 1 auto; min-height: 0;
-    display: grid; grid-template-columns: 20cqw minmax(0, 1fr);
+    display: grid; grid-template-columns: 21cqw minmax(0, 1fr);
     column-gap: 4.2cqw;
     padding: 3cqw 5.4cqw 2.4cqw;
 }
@@ -358,14 +376,14 @@ watch(() => props.santri?.nisn, (baru, lama) => { if (baru !== lama) ambilBarcod
 .rincian { min-width: 0; display: flex; flex-direction: column; }
 .nama {
     margin: 0;
-    font-size: 4.8cqw; font-weight: 700; line-height: 1.1; letter-spacing: -.015em;
+    font-size: 4.8cqw; font-weight: 700; line-height: 1.06; letter-spacing: -.015em;
     /* Nama panjang membungkus ke dua baris, bukan terpotong: nama terpotong
        di kartu identitas adalah kartu yang salah. */
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
     overflow: hidden;
 }
 .sekolah {
-    margin: .8cqw 0 0;
+    margin: .6cqw 0 0;
     font-size: 2.5cqw; font-weight: 500; letter-spacing: .04em;
     text-transform: uppercase; color: var(--k-aksen);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -374,7 +392,7 @@ watch(() => props.santri?.nisn, (baru, lama) => { if (baru !== lama) ambilBarcod
 .ruas {
     margin: auto 0 0; padding: 0;
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.8cqw 3.4cqw;
+    gap: 1.5cqw 3.4cqw;
 }
 .ruas > div { min-width: 0; }
 .ruas dt {
@@ -397,24 +415,45 @@ watch(() => props.santri?.nisn, (baru, lama) => { if (baru !== lama) ambilBarcod
 .zona {
     flex: 0 0 auto;
     background: #fff;
-    padding: 1.8cqw 5.4cqw 2cqw;
-    display: flex; flex-direction: column; align-items: center;
+    /* Padding mendatar 3,4cqw, bukan 5,4cqw seperti badan: pita pindai
+       memang harus lebih lebar dari kolom teks di atasnya — itu yang
+       membuatnya terbaca sebagai zona mesin, bukan kotak sejajar. Lebarnya
+       sekaligus menambah modul: 0,508 mm/modul saat dicetak ID-1. */
+    padding: 1.6cqw 3.4cqw 1.8cqw;
+    display: flex; flex-direction: column; align-items: center; gap: .5cqw;
 }
 .zona-bar {
-    display: block; width: 100%; height: 8.4cqw;
+    display: block; width: 100%; height: 8.2cqw;
     /* Bar harus meregang penuh selebar zona; tingginya yang ditetapkan,
        bukan rasionya — pemindai membaca lebar relatif bar, bukan tinggi. */
     object-fit: fill;
 }
 .zona-rangka {
-    width: 100%; height: 8.4cqw; border-radius: .6cqw;
+    width: 100%; height: 8.2cqw; border-radius: .6cqw;
     background: repeating-linear-gradient(90deg,
         rgba(16, 26, 51, .1) 0 .7cqw, transparent .7cqw 1.5cqw);
 }
-/* Angka NISN TIDAK diulang di bawah barcode. Ia sudah ada di blok ruas
-   dalam ukuran terbaca dan dikelompokkan per empat; mencetaknya dua kali
-   hanya memakan tinggi yang dibutuhkan ruas lain. Petugas yang pemindainya
-   gagal membaca angkanya dari blok itu. */
+/* Baris kaki: angka yang terbaca manusia di kiri, penanda kartu di kanan.
+   Ini yang menghentikan barcode terbaca sebagai stiker yang ditempel di
+   tengah — pita punya dasar, jadi barnya duduk di atas sesuatu. Angkanya
+   juga punya kerja: ia TIDAK dikelompokkan per empat seperti di blok ruas,
+   supaya petugas yang pemindainya gagal mengetik persis apa yang di-encode,
+   bukan versi berspasi yang tak akan cocok dengan kolom nip. */
+.zona-kaki {
+    display: flex; align-items: baseline; justify-content: space-between;
+    gap: 2cqw; width: 100%;
+}
+.zona-nis {
+    font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+    font-size: 2.4cqw; font-weight: 600; letter-spacing: .2em;
+    font-variant-numeric: tabular-nums; color: #101A33;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.zona-cap {
+    flex: 0 0 auto;
+    font-size: 2cqw; font-weight: 700; letter-spacing: .14em;
+    text-transform: uppercase; color: rgba(16, 26, 51, .42);
+}
 .zona-kosong {
     margin: 0; color: #101A33;
     font-size: 2.4cqw; font-weight: 500; opacity: .6;
