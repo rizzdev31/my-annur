@@ -104,6 +104,39 @@ function padaGulir() { tergulir.value = window.scrollY > 4 }
  * ber-notch yang safe-area-nya lain — dan salahnya berupa judul halaman
  * yang tertutup bilah. Jadi diukur dan dibagikan sebagai `--bilah-h`.
  */
+/*
+ * Membuka An Nur Agent lewat animasi pendek, bukan pindah seketika.
+ *
+ * 380ms — cukup untuk terbaca sebagai "robotnya bangun", dan masih di bawah
+ * ambang di mana penundaan terasa sebagai aplikasi yang lambat. Tetap
+ * RouterLink supaya href-nya nyata: tekan-lama, buka di tab baru, dan
+ * pembaca layar semuanya tetap bekerja; hanya klik biasa yang dicegat.
+ *
+ * Dilewati saat prefers-reduced-motion — di sana penundaan tanpa animasi
+ * hanyalah penundaan.
+ */
+const membuka = ref(false)
+let pewaktuAgent = null
+
+const hrefAgent = computed(() => router.resolve({ name: 'agent' }).href)
+
+function bukaAgent(e) {
+    // Klik dengan pengubah = pemakai memang ingin tab/jendela baru.
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+    e.preventDefault()
+    if (route.name === 'agent') return      // sudah di sana: tidak ke mana-mana
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        router.push({ name: 'agent' })
+        return
+    }
+    membuka.value = true
+    clearTimeout(pewaktuAgent)
+    pewaktuAgent = setTimeout(() => {
+        membuka.value = false
+        router.push({ name: 'agent' })
+    }, 380)
+}
+
 const bilah = ref(null)
 let pengamat = null
 
@@ -125,6 +158,7 @@ onMounted(() => {
 onUnmounted(() => {
     window.removeEventListener('scroll', padaGulir)
     pengamat?.disconnect()
+    clearTimeout(pewaktuAgent)   // ditutup di tengah animasi buka
 })
 
 // Judul berganti saat pindah halaman → tingginya bisa berubah (satu baris
@@ -217,14 +251,26 @@ function padaTombol(e) { if (e.key === 'Escape' && laci.value) tutup() }
                 </RouterLink>
 
                 <div class="fab-slot">
-                    <RouterLink class="fab" :to="{ name: 'agent' }" aria-label="Buka An Nur Agent"
-                                :aria-current="route.name === 'agent' ? 'page' : undefined">
+                    <!-- <a> biasa, BUKAN RouterLink. RouterLink memasang handler
+                         kliknya sendiri pada elemen yang sama, dan di elemen
+                         target urutan jalannya mengikuti urutan pendaftaran —
+                         navigasinya bisa terjadi sebelum preventDefault kita,
+                         sehingga animasi bukanya tidak pernah terlihat.
+                         Href-nya tetap nyata (dari router.resolve), jadi
+                         tekan-lama, buka di tab baru dan pembaca layar tidak
+                         kehilangan apa pun. -->
+                    <a class="fab" :class="{ 'fab--buka': membuka }"
+                       :href="hrefAgent" aria-label="Buka An Nur Agent"
+                       :aria-current="route.name === 'agent' ? 'page' : undefined"
+                       @click="bukaAgent">
                         <img class="cincin" src="/aset-santri/fab-cincin.svg" alt="">
+                        <span class="aura" aria-hidden="true"></span>
+                        <span class="denyut" aria-hidden="true"></span>
                         <span class="bulat">
                             <Ikon nama="bot" />
                             <span>An Nur <b>Agent</b></span>
                         </span>
-                    </RouterLink>
+                    </a>
                 </div>
 
                 <RouterLink v-for="n in navKanan" :key="n.name" class="nav-item" :to="{ name: n.name }"
@@ -488,6 +534,53 @@ function padaTombol(e) { if (e.key === 'Escape' && laci.value) tutup() }
 .fab .bulat > span { font-size: 8px; font-weight: 500; line-height: 1; letter-spacing: .01em; }
 .fab .bulat > span b { font-weight: 800; }
 .fab:active .bulat { transform: scale(.94); }
+
+/* ── Aura hologram ─────────────────────────────────────────────────────────
+   Cincin pelangi berputar pelan di BELAKANG bulatan. Blur-nya besar supaya
+   ia terbaca sebagai cahaya yang memancar, bukan cakram berwarna yang
+   ditempel — tanpa blur, conic-gradient hanya tampak seperti roda warna.
+
+   9 detik per putaran: pada kecepatan itu mata menangkap bahwa tombolnya
+   hidup tanpa pernah menangkap bahwa ada yang berputar. */
+.fab .aura {
+    position: absolute; width: 86px; height: 86px; border-radius: 50%;
+    background: conic-gradient(from 0deg,
+        rgba(127, 227, 192, .85), rgba(76, 125, 240, .85),
+        rgba(214, 176, 101, .75), rgba(168, 220, 255, .85),
+        rgba(127, 227, 192, .85));
+    filter: blur(11px); opacity: .5;
+    animation: fab-aura 9s linear infinite;
+    pointer-events: none;
+}
+@keyframes fab-aura { to { transform: rotate(1turn); } }
+
+/* Denyut hanya hidup saat tombolnya ditekan: cincin yang memuai sekali lalu
+   habis. Ia dirender permanen tapi transparan — menambahkannya baru saat
+   diklik berarti satu penataan ulang tepat di bingkai pertama animasi. */
+.fab .denyut {
+    position: absolute; width: 72px; height: 72px; border-radius: 50%;
+    border: 2px solid rgba(168, 220, 255, .9);
+    opacity: 0; pointer-events: none;
+}
+
+/* ── Saat dibuka ───────────────────────────────────────────────────────── */
+.fab--buka .bulat { animation: fab-bangun .38s var(--ease); }
+@keyframes fab-bangun {
+    0%   { transform: scale(.9); }
+    45%  { transform: scale(1.12); }
+    100% { transform: scale(1); }
+}
+.fab--buka .denyut { animation: fab-denyut .38s ease-out; }
+@keyframes fab-denyut {
+    0%   { transform: scale(1);   opacity: .95; }
+    100% { transform: scale(2.1); opacity: 0; }
+}
+.fab--buka .aura { animation-duration: 1.1s; opacity: .95; }
+
+@media (prefers-reduced-motion: reduce) {
+    .fab .aura { animation: none; }
+    .fab--buka .bulat, .fab--buka .denyut { animation: none; }
+}
 /* Halaman Agent sedang terbuka: cincinnya menyala, bukan sekadar berubah
    warna teks seperti item nav biasa. */
 .fab[aria-current="page"] .bulat {
