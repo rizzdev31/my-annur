@@ -161,7 +161,9 @@ const depanInert = computed(() => sisi.value === 'belakang')
                             <b>Pondok Pesantren Muhammadiyah An Nur</b>
                             <span>Desa Penatarsewu, Tanggulangin, Sidoarjo &mdash; Jawa Timur</span>
                         </p>
-                        <p class="kaki-tanda">Smart System</p>
+                        <span class="holo" aria-hidden="true">
+                            <img src="/logo.png" alt="">
+                        </span>
                     </footer>
                 </article>
 
@@ -191,7 +193,9 @@ const depanInert = computed(() => sisi.value === 'belakang')
                             <b>Pondok Pesantren Muhammadiyah An Nur</b>
                             <span>Desa Penatarsewu, Tanggulangin, Sidoarjo &mdash; Jawa Timur</span>
                         </p>
-                        <p class="kaki-tanda">Smart System</p>
+                        <span class="holo" aria-hidden="true">
+                            <img src="/logo.png" alt="">
+                        </span>
                     </footer>
                 </article>
 
@@ -252,6 +256,7 @@ const depanInert = computed(() => sisi.value === 'belakang')
    hanya mengurangi kontras teks di atasnya. Bayangan tunggal, menurun —
    benda berat yang terletak, bukan benda memancar. */
 .kartu {
+    position: relative;
     aspect-ratio: 856 / 540;
     border-radius: 4.2cqw;
     overflow: hidden;
@@ -262,6 +267,37 @@ const depanInert = computed(() => sisi.value === 'belakang')
     display: flex; flex-direction: column;
     font-family: 'Plus Jakarta Sans', 'Montserrat', sans-serif;
 }
+/* ── Cahaya yang lewat ─────────────────────────────────────────────────────
+   Satu berkas cahaya lebar yang menyapu bidang merek dengan sangat lambat.
+
+   Ini BUKAN .kartu-kilap yang saya buang dari kartu lama. Kilap itu diam:
+   sebuah pita putih yang dicetak permanen di kaca, dan karena tidak pernah
+   bergerak ia terbaca sebagai plastik mengkilap, bukan cahaya. Berkas ini
+   bergerak, puncaknya hanya .09 alfa, dan satu putarannya 16 detik — pada
+   kecepatan itu mata tidak menangkapnya sebagai animasi, hanya menangkap
+   bahwa kartunya tidak mati.
+
+   Transform saja, jadi tidak ada tata letak yang dihitung ulang; dan ia
+   berada di LAPISAN 0 sementara kop/badan/kaki di lapisan 1, supaya cahaya
+   lewat di belakang teks dan tidak pernah mengurangi kontrasnya. */
+.kartu::after {
+    content: ""; position: absolute; inset: 0 -20%;
+    z-index: 0; pointer-events: none;
+    background: linear-gradient(104deg,
+        transparent 38%, rgba(255, 255, 255, .09) 50%, transparent 62%);
+    animation: kartu-cahaya 16s ease-in-out infinite;
+}
+@keyframes kartu-cahaya {
+    0%, 100% { transform: translateX(-26%); }
+    50%      { transform: translateX(26%); }
+}
+
+/* Gerak adalah hiasan di sini, bukan informasi: saat pemakai memintanya
+   berhenti, keduanya berhenti tanpa ada yang hilang. */
+@media (prefers-reduced-motion: reduce) {
+    .kartu::after, .holo::after { animation: none; }
+}
+
 /* Jenjang diset per-kartu, bukan di :root — supaya dua kartu berbeda jenjang
    bisa hidup berdampingan (mis. di layar admin nanti). */
 .kartu--smp {
@@ -290,6 +326,7 @@ const depanInert = computed(() => sisi.value === 'belakang')
    dalam kaligrafi dan lockup jenjang memuat namanya di pita, jadi barisnya
    mengulang apa yang sudah tergambar. */
 .kop {
+    position: relative; z-index: 1;
     flex: 0 0 auto;
     display: flex; align-items: center; justify-content: space-between;
     gap: var(--s3);
@@ -306,7 +343,9 @@ const depanInert = computed(() => sisi.value === 'belakang')
    keras: .kartu overflow:hidden, jadi kelebihan apa pun MEMOTONG blok ruas
    di dasar kolom kanan tanpa gejala lain. Rancangan pertama butuh ~68,6cqw
    dan akan terpotong begitu nama memakai dua baris.
-   Sekarang: kop 12,6 + badan 36,1 + kaki 12,2 = 60,9cqw, sisa 2,1cqw.
+   Sekarang: kop 12,6 + badan 36,1 + kaki 12,5 = 61,2cqw, sisa 1,9cqw.
+   Tinggi kaki kini ditentukan tempelan hologram (7,5cqw), bukan dua baris
+   teksnya (5,8cqw) — jadi memperbesar hologram berarti memakan badan.
    Pita pindai (15,0cqw) diganti kaki (12,2cqw); selisihnya DAN kelonggaran
    lama dibelanjakan ke foto 21→23cqw dan huruf yang naik satu tingkat,
    bukan dibiarkan jadi udara. Kini FOTO yang menentukan tinggi badan
@@ -314,6 +353,7 @@ const depanInert = computed(() => sisi.value === 'belakang')
    Nama 41 karakter — terpanjang yang ada di basis data — PASTI dua baris di
    lebar kolom 65cqw, jadi dua baris adalah kasus normal, bukan tepi. */
 .badan {
+    position: relative; z-index: 1;
     flex: 1 1 auto; min-height: 0;
     display: grid; grid-template-columns: 23cqw minmax(0, 1fr);
     column-gap: 4.2cqw;
@@ -375,38 +415,77 @@ const depanInert = computed(() => sisi.value === 'belakang')
    terkurung dua garis yang sama, dan itu yang membuat ketiga bagiannya
    terbaca sebagai satu susunan, bukan tiga potongan yang ditumpuk. */
 .kaki {
+    position: relative; z-index: 1;
     flex: 0 0 auto;
-    display: flex; align-items: flex-end; justify-content: space-between;
+    display: flex; align-items: center; justify-content: space-between;
     gap: var(--s3);
-    padding: 2.8cqw 5.4cqw 3.6cqw;
-    border-top: 1px solid var(--k-garis);
+    /* PUTIH. Garis rambut dibuang bersamanya: putih di atas navy sudah
+       tepi yang paling tegas yang bisa dimiliki kartu ini, dan garis di
+       atas tepi itu hanya menggandakan pekerjaan yang sama. */
+    background: #fff;
+    padding: 2.4cqw 5.4cqw 2.6cqw;
 }
 .kaki-teks { margin: 0; min-width: 0; }
 .kaki-teks b {
-    display: block; font-size: 2.3cqw; font-weight: 600; line-height: 1.3;
-    letter-spacing: .01em;
+    display: block; font-size: 2.3cqw; font-weight: 700; line-height: 1.3;
+    letter-spacing: .01em; color: #101A33;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+/* .62 bukan .5: di atas putih itu 4,86:1 — masih lolos AA untuk teks
+   kecil. Lebih pudar sedikit saja dan alamatnya jatuh di bawah ambang. */
 .kaki-teks span {
     display: block; font-size: 2.1cqw; font-weight: 400; line-height: 1.35;
-    color: rgba(255, 255, 255, .6);
+    color: rgba(16, 26, 51, .62);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-/* Penanda sistem dibuat TIPOGRAFIS, bukan gambar: tidak ada berkas logo
-   Smart System di repo ini — /logo.png adalah lambang pondok yang sama,
-   hanya diberi alt "An Nur Smart System" di AdminLayout. Memasangnya di
-   sudut bawah berarti lambang pondok muncul dua kali dalam satu kartu, dan
-   lambang berwarna di atas navy akan jadi tempelan. Bila berkas logonya
-   kelak ada, satu baris ini ditukar <img>. */
-.kaki-tanda {
-    flex: 0 0 auto; margin: 0;
-    font-size: 1.95cqw; font-weight: 700;
-    letter-spacing: .18em; text-transform: uppercase;
-    color: var(--k-aksen);
+/* ── Tempelan hologram ─────────────────────────────────────────────────────
+   /logo.png — lambang yang dipakai AdminLayout sebagai tanda Smart System.
+   Dulu saya tolak memasangnya karena di atas navy ia jadi tempelan dan
+   menggandakan lockup pondok di kop. Di atas KAKI PUTIH keduanya tidak
+   berlaku lagi: lambang berwarna memang tempatnya di bidang terang, dan
+   sebagai hologram ia dibaca sebagai elemen pengaman, bukan logo kedua.
+
+   Pelangi dari conic-gradient, bukan gambar: ia ikut menskala bersama
+   kartu dan tidak menambah satu permintaan pun. Lambangnya multiply
+   supaya terbenam DI DALAM pelangi — hologram yang ditempel di atas
+   warna akan terbaca sebagai stiker. */
+.holo {
+    position: relative; flex: 0 0 auto;
+    width: 7.5cqw; height: 7.5cqw;
+    border-radius: 50%; overflow: hidden;
+    /* Tanpa ini, multiply pada lambang membaur dengan apa pun yang kebetulan
+       ada di konteks penumpukan induknya. Dikurung, ia hanya membaur dengan
+       pelanginya sendiri — itu yang dimaksud. */
+    isolation: isolate;
+    display: grid; place-items: center;
+    background: conic-gradient(from 210deg,
+        #a8dcff, #d9bcff, #ffd3e6, #fff2bd, #bdffd8, #a8dcff);
+    box-shadow:
+        inset 0 0 0 .28cqw rgba(255, 255, 255, .92),
+        0 .4cqw 1cqw -.4cqw rgba(16, 26, 51, .45);
+}
+.holo img {
+    position: relative; z-index: 1;
+    width: 68%; height: 68%; object-fit: contain;
+    mix-blend-mode: multiply; opacity: .9;
+}
+/* Kilau berjalan: inilah yang membuatnya terbaca sebagai hologram dan
+   bukan lingkaran berwarna. Transform saja — tidak ada tata letak yang
+   dihitung ulang per bingkai. */
+.holo::after {
+    content: ""; position: absolute; inset: -45%;
+    background: linear-gradient(115deg,
+        transparent 42%, rgba(255, 255, 255, .9) 50%, transparent 58%);
+    animation: holo-kilau 4.5s linear infinite;
+}
+@keyframes holo-kilau {
+    from { transform: translateX(-65%); }
+    to   { transform: translateX(65%); }
 }
 
 /* ── Sisi saldo ────────────────────────────────────────────────────────── */
 .saldo {
+    position: relative; z-index: 1;
     flex: 1 1 auto; min-height: 0;
     display: flex; flex-direction: column; justify-content: center;
     gap: 1cqw; padding: 3.4cqw 5.4cqw;
