@@ -78,7 +78,22 @@ defineProps({
     display: flex; gap: var(--s3); overflow-x: auto;
     margin-inline: calc(var(--gutter) * -1);
     padding-inline: var(--gutter); padding-block: 2px;
-    scroll-snap-type: x mandatory;
+
+    /* scroll-padding WAJIB menyamai padding-inline di atas.
+       Tanpanya, snapport mulai di tepi kotak padding — jadi `start` meratakan
+       petak ke TEPI LAYAR, bukan ke garis gutter. Akibatnya begitu guliran
+       disentuh, petak pertama melompat menempel ke tepi dan gutter 20px-nya
+       hilang: berita jadi satu-satunya seksi beranda yang tidak sejajar
+       dengan seksi lain. */
+    scroll-padding-inline: var(--gutter);
+
+    /* proximity, bukan mandatory. Dengan mandatory peramban WAJIB berhenti
+       di titik snap, dan di ujung guliran titik snap petak terakhir tidak
+       pernah tercapai — ia memantul balik ke petak sebelumnya, jadi petak
+       penutup tidak bisa dilihat utuh. proximity menyimpan rasa snap-nya
+       dan melepaskannya justru di tempat yang bermasalah. */
+    scroll-snap-type: x proximity;
+
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
 }
@@ -120,15 +135,26 @@ defineProps({
     display: flex; flex-direction: column; gap: 3px;
     padding: var(--s3);
 }
-.isi time { font-size: var(--f-label); font-weight: 600; color: rgba(255, 255, 255, .82); }
+.isi time {
+    font-size: var(--f-label); font-weight: 600; color: rgba(255, 255, 255, .82);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .isi b {
     font-size: var(--f-kecil); font-weight: 800; line-height: 1.35; letter-spacing: -.01em;
     display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
 
-/* Petak penutup memakai bahan kaca, bukan foto — ia bukan berita. */
+/* Petak penutup memakai bahan kaca, bukan foto — ia bukan berita.
+
+   Lebarnya 132px → 146px. Dengan border-box (Preflight Tailwind), 132px
+   menyisakan 98px isi setelah padding 2×16 dan tepi 2×1 — sementara
+   "ppmannursidoarjo.com" pada 10px menuntut ~104px. Selisih 6px itu
+   dipotong `overflow: hidden` milik .petak, jadi alamatnya terpenggal di
+   tengah kata tanpa elipsis. 146px memberi 112px: muat dengan sisa 8px,
+   dan tetap lebih sempit dari petak berita (158px) supaya ia tidak
+   terbaca sebagai berita keenam. */
 .petak--situs {
-    flex: 0 0 132px;
+    flex: 0 0 146px;
     display: flex; flex-direction: column; justify-content: center; gap: 2px;
     padding: var(--s4);
     background: var(--kaca);
@@ -144,7 +170,13 @@ defineProps({
 }
 .situs-ikon :deep(.ikon) { width: 18px; height: 18px; }
 .petak--situs b { font-size: var(--f-sedang); font-weight: 800; }
-.petak--situs small { font-size: var(--f-label); color: var(--s-text-muted); }
+/* Jaring pengaman: kalau peramban merender alamatnya lebih lebar dari
+   perhitungan di atas, ia MEMBUNGKUS, bukan terpotong. Alamat yang
+   membungkus jelek; alamat yang terpenggal di tengah kata salah. */
+.petak--situs small {
+    font-size: var(--f-label); color: var(--s-text-muted);
+    overflow-wrap: anywhere;
+}
 .situs-panah {
     position: absolute; top: var(--s3); right: var(--s3);
     color: var(--s-text-dekor);
@@ -153,7 +185,11 @@ defineProps({
 
 .kosong-judul { font-size: var(--f-sedang); font-weight: 800; color: var(--s-text); }
 
+/* Di bawah 360px petak berita menyusut; dulu petak penutup TIDAK ikut, jadi
+   di layar tersempit ia malah jadi yang terlebar di barisan — dan isinya
+   kembali mepet karena padding-nya tidak ikut mengecil. */
 @media (max-width: 360px) {
     .petak { flex-basis: 146px; height: 192px; }
+    .petak--situs { flex-basis: 138px; padding: var(--s3); }
 }
 </style>
